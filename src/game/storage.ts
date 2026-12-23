@@ -23,6 +23,8 @@ import {
   settleCompletedResearchBoundaries,
 } from "./engine";
 import { BUILDINGS, ITEMS, PLANET_LIST, STAR_SYSTEMS, getBeltConstructionId, getBuilding, getExtractorBuildingId, getPlanet, getRecipe, getTechnology, isRegisteredBeltTier } from "./content";
+import { isEforgeRules } from "./eforge/flags";
+import { normalizeEforgeState } from "../eforge/state";
 import { normalizeCampaignState, syncCampaignProgress } from "./campaign";
 import { isDifficultyMode } from "./difficulty";
 import { isAchievementId } from "./progression";
@@ -1124,7 +1126,9 @@ export function migrateGame(value: unknown, contentPackRegistry: ContentPackRegi
 function* migrateGameSteps(value: unknown, contentPackRegistry: ContentPackRegistry): Generator<void, GameState | null> {
   if (!value || typeof value !== "object") return null;
   const saved = migrateContentPackIds(value) as Record<string, any>;
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47].includes(saved.version) || !Array.isArray(saved.entities)) return null;
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48].includes(saved.version) || !Array.isArray(saved.entities)) return null;
+  // Eforge（v48）：本作只读自己的存档；上游 v43–v47 存档一律拒绝（“不属于本作”）。
+  if (isEforgeRules() && saved.version !== 48) return null;
   // v43 was an unpublished space-station/elevator experiment. Never merge
   // its station inventory or fleet into the quantum pool. A v43 envelope that
   // actually contains those fields is rejected; a clean v43 fixture can still
@@ -2430,7 +2434,8 @@ function* migrateGameSteps(value: unknown, contentPackRegistry: ContentPackRegis
   const mode: SaveMode = saved.mode === "speedrun" ? "speedrun" : "normal";
   const totalProduced = integerRecord(saved.totalProduced);
   const spaceStationFeatureEnabled = isSpaceStationFeatureEnabled();
-  const targetVersion = spaceStationFeatureEnabled || saved.version >= 47 ? 47 : 46;
+  const eforgeMode = isEforgeRules();
+  const targetVersion = eforgeMode ? 48 : spaceStationFeatureEnabled || saved.version >= 47 ? 47 : 46;
   const orbitalStation = normalizeOrbitalStationState(saved.version >= 47 || spaceStationFeatureEnabled ? (saved.version >= 47 ? saved.orbitalStation : undefined) : undefined, {
     mode,
     universeMatrixProduced: totalProduced.universe_matrix ?? 0,
@@ -2491,7 +2496,7 @@ function* migrateGameSteps(value: unknown, contentPackRegistry: ContentPackRegis
         if (!entry || typeof entry !== "object") return [];
         const id = (entry as { id?: unknown }).id;
         const version = (entry as { version?: unknown }).version;
-        return typeof id === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(id) && typeof version === "string" && version.length <= 40
+        return typeof id === "string" && /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/.test(id) && id.length <= 64 && typeof version === "string" && version.length <= 40
           ? [{ id, version }]
           : [];
       })
@@ -2526,6 +2531,7 @@ function* migrateGameSteps(value: unknown, contentPackRegistry: ContentPackRegis
     orbitalStation,
     timeWarp,
     endgame,
+    ...(eforgeMode ? { eforge: normalizeEforgeState(saved.eforge) } : {}),
   } as GameState;
   // Repair a v46 save that crossed a finite research boundary without the
   // corresponding engine event.  The helper is idempotent and only clamps

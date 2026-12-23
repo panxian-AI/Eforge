@@ -1,5 +1,9 @@
 /// <reference lib="webworker" />
 import "../compat/runtime";
+import { bootstrapEforgeContent } from "../eforge/index";
+
+// Eforge：worker 入口与主线程一致，先把运行时目录切换为只含 eforge.core 的内容。
+bootstrapEforgeContent();
 
 import { applyContentPackRuntimeSnapshot, type ContentPackRuntimeSnapshot } from "./contentPacks";
 import { advancePersistentSimulationRuntime, advancePersistentSimulationRuntimeMulticore, createPersistentSimulationRuntime, createSimulationPlanetPhaseLookup, ensureSimulationDynamicRouteLookup, createSimulationProfiler, markPersistentSimulationRuntimeDirty, replacePersistentSimulationRuntimeState, type PersistentSimulationRuntime, type SimulationProfiler } from "./engine";

@@ -690,6 +690,14 @@ export function resetRuntimeBeltDefinitions(): void {
   for (const definition of CORE_BELT_DEFINITIONS) RUNTIME_BELT_DEFINITIONS.set(definition.tier, { ...definition });
 }
 
+/** Eforge 独占目录：只保留指定 ID 的传送带档位（其余档位从运行时目录移除）。 */
+export function restrictRuntimeBeltDefinitions(ids: readonly string[]): void {
+  const keep = new Set(ids);
+  for (const [tier, definition] of [...RUNTIME_BELT_DEFINITIONS]) {
+    if (!keep.has(definition.id)) RUNTIME_BELT_DEFINITIONS.delete(tier);
+  }
+}
+
 export function registerRuntimeBeltDefinition(definition: RuntimeBeltDefinition): boolean {
   if (!Number.isInteger(definition.tier) || definition.tier < 4 || definition.tier > 32 ||
     !Number.isFinite(definition.speed) || definition.speed <= 0 || RUNTIME_BELT_DEFINITIONS.has(definition.tier) ||

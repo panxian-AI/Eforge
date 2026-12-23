@@ -1,5 +1,5 @@
 import "../compat/runtime";
-import { BUILDINGS, CONSTRUCTION, FUEL_ENERGY_MJ, FUEL_ITEM_IDS, ITEMS, RECIPES, TECHNOLOGIES, TECHNOLOGY_LIST, registerRuntimeBeltDefinition, resetRuntimeBeltDefinitions, validateContentCatalog } from "./content";
+import { BUILDINGS, CONSTRUCTION, FUEL_ENERGY_MJ, FUEL_ITEM_IDS, ITEMS, RECIPES, TECHNOLOGIES, TECHNOLOGY_LIST, registerRuntimeBeltDefinition, resetRuntimeBeltDefinitions, restrictRuntimeBeltDefinitions, validateContentCatalog } from "./content";
 import { setContentRules, type ContentRules } from "./contentRules";
 import { overrideRuntimeBeltDefinition } from "./content";
 import { retainPreviousContentPresentation } from "./contentPresentation";
@@ -39,6 +39,7 @@ const CORE_TECH_IDS = new Set(Object.keys(TECHNOLOGIES));
 const CORE_BUILDING_DEFINITIONS = new Map(Object.entries(BUILDINGS).map(([id, definition]) => [id, { ...definition }]));
 const CORE_RECIPE_DEFINITIONS = new Map(Object.entries(RECIPES));
 const CORE_TECHNOLOGY_DEFINITIONS = [...TECHNOLOGY_LIST];
+const CORE_TECHNOLOGY_BY_ID = new Map(Object.entries(TECHNOLOGIES).map(([id, definition]) => [id, structuredClone(definition)]));
 const CORE_CONSTRUCTION_DEFINITIONS = [...CONSTRUCTION];
 const CORE_FUELS = { ...FUEL_ENERGY_MJ };
 
@@ -213,7 +214,23 @@ function normalizeRegistry(value: unknown): ContentPackRegistry {
   return { version: REGISTRY_VERSION, packs, ...(removedManifests.length ? { removedManifests } : {}) };
 }
 
+let builtinRegistryProvider: (() => ContentPackRegistry) | null = null;
+
+/**
+ * Eforge：注册内置内容包（eforge.core）的注册表提供者。设置后
+ * loadContentPackRegistry / applyContentPackRegistry 恒使用该注册表，
+ * 不再读写 localStorage，也不接受外部注册表。
+ */
+export function setBuiltinContentPackRegistryProvider(provider: (() => ContentPackRegistry) | null): void {
+  builtinRegistryProvider = provider;
+}
+
+export function hasBuiltinContentPackRegistryProvider(): boolean {
+  return builtinRegistryProvider !== null;
+}
+
 export function loadContentPackRegistry(): ContentPackRegistry {
+  if (builtinRegistryProvider) return builtinRegistryProvider();
   const storage = getStorage();
   if (!storage) return createContentPackRegistry();
   try {
@@ -225,6 +242,7 @@ export function loadContentPackRegistry(): ContentPackRegistry {
 }
 
 export function saveContentPackRegistry(registry: ContentPackRegistry): boolean {
+  if (builtinRegistryProvider) return false;
   const storage = getStorage();
   if (!storage) return false;
   try {
@@ -430,6 +448,8 @@ function resetRuntimeContent(): void {
   for (const id of Object.keys(recipes)) if (!CORE_RECIPE_IDS.has(id)) delete recipes[id];
   for (const [id, recipe] of CORE_RECIPE_DEFINITIONS) recipes[id] = { ...recipe };
   for (const id of Object.keys(technologies)) if (!CORE_TECH_IDS.has(id)) delete technologies[id];
+  // Eforge 独占目录裁剪会删掉 deprecated 科技（它们不在 TECHNOLOGY_LIST 里），这里全部恢复。
+  for (const [id, definition] of CORE_TECHNOLOGY_BY_ID) technologies[id] = structuredClone(definition);
   CONSTRUCTION.splice(0, CONSTRUCTION.length, ...CORE_CONSTRUCTION_DEFINITIONS.map((entry) => ({ ...entry })));
   TECHNOLOGY_LIST.splice(0, TECHNOLOGY_LIST.length, ...CORE_TECHNOLOGY_DEFINITIONS.map((entry) => ({ ...entry, unlocks: [...entry.unlocks] })));
   for (const entry of TECHNOLOGY_LIST) technologies[entry.id] = entry;
@@ -460,6 +480,10 @@ function registerItems(packs: RegisteredContentPack[]): void {
       description: item.description?.trim() || `${pack.manifest.name} 提供的物品。`,
       ...(item.icon ? { icon: item.icon } : {}),
       ...(item.categoryId ? { categoryId: item.categoryId } : {}),
+      ...(item.tier ? { eforgeTier: item.tier } : {}),
+      ...(item.version ? { eforgeVersion: item.version } : {}),
+      ...(item.source ? { eforgeSource: item.source } : {}),
+      ...(item.eforgeKind ? { eforgeKind: item.eforgeKind } : {}),
     };
   }
 }
@@ -492,6 +516,9 @@ function registerBuildings(packs: RegisteredContentPack[]): void {
       description: building.description?.trim() || `${pack.manifest.name} 提供的建筑。`,
       ...(building.icon ? { icon: building.icon } : {}),
       ...(building.categoryId ? { categoryId: building.categoryId } : {}),
+      ...(building.tier ? { eforgeTier: building.tier } : {}),
+      ...(building.version ? { eforgeVersion: building.version } : {}),
+      ...(building.source ? { eforgeSource: building.source } : {}),
     };
   }
 }
@@ -507,6 +534,9 @@ function registerTechnologies(packs: RegisteredContentPack[]): void {
       tier: Math.max(0, Math.min(99, Math.floor(technology.tier ?? 0))),
       prerequisites: (technology.prerequisites ?? []).map((id) => id as TechId),
       unlocks: technology.unlocks?.filter(Boolean) ?? [],
+      ...(technology.version ? { eforgeVersion: technology.version } : {}),
+      ...(technology.source ? { eforgeSource: technology.source } : {}),
+      ...(technology.group ? { eforgeGroup: technology.group } : {}),
     };
     technologies[technology.id] = definition;
     TECHNOLOGY_LIST.push(definition);
@@ -528,6 +558,11 @@ function registerRecipes(packs: RegisteredContentPack[]): void {
       ...(recipe.recursivePriority !== undefined ? { recursivePriority: recipe.recursivePriority } : {}),
       ...(recipe.icon ? { icon: recipe.icon } : {}),
       ...(recipe.categoryId ? { categoryId: recipe.categoryId } : {}),
+      ...(recipe.processGroup ? { processGroup: recipe.processGroup } : {}),
+      ...(recipe.environment ? { environment: { ...recipe.environment } } : {}),
+      ...(recipe.tier ? { eforgeTier: recipe.tier } : {}),
+      ...(recipe.version ? { eforgeVersion: recipe.version } : {}),
+      ...(recipe.source ? { eforgeSource: recipe.source } : {}),
     };
   }
 }
@@ -618,8 +653,43 @@ function applyCoreContentOverrides(packs: RegisteredContentPack[]): void {
   }
 }
 
+/**
+ * Eforge 独占目录：内容包声明 exclusive 时，把运行时目录裁剪为「只含启用内容包声明的内容」。
+ * 上游 CORE 内容仍保留在 resetRuntimeContent 的 CORE_* 快照中，下次 apply 时先恢复再裁剪，
+ * 因此不会影响 legacy 测试（它们从不设置 exclusive）。
+ */
+function pruneRuntimeCatalogToPacks(packs: RegisteredContentPack[]): void {
+  const itemIds = new Set(packs.flatMap((pack) => (pack.manifest.items ?? []).map((entry) => entry.id)));
+  const buildingIds = new Set(packs.flatMap((pack) => (pack.manifest.buildings ?? []).map((entry) => entry.id)));
+  const beltIds = new Set(packs.flatMap((pack) => [
+    ...(pack.manifest.belts ?? []).map((entry) => entry.id),
+    ...(pack.manifest.exclusive === true ? (pack.manifest.eforge?.belts ?? []) : []),
+  ]));
+  const recipeIds = new Set(packs.flatMap((pack) => (pack.manifest.recipes ?? []).map((entry) => entry.id)));
+  const techIds = new Set(packs.flatMap((pack) => (pack.manifest.technologies ?? []).map((entry) => entry.id)));
+  const items = ITEMS as unknown as RuntimeItems;
+  const buildings = BUILDINGS as unknown as RuntimeBuildings;
+  const recipes = RECIPES as unknown as RuntimeRecipes;
+  const technologies = TECHNOLOGIES as unknown as RuntimeTechnologies;
+  for (const id of Object.keys(items)) if (!itemIds.has(id)) delete items[id as ItemId];
+  for (const id of Object.keys(buildings)) if (!buildingIds.has(id) && !beltIds.has(id)) delete buildings[id as BuildingId];
+  for (const id of Object.keys(recipes)) if (!recipeIds.has(id)) delete recipes[id as RecipeId];
+  for (const id of Object.keys(technologies)) if (!techIds.has(id)) delete technologies[id as TechId];
+  const constructionIds = new Set<string>([...buildingIds, ...beltIds]);
+  for (let index = CONSTRUCTION.length - 1; index >= 0; index -= 1) {
+    if (!constructionIds.has(String(CONSTRUCTION[index].buildingId))) CONSTRUCTION.splice(index, 1);
+  }
+  for (let index = TECHNOLOGY_LIST.length - 1; index >= 0; index -= 1) {
+    if (!techIds.has(TECHNOLOGY_LIST[index].id)) TECHNOLOGY_LIST.splice(index, 1);
+  }
+  restrictRuntimeBeltDefinitions([...beltIds]);
+  for (const key of Object.keys(FUEL_ENERGY_MJ)) if (!itemIds.has(key)) delete FUEL_ENERGY_MJ[key as ItemId];
+  FUEL_ITEM_IDS.splice(0, FUEL_ITEM_IDS.length, ...Object.keys(FUEL_ENERGY_MJ) as ItemId[]);
+}
+
 /** Rebuild the live catalog from the enabled local registry. Call this before loading saves. */
 export function applyContentPackRegistry(registry: ContentPackRegistry): ContentPackActivationReport {
+  if (builtinRegistryProvider) registry = builtinRegistryProvider();
   resetRuntimeContent();
   const { active, blocked } = activePacksInDependencyOrder(registry);
   const validationIssues = active.flatMap((pack) => [
@@ -640,7 +710,13 @@ export function applyContentPackRegistry(registry: ContentPackRegistry): Content
   for (const key of ["technologyEffects", "recipeGroups", "recipePolicies", "fuels", "generators", "resources", "idMigrations", "categories"] as const) {
     Object.assign(rules, { [key]: active.flatMap((pack) => (pack.manifest[key] ?? []) as unknown[]) });
   }
+  const exclusivePack = active.find((pack) => pack.manifest.exclusive === true);
+  if (exclusivePack) {
+    rules.exclusive = true;
+    if (exclusivePack.manifest.eforge) rules.eforge = structuredClone(exclusivePack.manifest.eforge);
+  }
   setContentRules(rules);
+  if (rules.exclusive) pruneRuntimeCatalogToPacks(active);
   for (const effect of rules.technologyEffects ?? []) {
     const technology = TECHNOLOGIES[effect.technologyId as TechId];
     for (const [key, label] of [["productionSpeed", "生产速度"], ["powerConsumption", "能耗"], ["miningSpeed", "采矿速度"], ["storageCapacity", "输入/输出容量"]] as const) {

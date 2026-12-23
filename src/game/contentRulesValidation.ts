@@ -88,5 +88,13 @@ export function validateContentRules(raw: Record<string, any>, manifest: Content
   });
   const migrations = (output.idMigrations ?? []) as ContentRules["idMigrations"];
   for (const migration of migrations ?? []) if (migrations?.some((next) => next.kind === migration.kind && next.from === migration.to)) error("$.idMigrations", "迁移必须直接指向最终 ID，不允许链式或循环映射");
+  // v6（Eforge）：独占目录与 eforge 规则段。结构由 eforge.core 自带校验（src/eforge/audit.test.ts）。
+  if (raw.formatVersion >= 6) {
+    if (raw.exclusive === true) output.exclusive = true;
+    if (raw.eforge !== undefined) {
+      if (!record(raw.eforge)) error("$.eforge", "eforge 规则必须是对象");
+      else output.eforge = structuredClone(raw.eforge);
+    }
+  }
   return output as ContentRules;
 }

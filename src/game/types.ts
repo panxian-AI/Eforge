@@ -1,4 +1,5 @@
 import type { XYPosition } from "@xyflow/react";
+import type { EforgeState } from "../eforge/types";
 
 export type StarSystemId =
   | "helios"
@@ -818,6 +819,12 @@ export interface ItemDefinition extends CatalogPresentation {
   color: string;
   kind: "solid" | "fluid" | "matrix";
   description: string;
+  /** Eforge 内容包 v6 元数据（legacy 物品无此字段）。 */
+  eforgeTier?: string;
+  eforgeVersion?: string;
+  eforgeSource?: string;
+  /** 逻辑物态：gas 在运行时 kind 为 fluid（走管道），此字段保留气体语义。 */
+  eforgeKind?: string;
 }
 
 export interface PlanetDefinition {
@@ -862,6 +869,13 @@ export interface RecipeDefinition extends CatalogPresentation {
   handcraftable?: boolean;
   /** Higher values are preferred by automatic recursive manufacturing. */
   recursivePriority?: number;
+  /** Eforge 内容包 v6 元数据。 */
+  processGroup?: string;
+  /** 环境约束：因子 ID → 最低等级（如 { acid: 1 }）。 */
+  environment?: Record<string, number>;
+  eforgeTier?: string;
+  eforgeVersion?: string;
+  eforgeSource?: string;
 }
 
 export interface BuildingDefinition extends CatalogPresentation {
@@ -892,6 +906,10 @@ export interface BuildingDefinition extends CatalogPresentation {
   /** Script/native-code extensions remain Web-only and block Rust authority. */
   scripted?: boolean;
   description: string;
+  /** Eforge 内容包 v6 元数据。 */
+  eforgeTier?: string;
+  eforgeVersion?: string;
+  eforgeSource?: string;
 }
 
 export interface BuildingPortDefinition {
@@ -918,6 +936,10 @@ export interface TechnologyDefinition {
   tier: number;
   prerequisites: TechId[];
   unlocks: string[];
+  /** Eforge 内容包 v6 元数据：版本 / 来源 / 分组（基础工业 / 武陵工业 / 拓展）。 */
+  eforgeVersion?: string;
+  eforgeSource?: string;
+  eforgeGroup?: string;
 }
 
 export interface FactoryEntity {
@@ -1033,6 +1055,8 @@ export interface BeltConnection {
   targetPortIndex?: BeltInputPortIndex;
   /** Stable output port used by a Mk.II space elevator. */
   elevatorOutputIndex?: SpaceStationOutputPortIndex;
+  /** Eforge：物品准入口限速（每分钟件数；未设 = 不限）。 */
+  rateLimitPerMin?: number;
 }
 
 export interface StationSlot {
@@ -1690,9 +1714,9 @@ export interface SpeedrunState {
 export interface GameState {
   /** v45 adds quantum item limits and collector endpoints; v46 adds immutable
     * blueprint construction reservations; v47 adds the isolated global
-    * orbital-station extension. v43 is retained so
-    * old test fixtures can be inspected and rejected without unsafe casts. */
-  version: 43 | 44 | 45 | 46 | 47;
+    * orbital-station extension. v48（Eforge）adds the `eforge` segment.
+    * v43 is retained so old test fixtures can be inspected and rejected without unsafe casts. */
+  version: 43 | 44 | 45 | 46 | 47 | 48;
   /** Explicitly separates ordinary and ranked factory saves. */
   mode: SaveMode;
   nextId: number;
@@ -1746,6 +1770,8 @@ export interface GameState {
   timeWarp: TimeWarpState;
   endgame: EndgameState;
   paused: boolean;
+  /** v48（Eforge）专属段：区域图 / 据点 / 地区建设。仅 eforge 模式写入。 */
+  eforge?: EforgeState;
 }
 
 export interface SimulationResult {

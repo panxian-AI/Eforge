@@ -1,5 +1,6 @@
 import "../compat/runtime";
 import type { FactoryEntity, GameState, ItemId, PlanetId, RecipeDefinition, TechId } from "./types";
+import type { EforgeRules } from "../eforge/types";
 
 export const EFFECT_KEYS = ["productionSpeed", "powerConsumption", "miningSpeed", "storageCapacity"] as const;
 export type EffectKey = typeof EFFECT_KEYS[number];
@@ -26,6 +27,10 @@ export interface ContentRules {
   resources?: ResourceRule[];
   idMigrations?: IdMigration[];
   categories?: ContentCategory[];
+  /** Eforge（内容包 v6）：true 时运行时目录只保留本内容包声明的内容。 */
+  exclusive?: boolean;
+  /** Eforge 专属规则段（基地槽位 / 区域图 / 环境 / 电力 / 辖区）。 */
+  eforge?: EforgeRules;
 }
 
 let rules: ContentRules = {};
@@ -46,6 +51,8 @@ export function setContentRules(next: ContentRules): void {
   multiplierCache = new WeakMap();
 }
 export function getContentRules(): ContentRules { return structuredClone(rules); }
+/** 热路径只读访问：直接返回当前规则对象，调用方不得修改。 */
+export function getContentRulesRef(): Readonly<ContentRules> { return rules; }
 export function getTechnologyMultiplier(completed: readonly string[], key: EffectKey): number {
   if (!rules.technologyEffects?.length) return 1;
   // Research completion appends in place in the simulation. The length is part

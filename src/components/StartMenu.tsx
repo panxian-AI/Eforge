@@ -1009,13 +1009,14 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
   const startNewGame = async () => {
     setBusy(true);
     try {
-      const [storage, { createPlayerInitialState, createSpeedrunInitialState }, startupModules] = await Promise.all([
+      const [storage, { createEforgeInitialState }, startupModules] = await Promise.all([
         loadStorageModule(),
-        importWithRecovery(() => import("../game/engine"), "模拟核心模块"),
+        importWithRecovery(() => import("../eforge/createInitialState"), "集成工造开局模块"),
         loadFactoryStartupModules(),
       ]);
       await preserveCurrentSave("开始新工厂前", storage, newFactoryMode);
-      const state = newFactoryMode === "speedrun" ? createSpeedrunInitialState() : createPlayerInitialState();
+      // Eforge：独立游戏只创建自己的 v48 新开局（不再有上游 v47 新开局）。
+      const state = createEforgeInitialState();
       state.settings = mergeMenuRuntimeSettings(state.settings, settings);
       const saveResult = await storage.saveGameVerified(state);
       if (!saveResult.success) throw new Error(saveResult.message);
@@ -1702,7 +1703,7 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
       </div>
 
       <header className="start-menu-topbar">
-        <div className="start-menu-brand-mini"><img src={brandIconUrl} alt="" /><strong>DSP极简网络</strong></div>
+        <div className="start-menu-brand-mini"><img src={brandIconUrl} alt="" /><strong>集成工造</strong></div>
         <div className="start-menu-language-prominent" role="group" aria-label="Language / 语言">
           <button className={locale === "zh-CN" ? "active" : ""} type="button" aria-pressed={locale === "zh-CN"} onClick={() => setLocale("zh-CN")}>中文</button>
           <button className={locale === "en" ? "active" : ""} type="button" aria-pressed={locale === "en"} onClick={() => setLocale("en")}>English</button>
@@ -1805,8 +1806,8 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
       <section className="start-menu-layout">
         <aside className="start-menu-command">
           <div className="start-menu-title">
-            <img src={brandIconUrl} alt="DSP极简网络" />
-            <span><small>母星工业节点</small><h1>DSP极简网络</h1><em>v{__APP_VERSION__}</em></span>
+            <img src={brandIconUrl} alt="集成工造" />
+            <span><small>Eforge Works · 集成工业</small><h1>集成工造</h1><em>v{__APP_VERSION__}</em></span>
           </div>
 
           <div className="start-menu-resume">
@@ -1824,10 +1825,8 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
           <nav className="start-menu-nav" aria-label="主菜单">
             <button className={view === "new" ? "active" : ""} type="button" disabled={!localSaveIndexReady} onClick={() => void requestNewGame(true)}><Plus size={17} /><span>新建游戏</span></button>
             <button className={view === "saves" ? "active" : ""} type="button" onClick={() => { setView("saves"); setMessage(null); }}><HardDrive size={17} /><span>加载存档</span><em>{slots.length}</em></button>
-            <button className={view === "cloud" ? "active" : ""} type="button" onClick={() => { setView("cloud"); setMessage(null); }}><Cloud size={17} /><span>登录与云存档</span></button>
             <button className={view === "import" ? "active" : ""} type="button" onClick={() => fileInputRef.current?.click()}><FileUp size={17} /><span>导入存档</span></button>
             <button className={view === "settings" ? "active" : ""} type="button" onClick={() => { setView("settings"); setMessage(null); }}><Settings size={17} /><span>游戏设置</span></button>
-            {__APP_PLATFORM__ === "web" ? <a className="start-menu-download-link" href={NATIVE_DOWNLOAD_URL} target="_blank" rel="noreferrer" title="下载 Windows 或 Android 客户端"><Download size={17} /><span>客户端下载</span><em>测试版</em></a> : null}
           </nav>
           <input ref={fileInputRef} className="start-menu-file-input" type="file" accept="application/json,application/gzip,.json,.json.gz,.gz" aria-label="选择存档文件" onChange={async (event) => { const file = event.target.files?.[0]; if (file) await readImportFile(file); event.target.value = ""; }} />
         </aside>
@@ -1849,24 +1848,20 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
               <span><i className="ready" /><strong>模拟核心</strong><small>待启动</small></span>
             </div>
             <section className="start-menu-project-note" aria-label="项目说明">
-              <header><ShieldCheck size={16} /><strong>免费个人作品</strong><span><MessageCircle size={13} />QQ 交流群 1076757280</span></header>
-              <p>本项目为免费个人作品，仅供交流与学习使用。欢迎大家提出宝贵的意见与建议。</p>
-              <p>强烈推荐您在体验本项目之前，购买并游玩《戴森球计划》，相信它会为您带来更加丰富而精彩的游戏体验。</p>
-              <p>进入工厂后会使用本机生成的匿名标识统计游玩与在线人数，不采集完整存档或设备指纹。</p>
+              <header><ShieldCheck size={16} /><strong>非官方同人作品 · 非商业</strong></header>
+              <p>《集成工造》是一款独立桌面工厂游戏：在有限的二维区域图上用采集站、物流干线与电力线把资源接进基地，再在每座基地无限大小的画布上合成、布线与供电。</p>
+              <p>本作与《明日方舟：终末地》官方及 DSPONLINE 项目均无关联；物品与设备名称仅用于描述玩法。无账号、无云存档、无排行榜、无内购。</p>
             </section>
             <footer><button type="button" onClick={() => setView("saves")}><History size={15} />查看存档记录</button><button className="primary" type="button" disabled={busy || !localSaveIndexReady} onClick={continueSave ? () => void continueGame() : () => void requestNewGame()}><Play size={15} />{continueSave ? "进入工厂" : "建立工厂"}</button></footer>
           </div> : null}
 
           {view === "new" ? <div className="start-menu-new">
-            <header><Plus size={22} /><span><small>新工厂协议</small><strong>建立新的母星生产网络</strong></span></header>
-            <div className="start-menu-mode-options" role="radiogroup" aria-label="工厂模式">
-              <button type="button" role="radio" aria-checked={newFactoryMode === "normal"} className={newFactoryMode === "normal" ? "active" : ""} onClick={() => setNewFactoryMode("normal")}><strong>普通工厂</strong><small>沿用现有生产、存档和普通排行榜。</small></button>
-              <button type="button" role="radio" aria-checked={newFactoryMode === "speedrun"} className={newFactoryMode === "speedrun" ? "active" : ""} onClick={() => setNewFactoryMode("speedrun")}><strong>速通工厂</strong><small>新工厂独立计时，成绩需服务端校验后进入速通榜。</small></button>
-            </div>
+            <header><Plus size={22} /><span><small>新建设施</small><strong>进入集成工造</strong></span></header>
+            <section className="start-menu-new-brief"><strong>开局：主基地 · 200 kW 协议核心</strong><p>区域图是有限的二维资源链接图（128×80 格），基地画布无限大小。先在区域图建采集站并接回基地，再在基地画布用接入港卸货、合成与供电。</p></section>
             {newFactoryMode === "speedrun" ? <section className="start-menu-speedrun-brief"><strong>速通规则 speedrun-v1 · 当前赛季 season_01</strong><p>目标：完成全部有限科技、实际发射 10,000 枚戴森火箭、累计生产 1,000,000 个宇宙矩阵。</p><small>暂停不计时；时间扭曲只加速生产，不倍速计时；离线有效时间只结算一次。无限科技不计入全科技目标，普通旧存档不能转换。</small></section> : null}
-            <div className="start-menu-new-loadout"><span><small>风力涡轮机</small><strong>3</strong></span><span><small>采矿机</small><strong>2</strong></span><span><small>熔炉</small><strong>3</strong></span><span><small>制造台</small><strong>3</strong></span><span><small>研究站</small><strong>2</strong></span><span><small>传送带</small><strong>10</strong></span></div>
+            <div className="start-menu-new-loadout"><span><small>开局物资</small><strong>源矿 60</strong></span><span><small>工业计划</small><strong>基础工业·一期</strong></span><span><small>基地槽位</small><strong>1 / 3</strong></span></div>
             {(newFactoryMode === "speedrun" ? speedrunContinueSave : continueSave) ? <p className="start-menu-warning"><ShieldCheck size={16} />当前{newFactoryMode === "speedrun" ? "速通" : "普通"}工厂会先保存为自动快照，另一模式不会被覆盖。</p> : null}
-            <footer><button type="button" onClick={() => setView("overview")}>取消</button><button className="primary" type="button" disabled={busy} onClick={() => void startNewGame()}><Plus size={15} />{busy ? "正在建立" : newFactoryMode === "speedrun" ? "确认并开始速通" : "开始新游戏"}</button></footer>
+            <footer><button type="button" onClick={() => setView("overview")}>取消</button><button className="primary" type="button" disabled={busy} onClick={() => void startNewGame()}><Plus size={15} />{busy ? "正在建立" : "开始新游戏"}</button></footer>
           </div> : null}
 
           {view === "saves" ? <div className="start-menu-saves">

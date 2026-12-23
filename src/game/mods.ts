@@ -5,6 +5,8 @@ import { validateContentRules } from "./contentRulesValidation";
 import { parseCoreContentOverrides, type ModItemOverride, type ModBeltOverride } from "./contentPackOverrides";
 
 export const MOD_FORMAT_VERSION = 5;
+/** Eforge 内置内容包 eforge.core 使用的内容包格式版本（v6：独占目录、eforge 规则段、tier/version/source 元数据、研究数据成本）。外部作者模板仍为 v5。 */
+export const EFORGE_CONTENT_FORMAT_VERSION = 6;
 // Capture the core before any local pack is activated. Live catalog IDs also
 // include the previous version of the very pack an author is updating.
 const CORE_ITEMS = new Set(Object.keys(ITEMS));
@@ -28,6 +30,11 @@ export interface ModItemDefinition extends CatalogPresentation {
   color?: string;
   kind?: ItemDefinition["kind"];
   description?: string;
+  /** v6（Eforge）元数据 */
+  tier?: string;
+  version?: string;
+  source?: string;
+  eforgeKind?: string;
 }
 
 export interface ModRecipeAmount {
@@ -45,6 +52,12 @@ export interface ModRecipeDefinition extends CatalogPresentation {
   recursivePriority?: number;
   inputs: ModRecipeAmount[];
   outputs: ModRecipeAmount[];
+  /** v6（Eforge）元数据 */
+  processGroup?: string;
+  environment?: Record<string, number>;
+  tier?: string;
+  version?: string;
+  source?: string;
 }
 
 export interface ModRecipeOverride {
@@ -96,6 +109,10 @@ export interface ModBuildingDefinition extends CatalogPresentation {
   ports?: BuildingPortDefinition[];
   capabilities?: string[];
   scripted?: boolean;
+  /** v6（Eforge）元数据 */
+  tier?: string;
+  version?: string;
+  source?: string;
 }
 
 export interface ModBuildingOverride {
@@ -128,6 +145,10 @@ export interface ModTechnologyDefinition {
   summary?: string;
   costs?: ModRecipeAmount[];
   unlocks?: string[];
+  /** v6（Eforge）元数据 */
+  version?: string;
+  source?: string;
+  group?: string;
 }
 
 export interface ContentPackManifest extends ContentRules {
@@ -269,13 +290,13 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
   }
   const formatVersion = typeof value.formatVersion === "number" ? value.formatVersion : 0;
   if (value.compatibleSaveVersions !== undefined && (!Array.isArray(value.compatibleSaveVersions) || value.compatibleSaveVersions.length > 128 || value.compatibleSaveVersions.some((version: unknown) => typeof version !== "string" || !parseVersion(version)))) issues.push({ severity: "error", code: "save-versions", path: "$.compatibleSaveVersions", message: "兼容存档版本必须是最多 128 个语义版本号" });
-  if (![1, 2, 3, 4, MOD_FORMAT_VERSION].includes(formatVersion)) {
-    issues.push({ severity: "error", code: "format-version", path: "$.formatVersion", message: "内容包格式必须为 v1、v2、v3、v4 或 v5" });
+  if (![1, 2, 3, 4, 5, EFORGE_CONTENT_FORMAT_VERSION].includes(formatVersion)) {
+    issues.push({ severity: "error", code: "format-version", path: "$.formatVersion", message: "内容包格式必须为 v1、v2、v3、v4、v5 或 v6" });
   }
   for (const [key, label] of [["id", "内容包 ID"], ["name", "内容包名称"], ["version", "版本号"]] as const) {
     if (!nonEmpty(value[key])) issues.push({ severity: "error", code: "metadata", path: `$.${key}`, message: `${label}不能为空` });
   }
-  if (value.id !== undefined && !validId(value.id)) issues.push({ severity: "error", code: "id-format", path: "$.id", message: "内容包 ID 只能使用小写字母、数字和下划线" });
+  if (value.id !== undefined && !(validId(value.id) || (formatVersion >= 6 && typeof value.id === "string" && /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/.test(value.id) && value.id.length <= 64))) issues.push({ severity: "error", code: "id-format", path: "$.id", message: "内容包 ID 只能使用小写字母、数字和下划线" });
   if (typeof value.version === "string" && !parseVersion(value.version)) issues.push({ severity: "error", code: "version-format", path: "$.version", message: "内容包版本必须使用语义版本号，例如 1.2.0" });
   const dependencies = value.dependencies === undefined ? [] : value.dependencies;
   if (!Array.isArray(dependencies) || dependencies.length > 32 || !dependencies.every((entry) => typeof entry === "string" && parseContentPackDependency(entry))) {
@@ -309,7 +330,13 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
     if (kind !== undefined && kind !== "solid" && kind !== "fluid" && kind !== "matrix") {
       issues.push({ severity: "error", code: "item-kind", path: `$.items[${index}].kind`, message: "物品类型必须是 solid、fluid 或 matrix" });
     }
-    return [{ id: entry.id, name: entry.name.trim().slice(0, 80), ...(typeof entry.symbol === "string" ? { symbol: entry.symbol.slice(0, 8) } : {}), ...(typeof entry.color === "string" ? { color: entry.color.slice(0, 16) } : {}), ...(kind === "solid" || kind === "fluid" || kind === "matrix" ? { kind } : {}), ...(typeof entry.description === "string" ? { description: entry.description.trim().slice(0, 240) } : {}) }];
+    return [{ id: entry.id, name: entry.name.trim().slice(0, 80), ...(typeof entry.symbol === "string" ? { symbol: entry.symbol.slice(0, 8) } : {}), ...(typeof entry.color === "string" ? { color: entry.color.slice(0, 16) } : {}), ...(kind === "solid" || kind === "fluid" || kind === "matrix" ? { kind } : {}), ...(typeof entry.description === "string" ? { description: entry.description.trim().slice(0, 240) } : {}),
+      // v6（Eforge）元数据：分级 / 版本 / 来源 / 逻辑物态
+      ...(formatVersion >= 6 && typeof entry.tier === "string" ? { tier: entry.tier } : {}),
+      ...(formatVersion >= 6 && typeof entry.version === "string" ? { version: entry.version } : {}),
+      ...(formatVersion >= 6 && typeof entry.source === "string" ? { source: entry.source } : {}),
+      ...(formatVersion >= 6 && typeof entry.eforgeKind === "string" ? { eforgeKind: entry.eforgeKind } : {}),
+    }];
   });
   const validBuildings = buildings.filter(isRecord).flatMap((entry, index) => {
     if (!validId(entry.id) || !nonEmpty(entry.name)) {
@@ -381,6 +408,9 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
       ...(typeof entry.layoutClearance === "number" ? { layoutClearance: entry.layoutClearance } : {}),
       ...(Array.isArray(ports) ? { ports: ports.map((port) => ({ ...port })) } : {}),
       ...(Array.isArray(capabilities) ? { capabilities: [...capabilities] } : {}),
+      ...(formatVersion >= 6 && typeof entry.tier === "string" ? { tier: entry.tier } : {}),
+      ...(formatVersion >= 6 && typeof entry.version === "string" ? { version: entry.version } : {}),
+      ...(formatVersion >= 6 && typeof entry.source === "string" ? { source: entry.source } : {}),
     }];
   });
   const validTechnologies = technologies.filter(isRecord).flatMap((entry, index) => {
@@ -407,7 +437,13 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
     if (entry.requiredTechId !== undefined && !validId(entry.requiredTechId)) issues.push({ severity: "error", code: "recipe-tech", path: `$.recipes[${index}].requiredTechId`, message: "配方科技 ID 无效" });
     if (entry.handcraftable !== undefined && typeof entry.handcraftable !== "boolean") issues.push({ severity: "error", code: "recipe-handcraftable", path: `$.recipes[${index}].handcraftable`, message: "handcraftable 必须是 true 或 false" });
     if (entry.recursivePriority !== undefined && (!Number.isInteger(entry.recursivePriority) || Math.abs(entry.recursivePriority) > 1000)) issues.push({ severity: "error", code: "recipe-priority", path: `$.recipes[${index}].recursivePriority`, message: "递归优先级必须是 -1000～1000 的整数" });
-    return [{ id: entry.id, name: entry.name.trim().slice(0, 80), buildingId: entry.buildingId, duration: entry.duration, ...(entry.requiredTechId ? { requiredTechId: entry.requiredTechId } : {}), ...(typeof entry.handcraftable === "boolean" ? { handcraftable: entry.handcraftable } : {}), ...(Number.isInteger(entry.recursivePriority) ? { recursivePriority: entry.recursivePriority } : {}), inputs: entry.inputs, outputs: entry.outputs }];
+    return [{ id: entry.id, name: entry.name.trim().slice(0, 80), buildingId: entry.buildingId, duration: entry.duration, ...(entry.requiredTechId ? { requiredTechId: entry.requiredTechId } : {}), ...(typeof entry.handcraftable === "boolean" ? { handcraftable: entry.handcraftable } : {}), ...(Number.isInteger(entry.recursivePriority) ? { recursivePriority: entry.recursivePriority } : {}), inputs: entry.inputs, outputs: entry.outputs,
+      ...(formatVersion >= 6 && typeof entry.processGroup === "string" ? { processGroup: entry.processGroup } : {}),
+      ...(formatVersion >= 6 && entry.environment !== undefined && isRecord(entry.environment) ? { environment: { ...entry.environment } } : {}),
+      ...(formatVersion >= 6 && typeof entry.tier === "string" ? { tier: entry.tier } : {}),
+      ...(formatVersion >= 6 && typeof entry.version === "string" ? { version: entry.version } : {}),
+      ...(formatVersion >= 6 && typeof entry.source === "string" ? { source: entry.source } : {}),
+    }];
   });
   const coreBuildings = CORE_BUILDINGS;
   const overrideRanges = {
@@ -520,7 +556,10 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
   }
   for (const technology of validTechnologies) for (const prerequisite of technology.prerequisites ?? []) if (!allTechnologies.has(prerequisite)) issues.push({ severity: "error", code: "technology-prerequisite", path: `$.technologies.${technology.id}`, message: `科技引用未知前置 ${prerequisite}` });
   for (const technology of [...validTechnologies, ...technologyOverrides]) for (const cost of technology.costs ?? []) {
-    if (!MATRIX_ITEM_IDS.includes(cost.itemId as never)) issues.push({ severity: formatVersion >= 3 ? "error" : "warning", code: "technology-cost-item", path: `$.technologies.${technology.id}.costs`, message: `科研成本必须使用研究站支持的六种核心矩阵：${cost.itemId}` });
+    if (formatVersion >= 6) {
+      // v6（Eforge）：科研成本可以使用本包 / 已知目录中的任意物品（如研究数据）。
+      if (!allItems.has(cost.itemId)) issues.push({ severity: "error", code: "technology-cost-item", path: `$.technologies.${technology.id}.costs`, message: `科研成本引用未知物品：${cost.itemId}` });
+    } else if (!MATRIX_ITEM_IDS.includes(cost.itemId as never)) issues.push({ severity: formatVersion >= 3 ? "error" : "warning", code: "technology-cost-item", path: `$.technologies.${technology.id}.costs`, message: `科研成本必须使用研究站支持的六种核心矩阵：${cost.itemId}` });
   }
   const prerequisites = new Map<string, readonly string[]>([...CORE_TECHNOLOGIES].map(([id, tech]) => [id, tech.prerequisites]));
   for (const [id, list] of Object.entries(context?.technologyPrerequisites ?? {})) prerequisites.set(id, list);

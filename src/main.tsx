@@ -1,6 +1,11 @@
 import "./compat/runtime";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { bootstrapEforgeContent } from "./eforge/index";
+
+// Eforge：入口最早处激活内置内容包 eforge.core（只含 Eforge 内容、exclusive 独占目录）。
+// 必须在任何目录读取（App.tsx 的模块级 applyContentPackRegistry）之前执行。
+bootstrapEforgeContent();
 import "./styles.css";
 import "./theme.css";
 import { installAnalytics } from "./game/analytics";
