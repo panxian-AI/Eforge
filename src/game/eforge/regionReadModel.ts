@@ -701,14 +701,8 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
       };
     }
 
-    if (node.type === "creature" && !unlocked) {
-      alerts.push({
-        code: "fauna_locked",
-        severity: "info",
-        siteId: node.id,
-        message: `该生物聚集区尚未开发：需工业计划「${techName(node)}」`,
-      });
-    }
+    // 锁定聚集区不在全局告警里常驻：地图上灰态 + 锁标，点击后在 RegionSitePanel 显示所需工业计划
+    // （与锁定资源点一致；PATCH-01 §1.8「区域未开发」是点击灰态节点时的提示，不是常驻告警）。
 
     return {
       node,

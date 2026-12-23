@@ -6073,6 +6073,8 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   }, [nativeBlueprintDirectDeployPlacement, nativeBlueprintEnqueuePlacement, nativePlacementBuildingId, placement]);
   useEffect(() => {
     if (!loaded.recovery || loaded.recovery.source === "primary") return;
+    // 新开局没有旧存档可恢复：eforge 模式下不弹「已从备用存档恢复」这类误导提示。
+    if (isEforgeRules() && loaded.recovery.source === "fresh") return;
     setNotice(loaded.recovery.issues[0] ?? "已从备用存档恢复");
   }, [loaded.recovery]);
 

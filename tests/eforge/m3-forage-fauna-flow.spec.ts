@@ -3,9 +3,11 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * M3 追加验收（P1-C 野采点 / P1-A 生物聚集区）：
  * ① W8：区域图点发光的 荞花 野采点 → toast + 主基地仓库 +2 荞花 + 顶栏 野采 55/56 →
- *   再点同一点打开 ForagePanel 看到该点「再生中」倒计时。
+ *   hover 该点显示地图内倒计时 → 再点同一点打开 ForagePanel 看到该点「再生中」倒计时。
  * ② F10：区域图牙兽群栖地建生物收集器 → 电力线 → 兽肉 / 刺鼻干肉两条干线 →
- *   回基地看到两个接入港分别收到两类野获；回区域图停用电力线 → 收集器未通电，恢复后复工。
+ *   回基地看到两个接入港分别收到两类野获；回区域图开启电驱模块、停用兽肉干线 →
+ *   兽肉缓冲涨到 50/50 → 收集器「堵塞」+ 告警；重新启用干线恢复；
+ *   停用电力线 → 收集器未通电，恢复后复工。
  */
 
 const REGION_TILE = 64;
@@ -61,6 +63,14 @@ test("M3 追加 W8：区域图点荞花野采点 → 主基地仓库 +2 → 顶�
   await expect(forageToggle).toHaveText("野采 55/56");
   await expect(page.locator('[data-region-alert="forage_ready"]')).toContainText("野采点有 25 处已成熟，可在区域图采集。");
 
+  // 2b. 鼠标悬停在该点：地图内提示给出倒计时（Canvas 上的再生环 + 文本倒计时 mm:ss）
+  await page.mouse.move(spotPoint.x + 2, spotPoint.y + 2);
+  await page.mouse.move(spotPoint.x, spotPoint.y);
+  const tooltip = page.locator('[data-region-tooltip="true"]');
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("荞花 · 再生中");
+  await expect(tooltip).toContainText(/再生中 \d{2}:\d{2}/);
+
   // 3. 再点同一处（已在再生中）→ 打开 ForagePanel 并定位到荞花品种，可看到该点倒计时
   await page.mouse.click(spotPoint.x, spotPoint.y);
   const foragePanel = page.locator('[data-forage-panel="true"]');
@@ -93,8 +103,9 @@ test("M3 追加 W8：区域图点荞花野采点 → 主基地仓库 +2 → 顶�
   expect(pageErrors).toEqual([]);
 });
 
-test("M3 追加 F10：牙兽群栖地生物收集器 + 电力线 + 兽肉/刺鼻干肉两条干线 → 接入港两类入库 → 拔电停", async ({ page }) => {
-  test.setTimeout(240_000);
+test("M3 追加 F10：牙兽群栖地生物收集器 + 电力线 + 兽肉/刺鼻干肉两条干线 → 接入港两类入库 → 堵满提示堵塞 → 拔电停", async ({ page }) => {
+  // 电驱模块 ×1.5 下：刺鼻干肉首件约 43 秒；停用兽肉干线后缓冲 50/50 约 4.5 分钟（20 格循环第 0–11 格为兽肉，每格 3.33 秒）。
+  test.setTimeout(600_000);
   const pageErrors = await startNewGame(page);
 
   // 1. 主基地：协议核心 + 2 个接入港（两条单物品干线各绑一个接入港）
@@ -195,13 +206,40 @@ test("M3 追加 F10：牙兽群栖地生物收集器 + 电力线 + 兽肉/刺鼻
   await expect(inspector.locator('[data-gate-buffer-item="ef_drop_erhound_1"]')).toContainText(/刺鼻干肉 ×\d+\/50/, { timeout: 120_000 });
   await page.screenshot({ path: "test-results/eforge-m3-fauna-gates.png" });
 
-  // 9. 拔电停：回区域图停用电力线 → 收集器「未通电」并给出告警；恢复后复工
+  // 9. 回区域图开电驱模块（速度 ×1.5、耗电 ×2）压短堵满等待
   await page.locator('[data-eforge-open-region="true"]').click();
   await expect(page.locator('[data-eforge-region-view="true"]')).toBeVisible();
   await page.waitForTimeout(300);
   await page.mouse.click(fangPoint.x, fangPoint.y);
   await expect(page.locator('[data-region-site-panel="true"][data-region-node-id="eco_fang"]')).toBeVisible();
   await expect(page.locator('[data-extractor-status]')).toHaveAttribute("data-extractor-status", "running");
+  const moduleToggle = page.locator('[data-extractor-module-toggle="true"]');
+  await expect(moduleToggle).toHaveText("电驱模块：关");
+  await moduleToggle.click();
+  await expect(moduleToggle).toHaveText("电驱模块：开");
+  await expect(page.locator('[data-extractor-section="true"]')).toContainText("模块 开（×1.5）");
+  await expect(page.locator('[data-extractor-section="true"]')).toContainText("供电 100%");
+  await expect(page.locator('[data-extractor-status]')).toHaveAttribute("data-extractor-status", "running");
+
+  // 10. 堵满：停用兽肉干线 → 兽肉缓冲涨到 50/50 停在当前槽 → 收集器「堵塞」+ 告警；重新启用后恢复
+  const dogRow = page.locator('[data-region-logistics-link]').filter({ has: page.locator('[data-link-item="ef_drop_dog_1"]') });
+  await expect(dogRow).toHaveCount(1);
+  await dogRow.locator('[data-link-toggle="true"]').click();
+  await expect(dogRow.locator('[data-link-toggle="true"]')).toHaveText("启用");
+  await expect(page.locator('[data-extractor-status]')).toHaveAttribute("data-extractor-status", "buffer_full", { timeout: 360_000 });
+  await expect(page.locator('[data-extractor-status]')).toContainText("堵塞（兽肉 已满 50/50）");
+  const dogDrop = page.locator('[data-creature-drop="ef_drop_dog_1"]');
+  await expect(dogDrop).toContainText("缓冲 50/50");
+  await expect(dogDrop).toHaveAttribute("data-drop-full", "true");
+  await expect(dogDrop).toHaveAttribute("data-drop-current-slot", "true");
+  await expect(page.locator('[data-region-alert="fauna_buffer_full"]')).toContainText("生物收集器堵塞：牙兽群栖地 的 兽肉 已满 50/50 —— 建一条 兽肉 干线，或把已有干线升档。");
+  await expect(page.locator('[data-creature-buffer-total]')).toContainText("当前物品 兽肉");
+  await page.screenshot({ path: "test-results/eforge-m3-fauna-buffer-full.png" });
+  await dogRow.locator('[data-link-toggle="true"]').click();
+  await expect(page.locator('[data-extractor-status]')).toHaveAttribute("data-extractor-status", "running", { timeout: 20_000 });
+  await expect(page.locator('[data-region-alert="fauna_buffer_full"]')).toHaveCount(0);
+
+  // 11. 拔电停：停用电力线 → 收集器「未通电」并给出告警；恢复后复工
   const powerToggle = page.locator('[data-region-power-link] [data-link-toggle="true"]');
   await expect(powerToggle).toHaveText("停用");
   await powerToggle.click();

@@ -660,7 +660,8 @@ describe("M3 追加 · P1-A 生物聚集区与生物收集器（§4.2.9 F1–F9�
     const initial = createEforgeInitialState();
     expect(getEforgeRegionReadModel(initial).nodes.find((entry) => entry.node.id === "eco_fang")!.unlocked).toBe(true);
     expect(getEforgeRegionReadModel(initial).nodes.find((entry) => entry.node.id === "eco_ink")!.unlocked).toBe(false);
-    expect(getEforgeRegionReadModel(initial).alerts.filter((alert) => alert.code === "fauna_locked")).toHaveLength(2);
+    expect(getEforgeRegionReadModel(initial).alerts.filter((alert) => alert.code === "fauna_locked")).toHaveLength(0);
+    expect(getEforgeRegionReadModel(initial).nodes.find((entry) => entry.node.id === "eco_ink")!.lockReason).toContain("需工业计划");
   });
 
   /* ────────────────────────── F9 性能 ────────────────────────── */

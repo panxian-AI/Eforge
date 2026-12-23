@@ -25,6 +25,7 @@ import {
 import { BUILDINGS, ITEMS, PLANET_LIST, STAR_SYSTEMS, getBeltConstructionId, getBuilding, getExtractorBuildingId, getPlanet, getRecipe, getTechnology, isRegisteredBeltTier } from "./content";
 import { isEforgeRules } from "./eforge/flags";
 import { normalizeEforgeState } from "../eforge/state";
+import { createEforgeInitialState } from "../eforge/createInitialState";
 import { normalizeCampaignState, syncCampaignProgress } from "./campaign";
 import { isDifficultyMode } from "./difficulty";
 import { isAchievementId } from "./progression";
@@ -3103,6 +3104,11 @@ export function cancelDeferredOfflineGame(loaded: DeferredLoadedGame): LoadedGam
   return { state: loaded.state, offlineSeconds: 0, offlineReport: null, recovery: loaded.recovery };
 }
 
+/** 没有可用存档时的新局：eforge 模式必须给 v48 新开局（上游 legacy 初始态无 eforge 段，进工厂会崩）。 */
+function createFreshGameState(): GameState {
+  return isEforgeRules() ? createEforgeInitialState() : createInitialState();
+}
+
 export function loadGame(mode: SaveMode = "normal"): LoadedGame {
   try {
     const primaryKey = primarySaveKey(mode);
@@ -3129,14 +3135,14 @@ export function loadGame(mode: SaveMode = "normal"): LoadedGame {
       return loaded;
     }
     return {
-      state: createInitialState(),
+      state: createFreshGameState(),
       offlineSeconds: 0,
       offlineReport: null,
       recovery: { source: "fresh", issues: ["没有找到可恢复的存档，已创建新工厂"] },
     };
   } catch (error) {
     if (error instanceof MissingContentPacksError) throw error;
-    return { state: createInitialState(), offlineSeconds: 0, offlineReport: null, recovery: { source: "fresh", issues: ["本地存储不可用，已创建临时工厂"] } };
+    return { state: createFreshGameState(), offlineSeconds: 0, offlineReport: null, recovery: { source: "fresh", issues: ["本地存储不可用，已创建临时工厂"] } };
   }
 }
 
@@ -3170,7 +3176,7 @@ export function loadGameDeferredOffline(mode: SaveMode = "normal"): DeferredLoad
     // Fall through to a temporary fresh state without mutating local storage.
   }
   return {
-    state: createInitialState(),
+    state: createFreshGameState(),
     savedAt: Date.now(),
     offlineSeconds: 0,
     offlineReport: null,

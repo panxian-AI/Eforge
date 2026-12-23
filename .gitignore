@@ -21,3 +21,4 @@ server/data/
 *.log
 *.tsbuildinfo
 .DS_Store
+.pw-e2e-out/

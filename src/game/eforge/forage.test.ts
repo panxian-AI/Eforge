@@ -404,7 +404,7 @@ describe("M3 追加 · P1-C 零散植物野采点（§4.2.10.9 W1–W8）", () =
 
   /* ────────────────────────── W6 确定性与存档 ────────────────────────── */
 
-  it("W6 确定性与存档：脚本（采 8 点 → 123 步 → 全部采集 → 300 步）哈希写死；roundtrip 后 forage 相同且 60 步哈希一致；旧档无 forage 等同新档", () => {
+  it("W6 确定性与存档：脚本（采 8 点 → 123 步 → 全部采集 → 477 步，合计 600 步）哈希写死；roundtrip 后 forage 相同且 60 步哈希一致；旧档无 forage 等同新档", () => {
     const SCRIPT_SPOTS = ["forage_03", "forage_10", "forage_15", "forage_16", "forage_09", "forage_12", "forage_13", "forage_37"];
     const runScript = () => {
       let state = baseState();
@@ -427,18 +427,18 @@ describe("M3 追加 · P1-C 零散植物野采点（§4.2.10.9 W1–W8）", () =
       expect(all.skipped.filter((entry) => entry.reason === "not_ready")).toHaveLength(8);
       expect(all.skipped.filter((entry) => entry.reason === "locked")).toHaveLength(30);
       state = all.state;
-      state = advanceSimulation(state, 300);
+      state = advanceSimulation(state, 477); // 123 + 477 = 600 步（§4.2.10.9 W6）
       return { state, afterEight };
     };
 
     const first = runScript();
     const second = runScript();
-    expect(normalizedHash(first.state)).toBe("c1b069a1");
+    expect(normalizedHash(first.state)).toBe("0eb4282b");
     expect(normalizedHash(first.state)).toBe(normalizedHash(second.state));
     // 脚本 600 步：最终 26 个点全部在再生中（无就绪），30 个锁定点仍就绪
     const finalReadout = buildForageReadout(first.state);
-    expect(finalReadout.totals).toEqual({ total: 56, ready: 30, regrowing: 26, locked: 30, harvestable: 0 });
-    expect(finalReadout.nextRegrow).toBe(177); // 8 点从 t=0 采：600 − 423 = 177
+    expect(finalReadout.totals).toEqual({ total: 56, ready: 37, regrowing: 19, locked: 30, harvestable: 7 });
+    expect(finalReadout.nextRegrow).toBe(123); // 最早成熟：t=123 采的 600 步物种（600 − 477 = 123）
 
     // 存档 roundtrip：forage 精确保留，再跑 60 步哈希一致
     const mid = advanceSimulation(first.afterEight, 50);

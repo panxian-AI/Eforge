@@ -133,10 +133,10 @@
 **证据**
 - `npm run check:eforge` → tsc 通过；10 files / 78 tests passed（`fauna` 9、`forage` 9、`region` 16、`regionUi` 14、`power` 10、`m1` 6、`zone` 6、`gates` 4、`ui` 3、`flags` 1）；`check:eforge 通过：必需文件齐全、无品牌禁词泄漏、内容 ID 规范、新开局无 legacy 引用。`
 - `npm run test:upstream:core` → 8 files / 371 tests passed（legacy 模式零回归）。
-- `npm run test:e2e:eforge` → `3 passed (1.6m)`：`W8`（4.3s）、`F10`（1.2m）、M3 标准流程（10.1s）；`pageerror` 均为空。
+- `npm run test:e2e:eforge` → `3 passed (7.3m)`：`W8`（4.3s，含 hover 倒计时）、`F10`（6.4m，含真实堵满流程）、M3 标准流程（50.0s）；`pageerror` 均为空。
 - 单测要点：
   - `fauna.test.ts`：F1（600 步 = 120 槽 = 6 圈 → 各物品 = slots×6、误差 0、前 20 槽顺序 == table 展开）、F2（39 台精炼炉维持 195 kW 负载 → `supplyFactor = 0.5`；120 步 6 槽且比例不变；无电力线 `no_power` 不产出）、F3（只建刺鼻干肉干线 → 兽肉缓冲涨到 50 停槽 `buffer_full`、`slotIndex`/`progress` 不动、告警文案精确断言；建兽肉干线拉走 1 件后恢复）、F4（只建兽肉干线 → 其它物品只增不减；gate 缓冲满 → `gate_buffer_full` 且不误报 `fauna_buffer_full`）、F5（2 收集器 + 3 干线脚本 600 步写死哈希 `9ef843e6`；roundtrip 后 60 步一致；旧档缺 `buffers`/`slotIndex` 等同新档）、F6（守恒含拆除返还；建站后托盘 `ef_iron_part 82 / ef_amethyst_part 72 / ef_crystal_shell 100`）、F7（缺料不改状态；拆除返还成本与 `buffers` 内物品）、F8（审计 A1：白名单 / 不纳入 7 项不相交 / `Σslots = 20` 且 ≥ 2 项 / 坐标在 128×80、节点间距 ≥ 8 格 / `source` 字段 / `ef_bio_collector` 引用存在 / 物品 category 与名称对齐）、F9（600 步均值 ≤ 0.5 ms/步）。
-  - `forage.test.ts`：W1（5 个代表点含 `ef_plant_moss_1×2/600`、`ef_plant_grass_1×2`、`ef_plant_sp_1×2/900`、`ef_plant_moss_spc_1×1/1800`，返回 qty 与 regrow，原状态不被修改）、W2（校验顺序与原子性：`forage_30/25/40/51/49` 锁定、只解锁武陵或种植分别生效、`locked` 先于 `not_ready`、`not_ready` 先于 `base_locked`/`warehouse_full`、托盘 1999/2000 边界、`forage_10` 蘑菇 yield 1）、W3（599 步仍 `not_ready`、第 600 步就绪且无 key、多跑 100 步不欠账、`totals {56,56,0,harvestable:26}`、柔嫩苔藓 900 步）、W4（初始 56 就绪一次收 56 次顺序 `forage_01..56`；再调 0 次；托盘 1998 时 harvested 53 / skipped 3 个 `warehouse_full`）、W5（`verdant` 入 `planetTrays.verdant` 不入 `home`；未解锁 `base_locked`）、W6（脚本 8 点 → 123 步 → 全采 → 300 步，哈希写死 `c1b069a1`、两次运行一致、最终 `totals {56,30,26,30,0}` 与 `nextRegrow 177`；roundtrip `forage` 相同且再跑 60 步哈希一致；旧档无 `forage` → 全就绪、行为等同新档）、W7（审计 A4：20 物种唯一、分组 `{valley:6, wuling:4, wild:6, variant:4}`、56 点 id/坐标/点距 ≥ 4/与 36 节点距 ≥ 4、点位分组 `{24,12,12,8}`、野采 itemId 集合与聚集区产出集合不相交、物品表 6 项野采原生植物、脏档只剩 `forage_03/56` → `totals {56,54,2,0,54}`）+ W7 补充（读模型 spots/bySpecies/totals/nextRegrow、`forage_ready` 文案「野采点有 26 处已成熟，可在区域图采集。」、采完已解锁 26 点后告警消失、`buildMissingPlantForageHint` 文案「缺 荞花：区域图有 4 处野采点已成熟，或建采种 + 种植线量产」、未解锁灰芦麦 0 处 / 解锁武陵后 3 处、`ef_drop_dog_1` → null）、W8（56 点全倒计时 600 步均值 ≤ 0.5 ms/步，且逐步 1 秒后 `regrow === 599`）。
+  - `forage.test.ts`：W1（5 个代表点含 `ef_plant_moss_1×2/600`、`ef_plant_grass_1×2`、`ef_plant_sp_1×2/900`、`ef_plant_moss_spc_1×1/1800`，返回 qty 与 regrow，原状态不被修改）、W2（校验顺序与原子性：`forage_30/25/40/51/49` 锁定、只解锁武陵或种植分别生效、`locked` 先于 `not_ready`、`not_ready` 先于 `base_locked`/`warehouse_full`、托盘 1999/2000 边界、`forage_10` 蘑菇 yield 1）、W3（599 步仍 `not_ready`、第 600 步就绪且无 key、多跑 100 步不欠账、`totals {56,56,0,harvestable:26}`、柔嫩苔藓 900 步）、W4（初始 56 就绪一次收 56 次顺序 `forage_01..56`；再调 0 次；托盘 1998 时 harvested 53 / skipped 3 个 `warehouse_full`）、W5（`verdant` 入 `planetTrays.verdant` 不入 `home`；未解锁 `base_locked`）、W6（脚本 8 点 → 123 步 → 全采 → 477 步，合计 600 步，哈希写死 `0eb4282b`、两次运行一致、最终 `totals {56,37,19,30,7}` 与 `nextRegrow 123`；roundtrip `forage` 相同且再跑 60 步哈希一致；旧档无 `forage` → 全就绪、行为等同新档）、W7（审计 A4：20 物种唯一、分组 `{valley:6, wuling:4, wild:6, variant:4}`、56 点 id/坐标/点距 ≥ 4/与 36 节点距 ≥ 4、点位分组 `{24,12,12,8}`、野采 itemId 集合与聚集区产出集合不相交、物品表 6 项野采原生植物、脏档只剩 `forage_03/56` → `totals {56,54,2,0,54}`）+ W7 补充（读模型 spots/bySpecies/totals/nextRegrow、`forage_ready` 文案「野采点有 26 处已成熟，可在区域图采集。」、采完已解锁 26 点后告警消失、`buildMissingPlantForageHint` 文案「缺 荞花：区域图有 4 处野采点已成熟，或建采种 + 种植线量产」、未解锁灰芦麦 0 处 / 解锁武陵后 3 处、`ef_drop_dog_1` → null）、W8（56 点全倒计时 600 步均值 ≤ 0.5 ms/步，且逐步 1 秒后 `regrow === 599`）。
   - `regionUi.test.tsx`（新增 5 条 describe「M3 追加 · 野采点与生物聚集区 UI」）：`ForagePanel`（分组计数、`data-forage-species="moss"` ready 4、`每次 ×2`、`再生 10:00`、锁定文案、`focusSpecies` 自动展开、采后 `野采点（55/56 可采）`/`可采 25`/`再生中 1`/`下次成熟 10:00`/`data-forage-spot-regrow="600"`、全科技全采后 `全部采集` 禁用、两槽收纳基地切换文案与提示）；`RegionSitePanel` 聚集区（未建：掉落表 3 行占比 60%/30%/10%、`期望 0.0/min`、`缓冲 0/50`、`data-drop-current-slot`、候选 `12 件/分 · 按掉落表比例 · 10 kW` 与成本；已建 + 电 + 兽肉干线：`running`、`当前物品 兽肉`、`供电 100%`、`产出 12.0/12.0 件/分`、`模块 关`、`掉落表缓冲合计 0/1000`、`当前槽位 1/20`、`7.2 / 3.6 / 1.2`；无干线：`no_link`、`未接物流干线` 与 `fauna_no_link` 文案；锁定 `eco_ink`：`未解锁：需工业计划「阵列工业」`）；`RegionLinkDialog` creature（物品下拉三项文案与 `容量：120 件/分钟`；power 无 `data-link-item-picker`）；`GateInspector`（`入港干线：牙兽群栖地 → 主基地（物流 · 生物聚集区 · 兽肉）`）；`RegionMapView`（`data-region-storage-select` 仅 home 槽；`野采 56/56`、图例、`forage_ready` 告警；采 `forage_03` 后 `野采 55/56` 与 25 处告警；两槽后出现 `verdant` 选项）。
   - E2E `m3-forage-fauna-flow.spec.ts`：W8（区域图 `野采 56/56` + 26 处告警 → 点 `forage_03 (5,55)` → toast「采集 荞花 ×2 → 主基地仓库」+ `野采 55/56` + 25 处告警 → 再点同点打开 `ForagePanel`：`野采点（55/56 可采）`、`forage_03` `data-forage-spot-ready="false"` 且 `再生中`、`regrow ∈ (0,600]`、`forage_10` 可采、`可采 25`/`再生中 1`/`下次成熟` → 回基地物资托盘对话框 `荞花` 行数量 `2`）；F10（新局放协议核心 + 2 个接入港 → 区域图点 `eco_fang (10,58)` → 建 `ef_bio_collector` → 电力线 → 物流干线 1 默认 `ef_drop_dog_1` → 物流干线 2 `selectOption("ef_drop_erhound_1")`（1 个 gate 已禁用、1 个空闲）→ 收集器 `running` / `供电 100%` / `产出 12.0/12.0 件/分` / `当前物品 兽肉` → 回基地选中接入港：`入港干线：牙兽群栖地 → 主基地（物流 · 生物聚集区 · 兽肉）` 且 `兽肉 ×n/50`（45s 内）；另一接入港 `… · 刺鼻干肉` 且 `刺鼻干肉 ×n/50`（120s 内，20 格循环第 13–18 格 → 首件约 65 秒）→ 回区域图停用电力线：`no_power` / `未通电` + 告警「未通电：牙兽群栖地 没有可用电力线或基地电网供电不足。」→ 启用后恢复 `running`）。
 
@@ -152,15 +152,15 @@
 | F7 扣料/返还（缺料不改状态；拆除返还成本与 buffers） | 通过 | 「F7 扣料/返还…」 |
 | F8 审计 A1 | 通过 | 「F8 审计 A1…」 |
 | F9 性能（36 节点 / 6 收集器 / 200 采集站 ≤ 0.5 ms/步） | 通过 | 「F9 性能…」（600 步均值） |
-| F10 E2E（建收集器 → 电力线 → 兽肉/刺鼻干肉两条干线 → 两 gate 两类入库；拔电停、堵满提示堵塞） | 通过（堵满部分见偏差） | E2E `F10`（1.2m）覆盖建站/两线/两 gate 入库/拔电停与恢复；堵满由 `fauna.test.ts` F3（停槽 + 堵塞文案 + 告警 + 建线恢复）与 F4（gate 满 → `gate_buffer_full`）覆盖 |
+| F10 E2E（建收集器 → 电力线 → 兽肉/刺鼻干肉两条干线 → 两 gate 两类入库；拔电停、堵满提示堵塞） | 通过 | E2E `F10`（6.4m）完整覆盖建站/两线/两 gate 入库/开电驱模块/停用兽肉干线 → 缓冲 50/50 停槽「堵塞」+ `fauna_buffer_full` 告警 + 重新启用恢复/拔电停与恢复；`fauna.test.ts` F3/F4 补充单物品与 gate 满语义 |
 | W1 采集成功 | 通过 | `forage.test.ts`「W1 采集成功…」 |
 | W2 校验顺序与原子性（5 级顺序、失败不改状态） | 通过 | 「W2 校验顺序与原子性…」 |
 | W3 再生（不欠账、归零删 key） | 通过 | 「W3 再生…」 |
 | W4 全部采集（56 次顺序、再调 0 次、托盘满 skipped） | 通过 | 「W4 全部采集…」 |
 | W5 收纳基地（verdant 入独立托盘、未解锁 `base_locked`） | 通过 | 「W5 收纳基地…」 |
-| W6 确定性与存档（600 步哈希写死、roundtrip、旧档） | 通过 | 「W6 确定性与存档…」（写死哈希 `c1b069a1`；脚本总步数 123 + 300 = 423 步，见偏差） |
+| W6 确定性与存档（600 步哈希写死、roundtrip、旧档） | 通过 | 「W6 确定性与存档…」（写死哈希 `0eb4282b`；脚本总步数 123 + 477 = 600 步） |
 | W7 审计 A4（56 点 / 20 物种 / 坐标间距 / 科技 / 物品 / 新物品第 20 类 6 项） | 通过 | 「W7 审计 A4…」+「W7 补充…」 |
-| W8 E2E + 性能（点荞花点 → toast、+2、倒计时环、`野采 55/56`；区域 phase ≤ 0.5 ms/步） | 通过 | E2E `W8`（4.3s）+ `forage.test.ts`「W8 性能…」；倒计时环为 Canvas 绘制，E2E 以再点同点打开的 ForagePanel `再生中 mm:ss` / `data-forage-spot-regrow` 断言（见偏差） |
+| W8 E2E + 性能（点荞花点 → toast、+2、倒计时环、`野采 55/56`；区域 phase ≤ 0.5 ms/步） | 通过 | E2E `W8`（4.3s）+ `forage.test.ts`「W8 性能…」；hover 该点显示地图内 `荞花 · 再生中 mm:ss` 提示，再点同点打开 ForagePanel `再生中 mm:ss` / `data-forage-spot-regrow` |
 | 演示 ① 牙兽群栖地建收集器 → 电力线 → 两条干线 → 基地 gate 两类入库 | 通过 | E2E `F10`（两 gate 分别绑定兽肉/刺鼻干肉并各自出现 `[data-gate-buffer-item]`） |
 | 演示 ② 区域图点荞花点 → 仓库 +2 → 顶栏 `野采 55/56` → ForagePanel 倒计时 | 通过 | E2E `W8`（含托盘对话框 `荞花 ×2` 核对） |
 | `npm run check:eforge` 绿 | 通过 | 10 files / 78 tests + 检查脚本通过 |
@@ -177,20 +177,39 @@
 - 上游 `canFastForwardQuiescentState` 加 eforge 守卫（区域有 extractors/links/forage 时不整段快进）；否则无基地实体时 `advanceSimulation` 会跳过野采倒计时与区域相位。
 - `normalizeRegionState` 只保留 `FORAGE_SPOT_IDS` 内且 `regrow > 0` 的 `forage` 项（脏档清理）。
 - 跨进程哈希：`createEforgeInitialState` 的 `orbitalStation` 每次进程不同、`importGame(exportGame(x))` 会重排裁剪 `productionHistory`，F5/W6 改用 `normalizedHash`（置空这两段后 `hashGameState`）写死哈希；F2 用「每 20 秒清空精炼炉输出并补料」保持 195 kW 负载，避免 0.5 倍速下精炼炉满槽不再要电导致 `supplyFactor` 回升。
-- W6 步数：脚本为「采 8 点 → 123 步 → 全部采集 → 300 步」共 423 步（少于表内 600 步），哈希写死与 roundtrip 60 步一致均已断言。
-- E2E 取舍：F10 需 2 个接入港（每个 gate 最多 1 条入港干线）；第二座接入港放画布 (390, 350) 以避开右下小地图与右侧检查器；「堵满提示堵塞」实时需要 5 秒/格 × ≥ 42 格（≥ 3.5 分钟，且兽肉/刺鼻干肉按 12:6 交替更久），未纳入 E2E，由 F3/F4 单测覆盖；E2E 额外补断言 `供电 100%`、`产出 12.0/12.0 件/分`、`当前物品 兽肉`、`no_power` 告警原文与恢复。
-- W8 的「该点变倒计时环」在 Canvas 上绘制无法直接 DOM 断言，E2E 以「再点同一点 → ForagePanel 定位该物种 → `forage_03` 为 `再生中 mm:ss`、`data-forage-spot-regrow ∈ (0, 600]`」等价验证，并在 UI 单测断言 `data-forage-spot-regrow="600"` 与 `再生 10:00`。
+- W6 步数：脚本为「采 8 点 → 123 步 → 全部采集 → 477 步」共 600 步（已对齐表内 600 步，哈希 `0eb4282b` 写死、roundtrip 60 步一致均断言）。
+- E2E 取舍：F10 需 2 个接入港（每个 gate 最多 1 条入港干线）；第二座接入港放画布 (390, 350) 以避开右下小地图与右侧检查器；E2E 补断言 `供电 100%`、`产出 12.0/12.0 件/分`、`当前物品 兽肉`、电驱模块开关、`no_power` 告警原文与恢复，以及真实堵满流程（见修复小节）。
+- W8 的「该点变倒计时环」在 Canvas 上绘制无法直接 DOM 断言，E2E 以「hover 该点 → 地图内 `荞花 · 再生中 mm:ss` 提示」+「再点同一点 → ForagePanel 定位该物种 → `forage_03` 为 `再生中 mm:ss`、`data-forage-spot-regrow ∈ (0, 600]`」等价验证，并在 UI 单测断言 `data-forage-spot-regrow="600"` 与 `再生 10:00`。
 - 野采物种 `source: derived/placeholder` 标注：`ef_drop_*` 多数为 `derived`（"归属占位，待校对"），蔬菜类/变种为占位命名，待 M4/M6 校对 `PENDING_SOURCE_INPUTS`。
 - `ITEMS`（上游静态表）bootstrap 后已含 eforge 物品但无 `category` 字段：F8 的 category 断言读 `EFORGE_ITEMS`，名称与 `ITEMS` 对齐断言。
 - `scripts/check-eforge.mjs` `requiredFiles` 新增 `src/components/eforge/ForagePanel.tsx`。
 
 **遗留问题（留给后续里程碑）**
-- 协议核心 6 出 14 入端口与 `ef_loader`/`ef_unloader` 属 M5；工业简报「区域页」（聚集区/野采点读数与提示）属 M7：本轮仅在区域图与读模型/告警层落地；`fauna_locked` info 告警对 2 个未开发聚集区（`eco_ink`、`eco_aroma`）常驻显示。
+- 协议核心 6 出 14 入端口与 `ef_loader`/`ef_unloader` 属 M5；工业简报「区域页」（聚集区/野采点读数与提示）属 M7：本轮仅在区域图与读模型/告警层落地。
 - 地热并网、基地↔基地干线、多基地隔离属 M8；`ef_t_plant` 的采种/种植线、`ef_t_outpost` 的前哨解锁玩法属 M4/M8（本轮只落数据与解锁判定）。
 - 种植作物 10 项、作物变种 4 项暂无配方与来源（M4 混天合成 / M8 农场用）；25 项野获中除 `ef_drop_dog_1`（verified）外均为 `derived` 占位归属，食品配方待 M4 按 `recipes.json` 校对。
 - 电驱模块 UI 开关已对生物收集器开放（`data-extractor-module-toggle`），普通采集站仍留空（M8）；Mk.II/III 干线档位 UI 未开放（数据与单测已备）。
-- E2E F10 实时约 1.2 分钟（刺鼻干肉首件约 65 秒）；如需压缩可在后续里程碑引入测试专用时间倍率，目前 `test.setTimeout(240_000)` 兜底。
-- `loadGame()` 无存档 fallback、开局零件占位数值、新局「已从备用存档恢复」提示等既有遗留项未变（见 M3 节）。
-- Playwright 在当前沙箱清理 `test-results/` 旧失败产物时可能被 safe-delete 拦截，重跑前先手工清空 `test-results/`（非产品问题）。
+- 开局零件占位数值属 M4/M8 调平范畴。
 
-**下一步**：M4 合成一期 + 工业计划 + P1-B 混天合成器（全量物品/配方/科技、`audit.test.ts`、`huntian.test.ts` H1–H7）。
+### M3 追加偏差与遗留修复（2026-12-24，本轮清零可修项）
+
+针对上节列出的偏差/遗留，逐条处理后仍有 leftover 的按「后期里程碑自然解决」归入对应 M4–M8：
+
+| 项 | 处理 | 证据 |
+| --- | --- | --- |
+| `fauna_locked` info 告警对未开发聚集区常驻 | 已修：移除常驻全局告警，保持地图灰态 + 锁标，点击后在 `RegionSitePanel` 显示所需工业计划（与锁定资源点一致）；`fauna.test.ts` F8 同步断言 `alerts.filter(fauna_locked)` 为 0、`lockReason` 含「需工业计划」 | `src/game/eforge/regionReadModel.ts`、`fauna.test.ts` |
+| `loadGame()` 无存档 / 存储不可用 fallback 返回 legacy 初始态（eforge 模式会崩） | 已修：新增 `createFreshGameState()`（`isEforgeRules() ? createEforgeInitialState() : createInitialState()`），`loadGame` 两处 fallback 与 `loadGameDeferredOffline` 全部改用它 | `src/game/storage.ts` |
+| 新局无存档时弹「已从备用存档恢复」误导提示 | 已修：`App.tsx` recovery notice `useEffect` 在 `isEforgeRules() && recovery.source === "fresh"` 时跳过 | `src/App.tsx` |
+| W6 脚本仅 423 步（少于表内 600 步） | 已修：末段 300 步 → 477 步（共 600 步），哈希写死改为 `0eb4282b`，最终 `totals {56,37,19,30,7}`、`nextRegrow 123`；roundtrip 与旧档比较同步 | `src/game/eforge/forage.test.ts` |
+| W8 倒计时环无地图内提示断言 | 已修：E2E 增加 hover `forage_03` → `[data-region-tooltip="true"]` 含「荞花 · 再生中」与 `/再生中 \d{2}:\d{2}/` | `tests/eforge/m3-forage-fauna-flow.spec.ts` |
+| F10 堵满提示堵塞未做实时 E2E | 已修：E2E 开启电驱模块（×1.5 速、供电 100%）→ 停用兽肉干线 → 兽肉缓冲涨至 50/50 停槽 → `data-extractor-status="buffer_full"`、`堵塞（兽肉 已满 50/50）`、`data-drop-full="true"`、`fauna_buffer_full` 告警原文 → 重新启用干线恢复 `running` 且告警消失；再拔电停/恢复。`test.setTimeout(600_000)`，实测 6.4m | `tests/eforge/m3-forage-fauna-flow.spec.ts` |
+| Playwright 清理 `test-results/` 旧失败产物被 safe-delete 拦截 | 环境规避：改用 `--output=.pw-e2e-out` 写全新输出目录，避免触碰 `test-results/` 的 2585 个历史文件；非产品问题 | 质量门记录 |
+
+**修复后质量门原文**
+- `npm run check:eforge` → 10 files / 78 tests passed；`check:eforge 通过…`。
+- `npm run test:upstream:core` → 8 files / 371 tests passed。
+- `npm run test:e2e:eforge` → `3 passed (7.3m)`：`W8`（4.3s）、`F10`（6.4m）、M3 标准流程（50.0s）。
+
+**后期里程碑自然解决（本轮不动）**：协议核心 6 出 14 入 + `ef_loader`/`ef_unloader`（M5）、工业简报「区域页」（M7）、地热并网 + 基地↔基地干线 + 多基地隔离 + 普通采集站电驱模块 + Mk.II/III 档位 UI（M8）、种植/前哨玩法与 46 项新物品配方来源校对（M4/M8）；E2E F10 时长 6.4m 可在后续引入测试专用时间倍率压缩。
+
+**下一步**：M4 合成一期 + 工业计划 + P1-B 混天合成器（全量物品/配方/科技、`audit.test.ts`、`huntian.test.ts` H1–H7）。偏差/遗留可修项已在「M3 追加偏差与遗留修复」清零，其余按 M4/M5/M7/M8 自然解决。
