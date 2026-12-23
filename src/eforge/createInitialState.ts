@@ -1,5 +1,6 @@
 import { CONSTRUCTION } from "../game/content";
 import { createInitialState } from "../game/engine";
+import { migrateGame } from "../game/storage";
 import { getEforgeBaseSlots } from "../game/eforge/flags";
 import type { GameState, PlanetId, TechId } from "../game/types";
 import { createEmptyEforgeState, EFORGE_STARTER_CONSTRUCTION, EFORGE_STARTER_ITEMS, EFORGE_STARTER_TECH_IDS } from "./content/start";
@@ -21,7 +22,7 @@ export function createEforgeInitialState(seed?: number): GameState {
   for (const entry of CONSTRUCTION) construction[String(entry.buildingId)] = 0;
   Object.assign(construction, EFORGE_STARTER_CONSTRUCTION);
   const home = baseSlots.find((slot) => slot.slot === "home")?.planetId ?? "home";
-  return {
+  const initial: GameState = {
     ...base,
     version: 48,
     activePlanetId: home as PlanetId,
@@ -51,4 +52,6 @@ export function createEforgeInitialState(seed?: number): GameState {
     historyRecordedAt: 0,
     eforge: createEmptyEforgeState(),
   };
+  // 与读档共用同一套归一化：保证“新开局状态 == 存档写出/读回后的状态”（§4.2.9 确定性 / roundtrip 哈希一致）。
+  return migrateGame(JSON.parse(JSON.stringify(initial))) ?? initial;
 }

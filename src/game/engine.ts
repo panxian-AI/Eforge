@@ -1,5 +1,6 @@
 import { addContentPackResources, getTechnologyMultiplier, isRecipeTechnologyAvailable } from "./contentRules";
 import { isEforgeBaseSlot, isEforgeBaseSlotUnlocked, isEforgeRules } from "./eforge/flags";
+import { getGateBuffer, getGateFreeCapacityForItem, getGateRemovalBlockReason, isEforgeGate } from "./eforge/gates";
 import { isEforgeEntityCovered, isEforgePowerNode, runEforgePowerStep } from "./eforge/power";
 import { preparePowerDemands, runRegionPhase, type EforgeRegionPowerDemand } from "./eforge/region";
 import {
@@ -4954,6 +4955,7 @@ function targetFreeCapacity(state: GameState, target: FactoryEntity, itemId: Ite
   if (quantumSupplySlot(target, itemId)) {
     return Math.max(0, quantumSupplyFreeCapacity(state, target, itemId, lookup) - stationInFlightCargo(target, itemId, lookup));
   }
+  if (isEforgeRules() && isEforgeGate(target)) return getGateFreeCapacityForItem(target, itemId);
   const capacity = getEntityItemInputCapacity(state, target, itemId);
   return Math.floor(Math.max(0, capacity - (target.inputs[itemId] ?? 0)) + EPSILON);
 }
@@ -7914,7 +7916,17 @@ function simulateStep(
     );
     powerByPlanet.set(planet.id, result.powerPlan);
   }
-  if (eforgeMode) runRegionPhase(state, seconds);
+  if (eforgeMode) {
+    // C10 一期：区域相位（采集站周期 → 物流干线搬运）；外送链接的供电比例来自各基地电网计划。
+    const linkFactors = new Map<string, number>();
+    for (const plan of powerByPlanet.values()) {
+      const eforgePlan = plan as PowerPlan & { exportLinkFactorByLinkId?: Map<string, number> };
+      if (eforgePlan.exportLinkFactorByLinkId) {
+        for (const [linkId, factor] of eforgePlan.exportLinkFactorByLinkId) linkFactors.set(linkId, factor);
+      }
+    }
+    runRegionPhase(state, seconds, linkFactors);
+  }
   if (state.mode === "normal" && state.orbitalStation.status !== "locked") {
     settleOrbitalCargoTerminals(state, seconds, lookup?.orbitalCargoTerminals);
   }
@@ -10517,6 +10529,21 @@ export function placeBuilding(state: GameState, buildingId: BuildingId, position
     outputs: {},
     progress: 0,
     routingCursor: 0,
+    // Eforge：与读档归一化后的实体字段保持一致（否则新放置实体与存档 roundtrip 后状态哈希不同）。
+    ...(isEforgeRules() ? {
+      quantumTransition: null,
+      sprayCoaterInstalled: false,
+      proliferatorPoints: 0,
+      proliferatorBonusProgress: {},
+      powerFactor: undefined,
+      resourceCapacity: undefined,
+      resourceRemaining: undefined,
+      resourceDepletionRemainder: undefined,
+      quantumMode: undefined,
+      proliferatorTier: undefined,
+      proliferatorMode: undefined,
+      extractorBuildingId: undefined,
+    } : {}),
     distributionMode: building.kind === "splitter" ? "balanced" : undefined,
     storedItemId: buildingId === "orbital_collector"
       ? (Object.keys(getPlanetOrbitalYields(state, state.activePlanetId))[0] as ItemId | undefined) ?? "hydrogen"
@@ -10551,9 +10578,9 @@ export function placeBuilding(state: GameState, buildingId: BuildingId, position
     stationDispatchCursor: building.kind === "station" ? 0 : undefined,
     stationLastSupplyPeerBySlot: building.kind === "station" ? {} : undefined,
     stationCongestion: building.kind === "station" ? 0 : undefined,
-    fuelRemainingMj: getFuelItemIdsForBuilding(buildingId).length > 0 ? 0 : undefined,
-    powerOutputKw: building.kind === "power" ? 0 : undefined,
-    powerInputKw: building.kind === "power" ? 0 : undefined,
+    fuelRemainingMj: isEforgeRules() || getFuelItemIdsForBuilding(buildingId).length > 0 ? 0 : undefined,
+    powerOutputKw: isEforgeRules() || building.kind === "power" ? 0 : undefined,
+    powerInputKw: isEforgeRules() || building.kind === "power" ? 0 : undefined,
     storedEnergyMj: buildingId === "accumulator" || buildingId === "energy_exchanger" ? 0 : undefined,
     energyMode: buildingId === "accumulator" ? "auto" : buildingId === "energy_exchanger" ? "charge" : undefined,
     galacticExporterPaused: buildingId === "galactic_material_exporter" ? true : undefined,
@@ -14100,6 +14127,8 @@ function sourceProduces(entity: FactoryEntity, itemId: ItemId): boolean {
     // using it here silently invalidates every second/third belt output.
     return getStationSlots(entity).some((slot) => slot.itemId === itemId);
   }
+  // 接入港入港缓冲 = 实体的 outputs（4 槽×50，由 gates.ts 管容量）；任何物品都可从港口拉出。
+  if (isEforgeRules() && isEforgeGate(entity)) return true;
   if (entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") return entity.storedItemId === itemId;
   return getRecipe(entity.recipeId)?.outputs.some((output) => output.itemId === itemId) ?? false;
 }
@@ -15307,6 +15336,7 @@ export function removeEntity(state: GameState, entityId: string, count?: number)
   const entity = state.entities.find((item) => item.id === entityId);
   if (!entity || entity.interactionLocked) return state;
   if (isEforgeRules() && isEforgeCoreBuilding(entity.buildingId) && getCoreRemovalBlockReason(state, entityId)) return state;
+  if (isEforgeRules() && getGateRemovalBlockReason(state, entityId)) return state;
   if (entity.kind === "vein") {
     if (!entity.resourceId || entity.minerCount < 1) return state;
     const requested = count === undefined ? entity.minerCount : Math.max(1, Math.floor(count));
@@ -16949,6 +16979,7 @@ export function getAcceptedInputs(entity: FactoryEntity, state?: GameState): Ite
   if (entity.kind === "station" && entity.buildingId !== "orbital_collector") {
     return getStationSlots(entity).flatMap((slot) => slot.itemId ? [slot.itemId] : []);
   }
+  if (isEforgeRules() && isEforgeGate(entity)) return getGateBuffer(entity).map((slot) => slot.itemId as ItemId);
   if ((entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") && entity.storedItemId) return [entity.storedItemId];
   if (entity.buildingId === "thermal_power_plant" && entity.fuelItemId) return [entity.fuelItemId];
   if (entity.recipeId === "matrix_research" && state) {
@@ -16968,6 +16999,7 @@ export function getProducedOutputs(entity: FactoryEntity): ItemId[] {
   if (entity.kind === "station" && entity.buildingId !== "orbital_collector") {
     return getStationSlots(entity).flatMap((slot) => slot.itemId ? [slot.itemId] : []);
   }
+  if (isEforgeRules() && isEforgeGate(entity)) return getGateBuffer(entity).map((slot) => slot.itemId as ItemId);
   if ((entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") && entity.storedItemId) return [entity.storedItemId];
   return getRecipe(entity.recipeId)?.outputs.map((output) => output.itemId) ?? [];
 }

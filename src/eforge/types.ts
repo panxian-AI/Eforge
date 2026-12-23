@@ -51,17 +51,25 @@ export interface EforgeRegionNodeRule {
   resource?: string;
   purity?: 1 | 2;
   requiredTechId?: string;
+  /** 未解锁提示用的工业计划中文名（科技尚未声明时也能显示）。 */
+  requiredTechName?: string;
   name: string;
 }
 
 export interface EforgeExtractorRule {
   buildingId: string;
+  name: string;
+  shortName?: string;
   accepts: { nodeType: "resource" | "geothermal"; resource?: string }[];
   powerDemandKw: number;
   baseRatePerMin: number;
   moduleAllowed?: boolean;
   /** 自供能（不需要电力线）：水驱矿机 / 便携源石矿机。 */
   selfPowered?: boolean;
+  requiredTechId?: string;
+  requiredTechName?: string;
+  /** 建站成本（从出资基地核心仓库扣料；拆除全额返还）。 */
+  cost: Record<string, number>;
 }
 
 export interface EforgeLinkTierRule {
@@ -70,6 +78,7 @@ export interface EforgeLinkTierRule {
   capacity: number;
   cost: Record<string, number>;
   requiredTechId?: string;
+  requiredTechName?: string;
   name: string;
 }
 

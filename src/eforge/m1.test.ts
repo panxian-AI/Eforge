@@ -87,8 +87,8 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     expect(state.eforge!.regionLevel).toBe(1);
     expect(state.eforge!.tokens).toBe(0);
     expect(state.research.completedTechIds).toEqual(["ef_t_basic"]);
-    expect(state.tray).toEqual({ ef_originium_ore: 120, ef_amethyst_ore: 60, ef_blueiron_ore: 40 });
-    expect(state.planetTrays.home).toEqual({ ef_originium_ore: 120, ef_amethyst_ore: 60, ef_blueiron_ore: 40 });
+    expect(state.tray).toEqual({ ef_originium_ore: 120, ef_amethyst_ore: 60, ef_blueiron_ore: 40, ef_iron_part: 100, ef_amethyst_part: 60, ef_crystal_shell: 20 });
+    expect(state.planetTrays.home).toEqual({ ef_originium_ore: 120, ef_amethyst_ore: 60, ef_blueiron_ore: 40, ef_iron_part: 100, ef_amethyst_part: 60, ef_crystal_shell: 20 });
     expect(state.planetTrays.verdant).toEqual({});
     expect(state.planetTrays.prairie).toEqual({});
     expect(state.contentPacks).toEqual([{ id: "eforge.core", version: EFORGE_PACK_VERSION }]);

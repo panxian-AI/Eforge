@@ -39,6 +39,7 @@ import { ACTIVITY_MATERIAL_IDS } from "../game/activity";
 import { recordRuntimeTransitionCounter } from "../game/runtimeTransitionDiagnostics";
 import { getOrbitalCargoPortItems, ORBITAL_CARGO_TERMINAL_PORT_COUNT } from "../game/stationCargoTerminal";
 import type { WorkProgressMode } from "../game/productionRefresh";
+import { getGateBuffer, isEforgeGate } from "../game/eforge/gates";
 import { useWorkDisplayProgress } from "../hooks/useProductionVisualClock";
 import type {
   BuildingId,
@@ -1005,6 +1006,7 @@ function LogisticsFullNode({ data, selected }: NodeProps<FactoryFlowNode>) {
   const orbitalCollector = entity.buildingId === "orbital_collector";
   const deliveryHub = entity.buildingId === "material_delivery_hub";
   const cargoTerminal = entity.buildingId === "orbital_cargo_terminal";
+  const eforgeGate = isEforgeGate(entity);
   const elevatorStation = isElevatorStation(entity);
   const deliverySlots = deliveryHub ? getMaterialDeliverySlots(entity) : [];
   const cargoPorts = cargoTerminal ? getOrbitalCargoPortItems(entity) : [];
@@ -1015,6 +1017,8 @@ function LogisticsFullNode({ data, selected }: NodeProps<FactoryFlowNode>) {
     ? getMaterialDeliveryItems(entity)
     : cargoTerminal
       ? [...new Set(cargoPorts.flatMap((candidate) => candidate ? [candidate] : []))]
+    : eforgeGate
+    ? getGateBuffer(entity).map((slot) => slot.itemId as ItemId)
     : isStation && !orbitalCollector
     ? getStationSlots(entity).flatMap((slot) => slot.itemId ? [slot.itemId] : [])
     : itemId ? [itemId] : [];
@@ -1022,6 +1026,8 @@ function LogisticsFullNode({ data, selected }: NodeProps<FactoryFlowNode>) {
     ? cargoPorts.map((item) => item ?? "empty").join(":")
     : deliveryHub
     ? deliverySlots.map((slot) => `${slot.mode}:${slot.itemId ?? "empty"}`).join(":")
+    : eforgeGate
+    ? `gate:${configuredItems.join(":") || "unconfigured"}:auto`
     : `${configuredItems.join(":") || "unconfigured"}:${elevatorStation ? (entity.elevatorOutputItems ?? []).join(":") : "auto"}`);
   const cargoKind = cargo ? getItem(cargo.itemId).kind : null;
   const acceptsCargo = Boolean(!data.readOnly && cargo && (cargoTerminal

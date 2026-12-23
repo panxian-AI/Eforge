@@ -62,6 +62,8 @@ export interface EforgePowerPlan {
   networks: EforgePowerNetworkSummary[];
   nodeNetworkByEntity: Map<string, string>;
   coveredByEntity: Map<string, string>;
+  /** 区域外送链接的供电比例（linkId → 0..1；仅主电网分配，不落盘）。 */
+  exportLinkFactorByLinkId: Map<string, number>;
 }
 
 interface NodeInfo {
@@ -282,6 +284,8 @@ export function computeEforgePower(
   let connectedEntities = 0;
   let disconnectedEntities = 0;
   let generatorCount = 0;
+  const exportLinkFactorByLinkId = new Map<string, number>();
+  for (const link of external?.exportLinks ?? []) exportLinkFactorByLinkId.set(link.id, 0);
 
   const uncovered = consumers.filter((consumer) => consumer.networkIndex < 0);
   for (const consumer of uncovered) {
@@ -369,6 +373,10 @@ export function computeEforgePower(
         }
       }
     }
+    if (ni === primaryNetwork && external) {
+      // 外送负载固定优先级 3，与 3 级设备共享同一比例；每个链接写回 supplyFactor（§4.2.4）。
+      for (const link of external.exportLinks) exportLinkFactorByLinkId.set(link.id, factorByPriority[3]);
+    }
     const totalDemandForMetrics = networkDemand + exportDemand;
     const supplied = Math.min(totalDemandForMetrics, generation);
     totalGeneration += generation;
@@ -431,6 +439,7 @@ export function computeEforgePower(
     networks: summaries,
     nodeNetworkByEntity,
     coveredByEntity,
+    exportLinkFactorByLinkId,
   };
 }
 
@@ -484,9 +493,9 @@ export interface EforgePowerReadModel {
 /**
  * 供 UI overlay / 检视器读取的派生读数（不烧燃料、不改状态；不落盘）。
  */
-export function getEforgePowerReadModel(state: GameState, planetId: PlanetId): EforgePowerReadModel {
+export function getEforgePowerReadModel(state: GameState, planetId: PlanetId, external?: EforgeRegionPowerDemand): EforgePowerReadModel {
   const entities = state.entities.filter((entity) => entity.planetId === planetId);
-  const plan = computeEforgePower(state, planetId, 1, entities, undefined, false);
+  const plan = computeEforgePower(state, planetId, 1, entities, external, false);
   return {
     planetId,
     plan,

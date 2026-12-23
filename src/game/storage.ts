@@ -1399,33 +1399,44 @@ function* migrateGameSteps(value: unknown, contentPackRegistry: ContentPackRegis
     entities.splice(index, 1);
   }
 
-  for (const resource of initial.entities.filter((entity) => entity.kind === "vein")) {
-    // A v20+ save already owns an immutable galaxy resource catalogue. Rebuilding
-    // the baseline with the same seed can legitimately produce a different
-    // generated catalogue (notably for the legacy default seed), so only restore
-    // stable resource entities that the persisted planet profile still declares.
-    // This prevents load/import/cloud restore from silently adding a rare vein.
-    const declaredBySavedGalaxy = resource.resourceId !== undefined &&
-      galaxy.profiles[resource.planetId]?.resourceIds.includes(resource.resourceId);
-    if (saved.version >= 20 && !declaredBySavedGalaxy) continue;
-    const equivalentGuaranteedOil = resource.resourceId === "crude_oil" &&
-      GUARANTEED_CRUDE_OIL_PLANETS.includes(resource.planetId as typeof GUARANTEED_CRUDE_OIL_PLANETS[number]) &&
-      entities.some((entity) => entity.kind === "vein" && entity.planetId === resource.planetId && entity.resourceId === "crude_oil");
-    const equivalentPackResource = resource.id.startsWith("content_vein_") && entities.some((entity) => entity.kind === "vein" && entity.planetId === resource.planetId && entity.resourceId === resource.resourceId);
-    if (!equivalentPackResource && !equivalentGuaranteedOil && !entities.some((entity) => entity.id === resource.id)) {
-      entities.push({ ...resource, position: { ...resource.position }, inputs: {}, outputs: { ...resource.outputs } });
+  // Eforge（v48）：基地画布内没有矿点实体（采集在区域图），读档不得把上游基线矿脉补回画布。
+  if (!isEforgeRules()) {
+    for (const resource of initial.entities.filter((entity) => entity.kind === "vein")) {
+      // A v20+ save already owns an immutable galaxy resource catalogue. Rebuilding
+      // the baseline with the same seed can legitimately produce a different
+      // generated catalogue (notably for the legacy default seed), so only restore
+      // stable resource entities that the persisted planet profile still declares.
+      // This prevents load/import/cloud restore from silently adding a rare vein.
+      const declaredBySavedGalaxy = resource.resourceId !== undefined &&
+        galaxy.profiles[resource.planetId]?.resourceIds.includes(resource.resourceId);
+      if (saved.version >= 20 && !declaredBySavedGalaxy) continue;
+      const equivalentGuaranteedOil = resource.resourceId === "crude_oil" &&
+        GUARANTEED_CRUDE_OIL_PLANETS.includes(resource.planetId as typeof GUARANTEED_CRUDE_OIL_PLANETS[number]) &&
+        entities.some((entity) => entity.kind === "vein" && entity.planetId === resource.planetId && entity.resourceId === "crude_oil");
+      const equivalentPackResource = resource.id.startsWith("content_vein_") && entities.some((entity) => entity.kind === "vein" && entity.planetId === resource.planetId && entity.resourceId === resource.resourceId);
+      if (!equivalentPackResource && !equivalentGuaranteedOil && !entities.some((entity) => entity.id === resource.id)) {
+        entities.push({ ...resource, position: { ...resource.position }, inputs: {}, outputs: { ...resource.outputs } });
+      }
     }
   }
 
-  const construction = Object.fromEntries(Object.keys(initial.construction).map((buildingId) => {
-    const amount = saved.construction?.[buildingId];
-    return [buildingId, Math.max(0, Math.floor(typeof amount === "number" ? amount : 0))];
-  })) as GameState["construction"];
-  construction.orbital_cargo_terminal = Math.min(
-    Number.MAX_SAFE_INTEGER,
-    (construction.orbital_cargo_terminal ?? 0) + duplicateTerminalRefunds,
-  );
-  if (saved.version < 31) {
+  // Eforge（v48）：只保留本作施工库存键，读档不得混入上游基线建筑的 0 值键（否则存档 roundtrip 改变状态哈希）。
+  const eforgeSaveMode = isEforgeRules();
+  const construction = Object.fromEntries(
+    Object.keys(initial.construction)
+      .filter((buildingId) => !eforgeSaveMode || Object.prototype.hasOwnProperty.call(saved.construction ?? {}, buildingId))
+      .map((buildingId) => {
+        const amount = saved.construction?.[buildingId];
+        return [buildingId, Math.max(0, Math.floor(typeof amount === "number" ? amount : 0))];
+      }),
+  ) as GameState["construction"];
+  if (!eforgeSaveMode) {
+    construction.orbital_cargo_terminal = Math.min(
+      Number.MAX_SAFE_INTEGER,
+      (construction.orbital_cargo_terminal ?? 0) + duplicateTerminalRefunds,
+    );
+  }
+  if (!eforgeSaveMode && saved.version < 31) {
     const legacySorterRefunds = [
       ["sorter_mk1", "conveyor_belt_mk1"],
       ["sorter_mk2", "conveyor_belt_mk2"],

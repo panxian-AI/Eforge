@@ -110,6 +110,24 @@ export const EFORGE_BUILDINGS: EforgeBuildingDef[] = [
     version: "base",
     source: "verified",
   },
+  // ── 表 C · 嵌合点：接入港（区域图物流干线的基地端） ──
+  {
+    id: "ef_gate",
+    name: "接入港",
+    shortName: "接入港",
+    kind: "storage",
+    inputCapacity: 200,
+    outputCapacity: 200,
+    accepts: "any",
+    layoutWidth: 3,
+    layoutHeight: 3,
+    costs: [{ itemId: "ef_iron_part", amount: 10 }, { itemId: "ef_crystal_shell", amount: 10 }],
+    requiredTechId: "ef_t_basic",
+    description: "区域图物流干线的基地端：入港缓冲 4 槽×50，4 个输出口可接传送带；删除前需先解绑链接。",
+    tier: "P0",
+    version: "base",
+    source: "placeholder",
+  },
   // ── 表 B · 基地生产设备（M2 最小集） ──
   {
     id: "ef_smelter",

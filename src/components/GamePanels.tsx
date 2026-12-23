@@ -2694,7 +2694,9 @@ export function ConstructionDock({ game, placement, beltTier, beltTierMode, plac
   const visibleFleetItems = useMemo(() => category === "all" || category === "logistics"
     ? PORTABLE_FLEET_ITEM_IDS.filter((itemId) => {
         const recipe = getRecipe(itemId);
-        return (game.portableFleet?.[itemId] ?? 0) > 0 || !recipe?.requiredTechId || isTechnologyCompleted(game, recipe.requiredTechId);
+        // Eforge：独占目录里没有随身载具物品/配方，跳过而不是让整条施工托盘崩溃。
+        if (!recipe || !getItem(itemId)) return false;
+        return (game.portableFleet?.[itemId] ?? 0) > 0 || !recipe.requiredTechId || isTechnologyCompleted(game, recipe.requiredTechId);
       })
     : [], [category, game.portableFleet, game.research.completedTechIds]);
   const visibleConstructionPlans = useMemo(() => new Map(visibleBuildOrder.map((id) => [

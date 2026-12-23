@@ -979,6 +979,10 @@ export interface FactoryEntity {
   powerPriority?: PowerPriority;
   /** Eforge：设备开关（undefined = 开启；false = 关闭，不耗电、不运转）。 */
   eforgeEnabled?: boolean;
+  /** Eforge 接入港：入港物流干线（最多 1 条，权威绑定在实体上）。 */
+  inLinkId?: string;
+  /** Eforge 接入港：出港物流干线（P1，最多 1 条）。 */
+  outLinkId?: string;
   generationPriority?: PowerPriority;
   resourceRemaining?: number;
   resourceCapacity?: number;

@@ -21,7 +21,11 @@ const requiredFiles = [
   "src/eforge/content/recipes.ts",
   "src/eforge/content/technologies.ts",
   "src/eforge/content/start.ts",
+  "src/eforge/content/region.ts",
   "src/game/eforge/flags.ts",
+  "src/game/eforge/gates.ts",
+  "src/game/eforge/region.ts",
+  "src/game/eforge/regionReadModel.ts",
 ];
 for (const file of requiredFiles) if (!existsSync(join(root, file))) fail(`缺少必需文件：${file}`);
 

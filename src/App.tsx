@@ -45,7 +45,8 @@ import { BlueprintWorkspace, CanvasRegionEditor, CanvasRegionLayer, CanvasSelect
 import { CanvasInteractionOverlay, type CanvasClickConnectionPreview, type CanvasConnectionPreviewTone } from "./components/CanvasInteractionOverlay";
 import { EforgeHud } from "./components/eforge/EforgeHud";
 import { EforgeZoneLayer } from "./components/eforge/EforgeZoneLayer";
-import { isEforgeRules } from "./game/eforge/flags";
+import { RegionMapView } from "./components/eforge/RegionMapView";
+import { getEforgeBaseLockReason, isEforgeRules } from "./game/eforge/flags";
 import { isBuildableWithExtraCores, isEforgeCoreBuilding } from "./game/eforge/zone";
 import { GAME_DIALOG_CLOSED_EVENT, useGameDialog } from "./components/GameDialogProvider";
 import type {
@@ -2378,6 +2379,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
     };
   }, [canvasRenderSnapshot.runtimeRevision, game.paused, nodes.length]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [regionViewOpen, setRegionViewOpen] = useState(false);
   const desktopBridge = getDesktopBridge();
   const windowsNativeCoreAvailable = Boolean(desktopBridge);
   const [windowsNativeCoreBetaEnabled, setWindowsNativeCoreBetaEnabled] = useState(() =>
@@ -13511,6 +13513,13 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         target instanceof HTMLSelectElement || Boolean(target?.isContentEditable);
       const commandKey = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      if (regionViewOpen) {
+        if (!editing && !commandKey && key === "m") {
+          event.preventDefault();
+          setRegionViewOpen(false);
+        }
+        return;
+      }
       if (commandPaletteOpen && event.key === "Escape") {
         event.preventDefault();
         closeCommandPalette();
@@ -13574,6 +13583,9 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         if (!rejectLegacyFactoryInteractionWhileNative("托盘与手持物")) {
           commitGame((current) => dropCargoToTray(current));
         }
+      } else if (!editing && !commandKey && key === "m" && isEforgeRules() && !document.querySelector('[role="dialog"]')) {
+        event.preventDefault();
+        setRegionViewOpen(true);
       } else if (gameRef.current.timeWarp.enabled) {
         // The idle overlay owns the interaction surface. Do not let global
         // shortcuts mutate the hidden factory while it is active.
@@ -13606,7 +13618,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cancelNativeBlueprintDirectDeployPlacement, cancelNativeBlueprintEnqueuePlacement, cancelNativeBuildingPlacement, closeCommandPalette, commandPaletteOpen, commitGame, flowStore, mobileNavigation.overlay, mobileNavigation.requestBack, mobileNavigation.route.kind, nextMobileShell, openCommandPalette, playTone, redoGame, rejectLegacyFactoryInteractionWhileNative, togglePause, undoGame]);
+  }, [cancelNativeBlueprintDirectDeployPlacement, cancelNativeBlueprintEnqueuePlacement, cancelNativeBuildingPlacement, closeCommandPalette, commandPaletteOpen, commitGame, flowStore, mobileNavigation.overlay, mobileNavigation.requestBack, mobileNavigation.route.kind, nextMobileShell, openCommandPalette, playTone, redoGame, regionViewOpen, rejectLegacyFactoryInteractionWhileNative, togglePause, undoGame]);
 
   const onMiningStop = useCallback(() => {
     if (miningTimerRef.current != null) window.clearInterval(miningTimerRef.current);
@@ -22602,12 +22614,23 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         onOpenStarMap={() => { if (starMapOpen) closeAllWorkspaces(); else openCommandWorkspace("star-map"); setNotice(null); }}
       />
       </RuntimeRenderProfile>
-      {isEforgeRules() ? <EforgeHud
+      {isEforgeRules() && regionViewOpen ? <RegionMapView
         state={game}
-        onSwitchBase={(planetId) => { onPlanetChange(planetId); }}
-        onLockedBaseClick={(_planetId, reason) => setNotice(reason)}
-        selectedEntityId={selectedEntityIds.length === 1 ? selectedEntityIds[0] : null}
-        onToggleEntity={(entityId, enabled) => { commitGame((current) => setEntityEnabled(current, entityId, enabled)); }}
+        onClose={() => setRegionViewOpen(false)}
+        onEnterBase={(planetId) => {
+          if (gameRef.current.activePlanetId === planetId) {
+            setRegionViewOpen(false);
+            return;
+          }
+          if (onPlanetChange(planetId)) {
+            setRegionViewOpen(false);
+            return;
+          }
+          const lockReason = getEforgeBaseLockReason(gameRef.current, planetId);
+          if (lockReason) setNotice(lockReason);
+        }}
+        onCommit={(updater) => commitGame(updater)}
+        onNotice={(message) => setNotice(message)}
       /> : null}
       {nativePlayerAuthorityOwnsRuntime ? <NativeMobileGameShell
         enabled={nextMobileShell}
@@ -23066,6 +23089,14 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         onClear={() => { setSelectedEntityIds([]); setSelectedBeltIds([]); setSelectedBeltId(null); }}
       /> : null}
       <div className="game-workspace">
+        {isEforgeRules() ? <EforgeHud
+          state={game}
+          onSwitchBase={(planetId) => { onPlanetChange(planetId); }}
+          onLockedBaseClick={(_planetId, reason) => setNotice(reason)}
+          selectedEntityId={selectedEntityIds.length === 1 ? selectedEntityIds[0] : null}
+          onToggleEntity={(entityId, enabled) => { commitGame((current) => setEntityEnabled(current, entityId, enabled)); }}
+          onOpenRegion={() => setRegionViewOpen(true)}
+        /> : null}
         <RuntimeRenderProfile id="resource-rail">
         {nativePlayerAuthorityOwnsRuntime ? <NativeResourceRail
           frame={nativeFactoryInventoryFrame}

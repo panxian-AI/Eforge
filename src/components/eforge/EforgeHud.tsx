@@ -3,7 +3,9 @@ import type { GameState, PlanetId } from "../../game/types";
 import { getBuilding } from "../../game/content";
 import { getEforgeBaseSlotByPlanetId } from "../../game/eforge/flags";
 import { getEforgePowerReadModel, isEforgePowerNode } from "../../game/eforge/power";
+import { isEforgeGate } from "../../game/eforge/gates";
 import { BaseSwitcher } from "./BaseSwitcher";
+import { GateInspector } from "./GateInspector";
 
 export interface EforgeHudProps {
   state: GameState;
@@ -11,13 +13,14 @@ export interface EforgeHudProps {
   onLockedBaseClick?: (planetId: PlanetId, reason: string) => void;
   selectedEntityId?: string | null;
   onToggleEntity?: (entityId: string, enabled: boolean) => void;
+  onOpenRegion?: () => void;
 }
 
 /**
- * Eforge 顶部 HUD（M2）：基地切换 + 当前基地电网读数（overlay 读数）+ 选中设备开关。
+ * Eforge 顶部 HUD（M2/M3）：基地切换 + 当前基地电网读数（overlay 读数）+ 选中设备开关 + 接入港检视 + 区域图入口。
  * 仅展示派生读数（不落盘）。
  */
-export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity }: EforgeHudProps) {
+export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity, onOpenRegion }: EforgeHudProps) {
   const base = getEforgeBaseSlotByPlanetId(state.activePlanetId);
   const readModel = getEforgePowerReadModel(state, state.activePlanetId);
   const { plan } = readModel;
@@ -30,11 +33,23 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
     <div
       className="eforge-hud nodrag nopan"
       data-eforge-hud="true"
-      style={{ position: "fixed", top: 64, left: 12, zIndex: 40, display: "flex", flexDirection: "column", gap: 6, maxWidth: 420, pointerEvents: "auto" } as CSSProperties}
+      style={{ position: "absolute", top: 8, left: "calc(var(--resource-rail-width, 236px) + 12px)", zIndex: 40, display: "flex", flexDirection: "column", gap: 6, maxWidth: 420, pointerEvents: "auto" } as CSSProperties}
     >
       <div style={{ display: "flex", gap: 6, alignItems: "center", background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 8px", color: "#d8efea", fontSize: 12 }}>
         <span style={{ fontWeight: 700, color: "#8fd6c8" }}>{base?.name ?? "主基地"}</span>
         <BaseSwitcher state={state} onSwitch={onSwitchBase} onLockedClick={onLockedBaseClick} />
+        {onOpenRegion ? (
+          <button
+            type="button"
+            className="eforge-open-region"
+            data-eforge-open-region="true"
+            title="打开区域图 (M)"
+            style={{ padding: "2px 8px", borderRadius: 6, border: "1px solid rgba(120, 200, 190, 0.5)", background: "rgba(60, 130, 120, 0.35)", color: "#eaf7f4", cursor: "pointer", fontSize: 12 }}
+            onClick={onOpenRegion}
+          >
+            区域图 (M)
+          </button>
+        ) : null}
       </div>
       <div
         className="eforge-power-readout"
@@ -50,6 +65,9 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
         {plan.networks.length === 0 && state.entities.some((entity) => entity.planetId === state.activePlanetId) ? <span style={{ color: "#f07a6a" }}>未放置协议核心：全部设备未接入电网</span> : null}
       </div>
       {selected && selectedBuilding ? (
+        isEforgeGate(selected) ? (
+          <GateInspector state={state} entity={selected} />
+        ) : (
         <div
           className="eforge-selected-readout"
           data-eforge-selected-readout="true"
@@ -73,6 +91,7 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
             </button>
           ) : null}
         </div>
+        )
       ) : null}
     </div>
   );

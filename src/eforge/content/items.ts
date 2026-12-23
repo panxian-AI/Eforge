@@ -41,4 +41,6 @@ export const EFORGE_ITEMS: EforgeItemDef[] = [
   { id: "ef_wuling_low_battery", name: "低容武陵电池", kind: "solid", category: "电池", tier: "P1", version: "1.1", source: "verified", symbol: "武低", color: "#e3c15c", description: "武陵线基础电池，可作热能池燃料（1600 kW）。" },
   { id: "ef_wuling_mid_battery", name: "中容武陵电池", kind: "solid", category: "电池", tier: "P1", version: "1.2", source: "placeholder", symbol: "武中", color: "#e0b24a", description: "武陵线中级电池（数值占位）。" },
   { id: "ef_wuling_high_battery", name: "高容武陵电池", kind: "solid", category: "电池", tier: "P1", version: "1.5", source: "placeholder", symbol: "武高", color: "#dca83c", description: "武陵线高级电池（数值占位）。" },
+  // 液体（区域图清水泉，M3 起由水泵抽取）
+  { id: "ef_water", name: "清水", kind: "fluid", category: "液体", tier: "P0", version: "base", source: "verified", symbol: "水", color: "#5fb6e8", description: "区域图清水泉抽取的天然液体，经接入港送入基地。" },
 ];
