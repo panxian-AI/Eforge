@@ -26,6 +26,7 @@ const requiredFiles = [
   "src/game/eforge/gates.ts",
   "src/game/eforge/region.ts",
   "src/game/eforge/regionReadModel.ts",
+  "src/components/eforge/ForagePanel.tsx",
 ];
 for (const file of requiredFiles) if (!existsSync(join(root, file))) fail(`缺少必需文件：${file}`);
 
@@ -71,7 +72,7 @@ if (initialState && /(iron_ore|copper_ore|"ashen"|"frost"|matrix_lab)/.test(init
 // 4) 计划书版本必须与 PROGRESS 记录一致（防误改）。
 if (existsSync(join(root, "docs/IMPLEMENTATION-PLAN.md"))) {
   const plan = readFileSync(join(root, "docs/IMPLEMENTATION-PLAN.md"), "utf8");
-  if (!plan.includes("实施计划 v0.3")) fail("docs/IMPLEMENTATION-PLAN.md 不是 v0.3 版本");
+  if (!plan.includes("实施计划 v0.4")) fail("docs/IMPLEMENTATION-PLAN.md 不是 v0.4 版本");
 }
 
 if (issues.length > 0) {

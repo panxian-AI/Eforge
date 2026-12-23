@@ -1,12 +1,41 @@
-# 《集成工造 Eforge》实施计划 v0.3
+# 《集成工造 Eforge》实施计划 v0.4
 
 > **独立桌面工厂游戏 · 复刻《明日方舟：终末地》集成工业全特性 · 代码起点为 DSPONLINE**
 >
-> - 文档版本：0.3（2026-12-23，取代 v0.2）：① 新增**双层地图嵌合**——有限的「区域图（资源链接图）」× 无限大小的「基地画布」；② 物品/设备/配方按 **2026-11 最新版本**（武陵二期/三期、气体工业、阵列/明晦、重建禁区）扩表：**213 种工业物品、51 种设备设施、120+ 条配方**；③ 明确不做滑索；④ 里程碑重排为 M0–M11（M2 基地骨架 → M3 区域图一期 → M4 合成/科技 → M5 管道蓝图 → M6 环境+赤铜线 → M7 简报据点 → M8 武陵进阶+性能 → M9 桌面打包 → M10/M11 可选）。
-> - 数据口径：官方版本更新说明覆盖至《穿越甚大蘑境与你相逢》（2026-11-25）；物品/配方名称以官方社区 wiki（森空岛）与华法琳 wiki、bilibili wiki、endfieldtools 交叉校对，**每条带版本与来源标注**。
+> - 文档版本：**0.4**（2026-12-23，取代 v0.3）：在 v0.3（双层地图嵌合 + 2026-11 最新版本扩表 + 不做滑索 + M0–M11）之上，**把 PATCH-01 v1.1 的三项特性全部内联到本计划原位置**：① **P1-A 生物聚集区 + 生物收集器**（§4.2.1–4.2.9、§4.6 第 18 类）；② **P1-B 混天合成器 `ef_huntian` + 杂项配方域 73 条**（§4.6 第 19 类、§4.7 表 B 与混天配方域、§4.9）；③ **P1-C 零散植物野采点 56 处 / 20 物种**（§4.2.10、§4.6 第 20 类）。规模更新为 **290 种物品、53 种设备设施、120+ 条工业配方 + 73 条混天配方、20 个科技节点、区域图 36 节点 + 56 处野采点**。
+> - 数据口径：官方版本更新说明覆盖至《穿越甚大蘑境与你相逢》（2026-11-25）；物品/配方名称以官方社区 wiki（森空岛）与华法琳 wiki、bilibili wiki、endfieldtools 交叉校对，**每条带版本与来源标注**；简易制作 73 条来自 warfarin.wiki 90 个物品页原文（§3.21.1 / §3.21.2）。
 > - 上游代码基线：`snowsnow0926/DSPONLINE` v1.3.19，commit `a07346d3f3714707f25150d52dfa84014a3b9092`（2026-12-07）；本机快照 `E:\tools\ref\DSPONLINE`
 > - 目标读者：实施本项目的编码 AI / 人类开发者
-> - 用法：先读 §0、§1；做里程碑时读 §2（代码地图）+ 对应章节 + §9 里程碑卡片；附录 D 是可粘贴给 AI 的交接提示词
+> - 用法：先读下面的「开工索引」与 §0、§1；做里程碑时读 §2（代码地图）+ 对应章节 + §9 里程碑卡片；附录 D 是可粘贴给 AI 的交接提示词
+> - **补丁**：`docs/PATCH-01.md`（v1.1）—— P1-A / P1-B / P1-C 三项特性的完整规格与验收用例；**其内容已全部内联进本计划**，两文档冲突时以补丁为准并在 `docs/eforge/PROGRESS.md` 记录
+
+---
+
+## 开工索引（先读这一节）
+
+- **当前里程碑：M3（区域图一期）**；做完 M3 再做 M4。一次只做一个里程碑（§9 工作协议）。
+- **必读文件**（均在 `docs/` 下）：
+
+| 文件 | 是什么 | 什么时候读 |
+| --- | --- | --- |
+| `docs/IMPLEMENTATION-PLAN.md`（本文，v0.4） | **唯一规范源**：三项补丁特性已写入对应章节（§4.2、§4.6、§4.7、§4.9、§8.1、§9） | 全程 |
+| `docs/PATCH-01.md`（v1.1） | 三项特性的完整规格 + 验收用例（内联来源） | M3 读 §1 P1-A、§3 P1-C、§7 附录；M4 读 §2 P1-B |
+| `docs/RECIPES.md` | 全量配方（§3.21.1 药剂 / 杂项 17 条、§3.21.2 食品 50 条 + 简易粉末 6 条；§5 订正表） | M4 / 校对时 |
+| `docs/data/recipes.json` | 机器可读配方：`facilities` / `recipes` / `simpleRecipes`(17) / `simpleFoodRecipes`(50) / `simplePowderRecipes`(6) | M4 生成脚本读取（**仅构建期**） |
+| `docs/data/simple_recipes_food.json` | 食品 + 简易粉末抽取版（56 行） | M4 核对用 |
+
+- **M3 要做的两块新内容**（已内联，按 §9 M3 卡片执行）：
+  1. **P1-A 生物聚集区 + 生物收集器**：§4.2.1（节点 30 → 36）、§4.2.2（`ef_bio_collector`、23 项野获白名单 + 2 项小虫、4 个区域 20 格循环槽位掉落表、`buffers` 顺序阻塞）、§4.2.3（干线取 `buffers[itemId]`）、§4.2.6 a 步、§4.2.7（`buffers?` / `slotIndex?`）、§4.2.8（聚集区面板 / 图标 / 建链）、§4.2.9（F1–F10）、§4.6 第 18 类 25 项、§4.7 表 A（9 种）、§8.1 第 9 条（A1）。
+  2. **P1-C 零散植物野采点**：§4.2.10（`FORAGE_SPECIES` 20 种、`FORAGE_SPOTS` 56 处、`forage?` 存档、d 步倒计时、`harvestForageSpot` / `harvestAllReadyForage`、`ForagePanel`、W1–W8）、§4.6 第 20 类 6 项、§8.1 第 12 条（A4）。
+- **M4 才做（先只预留接口与数据，不要提前动手）**：P1-B 混天合成器 `ef_huntian` + 杂项配方域 **73 条** + 第 19 类食品 50 项（§4.7 混天 / 杂项配方域、§4.9 `ef_t_huntian`、§8.1 第 10–11 条 A2 / A3）。
+- **给另一个会话可直接粘贴的开工语**（完整版见附录 D）：
+
+```text
+仓库 E:\2026-12-23-17-02-06，《集成工造 Eforge》。先读 docs/IMPLEMENTATION-PLAN.md 的「开工索引」、§0、§9 的 M3 卡片，
+再把 M3 卡片里点到的 §4.2（含 4.2.10 野采点）、§4.6、§4.7 表 A、§8.1 读完；配方与数据在 docs/RECIPES.md、docs/data/recipes.json、docs/data/simple_recipes_food.json。
+P1-A（生物聚集区 + 生物收集器）和 P1-C（零散植物野采点）的规格已经内联在主计划里，同规格的完整验收用例在 docs/PATCH-01.md §1 / §3。
+从 M3 开始做；做完一项就跑 npm run check:eforge，进度写 docs/eforge/PROGRESS.md；提交身份 panxian-AI。
+```
 
 ---
 
@@ -16,9 +45,9 @@
 
 | 支柱 | 内容 | 章节 |
 | --- | --- | --- |
-| 双层地图嵌合 | **区域图（有限，资源链接图）**：矿点/液气泉/地热口/据点/基地节点，玩家建采集站 + 物流干线 + 电力线，把资源“接”进基地；**基地画布（无限大小，每个基地一张）**：上游无限画布工厂，做全部合成/环境/仓储/电力。两图靠 ①基地节点↔基地画布 ②物流干线↔基地内的「接入港 `ef_gate`」实体 ③电力线↔基地电网 嵌合 | §3.5、§4.1–4.2 |
-| 合成物品 | **213 种工业物品**（含最新武陵线）：4 矿 + 4 天然液气 + 19 作物/19 种子 + 24 粉末 + 25 精炼中间体 + 19 液气中间体 + 7 空容器 + 24 灌装容器 + 10 零件 + 4 元件 + 7 装备原件 + 6 电池 + 25 药剂成品 + 7 食品中间体 + 3 研究数据 | §4.6 |
-| 合成工序 | **51 种设备/设施、120+ 条配方**：精炼炉5kW、粉碎机5、配件机20、塑形机10、研磨机50、封装机20、灌装机20、装备原件机10、采种机10、种植机20、天有洪炉50、反应池50、**扩容反应池、提纯机、气体反应炉、液气/固气转化机、气体散布机、废料处理机、平衡炉、明晦炉/分影明晦炉**… | §4.7 |
+| 双层地图嵌合 | **区域图（有限，资源链接图）**：矿点/液气泉/地热口/**生物聚集区**/据点/基地节点（36 个）+ **56 处零散植物野采点**（非节点），玩家建采集站（含**生物收集器**）+ 物流干线 + 电力线，把资源“接”进基地；**基地画布（无限大小，每个基地一张）**：上游无限画布工厂，做全部合成/环境/仓储/电力。两图靠 ①基地节点↔基地画布 ②物流干线↔基地内的「接入港 `ef_gate`」实体 ③电力线↔基地电网 ④仓库账户 ⑤简报聚合 嵌合 | §3.5、§4.1–4.2、§4.2.10 |
+| 合成物品 | **290 种物品（20 类）**：4 矿 + 4 天然液气 + 19 作物/19 种子 + 24 粉末 + 25 精炼中间体 + 19 液气中间体 + 7 空容器 + 24 灌装容器 + 10 零件 + 4 元件 + 7 装备原件 + 6 电池 + 25 药剂成品 + 7 食品中间体 + 3 研究数据 + **25 生物野获**（第 18 类）+ **46 混天制品**（第 19 类食品，另 4 项与第 15 类同物复用）+ **6 野采原生植物**（第 20 类） | §4.6 |
+| 合成工序 | **53 种设备/设施、120+ 条工业配方 + 73 条混天配方**：精炼炉5kW、粉碎机5、配件机20、塑形机10、研磨机50、封装机20、灌装机20、装备原件机10、采种机10、种植机20、天有洪炉50、反应池50、扩容反应池、提纯机、气体反应炉、液气/固气转化机、气体散布机、废料处理机、平衡炉、明晦炉/分影明晦炉、**生物收集器 10、混天合成器 15**… | §4.7 |
 | 合成环境 | 新子系统「环境场」：酸气氛围等因子，气体散布机耗酸气产生覆盖圆域，配方声明环境需求，不满足即停并给出可读原因；两级需求靠圆域叠加 | §4.8 |
 | 其余终末地基建特性 | 协议核心/次级核心/70×70 集成核心区域（画布无限、辖区局部）、热能池/地热/供电桩/中继器/息壤供电/缺电按比例、水驱矿机/二型耐酸水泵/气体收集泵、传送带/分流器/汇流器/物品准入口、管道/管道准入口/暗管/多口暗管、仓储与存取线/储液罐/储气罐、工业计划科技树、蓝图与批量模式、工业简报与智能提示、据点/调度券/地区建设、重建供应端口 | §1.3 特性矩阵、§4 |
 | 明确不做 | **滑索（用户点名不要）**、共享设备/留言信标、战斗塔、装饰物、田块（并入种植机）、3D/探索/角色 | §1.3 #34–35、§4.13 |
@@ -37,8 +66,11 @@
 | “复刻终末地的基建合成部分 / 所有与终末地相关的特性” | 把**终末地集成工业 + 地区建设相关的全部特性**纳入（§1.3 的 35 项矩阵，P0/P1/P2 分级）；非基建玩法（战斗/探索/角色养成/剧情）不做，见 §1.4 |
 | “作为可以独立体验的 DLC”（已被上一条修正） | 独立完整游戏，开箱即玩，不依赖任何前作 |
 | “两个图嵌合，一个是资源链接的，一个是内部基地的，基地的图还是无限大小的” | **双层地图**（§3.5、§4.3）：外层「区域图」是有限的资源链接图（资源点/基地/据点 + 采集站 + 物流干线 + 电力线），内层「基地画布」每个基地一张、**无限大小**（沿用上游无限画布）；两图通过「接入港 `ef_gate`」实体、基地电网和仓库**嵌合** |
-| “物品没有这么少，你再看看比较新的 / 或者看看有没有官方的” | 旧表只覆盖四号谷地；按官方版本更新说明 + 官方社区 wiki（森空岛）+ 华法琳/bilibili wiki/endfieldtools 扩充到 **2026-11 最新版本**（武陵二期/三期、气体、阵列/明晦、重建禁区），物品 213 种 / 设备 51 种 / 配方 120+（§4.6–4.7），逐条标版本与来源 |
+| “物品没有这么少，你再看看比较新的 / 或者看看有没有官方的” | 旧表只覆盖四号谷地；按官方版本更新说明 + 官方社区 wiki（森空岛）+ 华法琳/bilibili wiki/endfieldtools 扩充到 **2026-11 最新版本**（武陵二期/三期、气体、阵列/明晦、重建禁区），并在 v0.4 扩到**物品 290 种 / 设备 53 种 / 120+ 条工业配方 + 73 条混天配方 / 20 科技节点**（§4.6–4.7），逐条标版本与来源 |
 | “滑索不用” | 明确不做滑索（也不做共享设备/留言信标等探索向设施）；滑索只作为“终末地非基建特性”留在矩阵里标 — |
+| “主要是动物，因为植物可以通过采种和种植” | 生物聚集区只收**动物**（23 项野获 + 野外小虫 2 项，§4.2.2）；植物 / 菌类走采种 + 种植（§4.7 表 8）与零散植物野采点（§4.2.10）；不纳入 13 项 |
+| “有一些不能集成工业的话加一种机器叫混天合成器” | 基地设备 `ef_huntian` 混天合成器（3×3、15 kW、4 通用输入 + 1 输出）+ 杂项配方域 `misc` 73 条（§4.7）；仅混天可用 `misc`，工业机器不受影响 |
+| “在资源图可以看到零散的植物供采集” | 区域图散布 **56 处零散植物野采点 / 20 物种**（非节点、不建站不通电、点击采集直接入收纳基地核心仓库、整数倒计时再生、不欠账）（§4.2.10） |
 
 **关键决策（已定）**：
 
@@ -56,8 +88,9 @@
 | D10 | **采集搬到区域图**：矿点/泉/地热口不再出现在基地画布；采矿机/水泵/集气泵/地热站是区域图资源点上的“野外采集站”；基地画布只做加工、仓储、电力、环境与物流 | 两层各有明确职责；基地画布更聚焦“合成工序”；也符合终末地“设备在野外、产线在核心区”的体验 |
 | D11 | **区域链接是“限容、单物品、瞬时”的干线**：物流干线每档固定容量（120/240/480 每分钟），不做在途延迟模拟（延迟只做 UI 估算）；单条链接只运一种物品（与传送带同模型）；电力线按 kW 容量与基地电网耦合 | 确定性、存档小、每步 O(链接数)；避免再做一套带子/在途队列 |
 | D12 | **基地画布无限、可建区局部**：画布无边界与坐标上限；「集成核心区域」= 每座核心（协议核心/次级核心）周围 70×70 格的可建造辖区，可在无限画布上放多座核心，辖区可拼接；**区域图是有限的**（128×80 格，节点坐标写死在内容数据里） | 同时满足“场地大小沿用原项目（无限画布）”与终末地“集成核心区域” |
-| D13 | **物品范围 = 可生产/可流通的工业物品**（213 种，§4.6）；食物成品、采集掉落（虫肉/异香石等）、培养素材、礼物、武器、基质、任务物品不做；田块并入种植机配方，战斗塔/装饰/滑索不做 | 聚焦集成工业；把 ~467 个全物品收敛到工业闭环 |
+| D13 | **物品范围 = 可生产/可流通的工业物品 + 混天制品 + 野获 / 野采植物**（290 种，§4.6）；动物掉落由区域图**生物聚集区**产出（第 18 类）；植物 / 菌类由**采种 + 种植**与**区域图零散野采点**产出（第 20 类 + 作物表）；食品由**混天合成器**产出（第 19 类）；培养素材、礼物、武器、基质、任务物品、人形 / 构装类掉落、P2 敌怪 / 精英掉落（待补）不做；田块并入种植机配方，战斗塔 / 装饰 / 滑索不做 | 聚焦集成工业及与其直接衔接的混天 / 野采闭环 |
 | D14 | **版本基线 = 2026-11-25《穿越甚大蘑境与你相逢》**；官方只公布“新增了什么”，具体数值以社区 wiki（森空岛/华法琳/bilibili/endfieldtools）为准，没把握的标 `⚠️占位`，P2 的明晦/阵列/气体反应配方允许先用占位跑通系统 | 官方信息与社区数据分层标注，可校对可替换 |
+| D15 | **「简易制作」类无设施配方统一归混天合成器 `ef_huntian`**：配方域 `domain: "industry" \| "misc"`（`misc` 仅 `ef_huntian` 可用）；73 条 misc = 药剂 / 杂项 17 + 食品 50 + 简易粉末 6，统一 2s/批 `⚠️`；数据由构建脚本从 `docs/data/recipes.json` 生成 `content/huntian.ts` | 这类配方在规范里没有生产设施，单独成域可保持工业机器配方干净，且一条脚本可复现 |
 
 ---
 
@@ -112,12 +145,12 @@
 | 19 | 物流桥 / 管道桥 | 两条带/管交叉互不干扰 | **不实现**：画布线路交叉天然不互通（§4.13） | — | — |
 | 20 | 仓储存取线 | 取货口/存货口/协议储存箱/储液罐/储气罐/存取线源桩+基段（武陵） | `ef_loader` / `ef_unloader` / `ef_protocol_box` / `ef_tank` / `ef_gas_tank`；存取线源桩+基段 P1 | C3 + 数据 | P0/P1 |
 | 21 | 管道 / 暗管 / 多口暗管 | 管道 120/min；1.1 暗管（直线 300 m）；1.2 多口暗管 | `PipeConnection` 流体边；`tunnel` 标记暗管（P1）；多口=一进多出暗管端（P1） | C3 `eforge/pipes.ts` | P0/P1 |
-| 22 | **区域图 + 资源链接（原创）** | 原作对应“在开放世界地图上把矿点/泉/地热口用传送带/管道/电线接回核心区”的抽象；用户要求做成“资源链接图” | 有限区域图（128×80 格）：矿点/液气泉/地热口/基地/据点节点；玩家建 **采集站** + **物流干线**（单物品、限容 120/240/480 每分钟）+ **电力线**（100/300/600 kW） | `eforge/region.ts` + `RegionMapView`（C10） | P0 |
+| 22 | **区域图 + 资源链接（原创）** | 原作对应“在开放世界地图上把矿点/泉/地热口用传送带/管道/电线接回核心区”的抽象；用户要求做成“资源链接图” | 有限区域图（128×80 格）：矿点/液气泉/地热口/**生物聚集区**/基地/据点节点（36 个）+ **56 处零散植物野采点**（非节点，§4.2.10）；玩家建 **采集站**（含**生物收集器** `ef_bio_collector`）+ **物流干线**（单物品、限容 120/240/480 每分钟）+ **电力线**（100/300/600 kW） | `eforge/region.ts` + `RegionMapView` + `ForagePanel`（C10） | P0 |
 | 23 | **接入港 `ef_gate`（原创嵌合点）** | 区域链接在基地内部的实体端点（用户“两图嵌合”的落点） | 基地画布 3×3 建筑：绑定 1 条入港干线（+P1 1 条出港）；入港缓冲 4 槽×50；4 出 2 入端口接传送带；删港前必须解绑链接 | C10 + 复用仓储口逻辑 | P0 |
 | 24 | 多基地 / 前哨基地 | 多地区、次级核心部署、多据点 | 最多 3 个基地（各 = 一张无限画布 = 上游 planet 容器）；前哨基地由科技/地区等级解锁；基地↔基地 物流干线/电力线 P1 | C10 + C11 | P1 |
-| 25 | 合成设备与配方 | 51 种设备设施、120+ 配方（含 1.1 武陵二期 / 1.2 三期 / 1.3 气体 / 1.5 阵列明晦，见 §4.7） | 全部数据化；`recipePolicies` 白名单收紧 | 数据 + `recipePolicies` | P0/P1 |
+| 25 | 合成设备与配方 | 53 种设备设施、120+ 条工业配方 + 73 条混天配方（含 1.1 武陵二期 / 1.2 三期 / 1.3 气体 / 1.5 阵列明晦，见 §4.7） | 全部数据化；`recipePolicies` 白名单收紧 + 配方域 `domain`（C12） | 数据 + `recipePolicies` | P0/P1 |
 | 26 | 合成环境（酸气氛围） | 气体散布机耗酸气，灼铜等需酸气氛围（TapTap 实测） | 环境场子系统（§4.8） | C4 `eforge/environment.ts` | P0 |
-| 27 | 科技 / 工业计划 | 基础工业计划 + 武陵工业一~五期（含气体、阵列模式）；工业点数/采录桩 | 19 节点科技树（§4.9）消耗 3 种研究数据；研发站产数据；系统蓝图随科技赠送 | C6 + 数据 | P0/P1 |
+| 27 | 科技 / 工业计划 | 基础工业计划 + 武陵工业一~五期（含气体、阵列模式）；工业点数/采录桩 | 20 节点科技树（§4.9）消耗 3 种研究数据；研发站产数据；系统蓝图随科技赠送 | C6 + 数据 | P0/P1 |
 | 28 | 蓝图 / 批量模式 | 系统蓝图、我的蓝图、分享码；批量移动/复制/收纳 | 上游蓝图 + 分享码（`EFB1.`）+ 批量工具栏；**含接入港的蓝图**粘贴出的接入港默认不绑定链接，粘贴后提示去区域图绑定（§4.10） | C8 | P0 |
 | 29 | 工业简报 / 智能提示 | 理论/实际产出、消耗、原料收支；异常推荐解决方案 | 工业简报面板（总览 + **区域页**）+ 检视器智能提示（缺电/缺料/堵塞/缺环境/链接满/未通电采集站） | C7 | P0 |
 | 30 | 据点 / 地区建设 | 据点订单→地区调度券→建设值/等级→商店 | `eforge.outposts` + 面板：订单槽、交付扣基地仓库、调度券、建设值、等级解锁、商店 | C9 | P1 |
@@ -126,8 +159,9 @@
 | 33 | 模拟空间（教学关） | 独立小关教学并给系统蓝图 | 3 个引导关卡（复用 `OnboardingCoach`） | 可选 | P2 |
 | 34 | 滑索 / 共享设备 / 留言信标 / 战斗塔 / 装饰 / 田块 | 探索、共享、战斗辅助、装饰、户外种植 | **不做**：滑索用户明确不要；共享/战斗/装饰与工厂经营无关；田块种植并入种植机配方（§4.13） | — | — |
 | 35 | 战斗 / 探索 / 角色 / 剧情 / 抽卡 | 非基建玩法 | 不做——本作定位为工厂经营桌面游戏 | — | — |
+| 36 | **混天合成器（原创，补「简易制作」类配方）** | 原作的药剂 / 食品 / 杂项只有物品页「简易制作」配方，没有生产设施 | 基地设备 `ef_huntian`（3×3、15 kW、4 通用输入 + 1 输出、`assembler` family、科技 `ef_t_huntian`）；配方域 `domain: "misc"` 仅它可用；73 条 misc 配方（药剂 / 杂项 17 + 食品 50 + 简易粉末 6） | `eforge/huntian.ts` + `content/huntian.ts`（脚本生成） | P1（M4） |
 
-> 口径说明：用户要求“所有与终末地相关的特性”，本表按**集成工业 + 地区建设**完整覆盖（1–33 项）；34–35 属于探索/战斗/养成等非工厂玩法，明确不纳入（滑索按用户要求点名不要）。第 22–24 项是为“双层地图嵌合”（用户设计）新增的原创结构，用于承载终末地“野外采集→运回基地”的循环。
+> 口径说明：用户要求“所有与终末地相关的特性”，本表按**集成工业 + 地区建设**完整覆盖（1–33 项）；34–35 属于探索/战斗/养成等非工厂玩法，明确不纳入（滑索按用户要求点名不要）。第 22–24、36 项是为“双层地图嵌合”（用户设计）与“简易制作类配方”新增的原创结构：第 22 项承载终末地“野外采集 → 运回基地”的循环（含生物聚集区与零散野采点），第 36 项承载无设施配方（混天合成器）。
 
 ### 1.4 非目标
 
@@ -135,7 +169,7 @@
 - 排队式混物流传送带（坚持单物品带，见 D7）；
 - 区域图上的在途延迟模拟（物流干线瞬时、限容；延迟只做 UI 估算，见 D11）；
 - 滑索、共享设备、留言信标、战斗塔、装饰物、田块（滑索用户明确不要；田块并入种植机）；
-- 食物成品、采集掉落、培养素材、礼物、武器、基质、任务物品等非工业物品（D13）；
+- 人形 / 构装类掉落、P2 敌怪 / 精英掉落（待补）、培养素材、礼物、武器、基质、任务物品等非工业物品（D13）；无「简易制作」表的 10 种餐馆饮品等未入表料理不做；
 - 云存档、账号、排行榜、联机、自动更新、移动端；
 - 战斗/探索/角色/剧情/抽卡；
 - 原生 Rust 核心的 eforge 规则实现（M11 可选）；
@@ -226,12 +260,13 @@ eforge/                                    # Fork 仓库根 = 当前工作区 E:
 │  ├─ index.ts                             # bootstrapEforgeContent()（主线程 + worker 各调一次）
 │  ├─ manifest.ts                          # eforge.core 内置内容包（formatVersion 6）
 │  ├─ catalog.ts                           # C1：只显 eforge.core 的可见性视图（始终独占）
-│  ├─ content/items.ts                     # §4.6 物品表（213 种，含 tier/version/source）
-│  ├─ content/buildings.ts                 # §4.7 设备表（51 种设施 + 物流件）
-│  ├─ content/recipes.ts                   # §4.7 配方表（120+ 条）
-│  ├─ content/technologies.ts              # 工业计划科技树（19 节点）
+│  ├─ content/items.ts                     # §4.6 物品表（290 种，含第 18/19/20 类，带 tier/version/source）
+│  ├─ content/buildings.ts                 # §4.7 设备表（53 种设施 + 物流件）
+│  ├─ content/recipes.ts                   # §4.7 配方表（120+ 条工业 + 73 条混天 / 杂项）
+│  ├─ content/huntian.ts                   # ★ 生成物：73 条 misc 配方（scripts/gen-huntian.mts 从 docs/data/recipes.json 生成，不得手改）
+│  ├─ content/technologies.ts              # 工业计划科技树（20 节点）
 │  ├─ content/environment.ts               # 因子 / 基线 / 发射器 / 环境依赖配方
-│  ├─ content/region.ts                    # ★ 区域图静态数据：尺寸、资源点坐标/纯度、基地槽位、据点、链接档位表
+│  ├─ content/region.ts                    # ★ 区域图静态数据：尺寸、资源点坐标/纯度、生物聚集区 CREATURE_ZONES（§4.2.2）、基地槽位、据点、链接档位表、野采点 FORAGE_SPECIES / FORAGE_SPOTS（§4.2.10）
 │  ├─ content/blueprints.ts                # 系统蓝图（含 1 张带区域链接说明的蓝图）
 │  ├─ content/start.ts                     # 开局常量（初始基地、初始物资、初始科技、订单）
 │  ├─ createInitialState.ts                # createEforgeInitialState(seed) → GameState v48（含 eforge.region 空态）
@@ -239,8 +274,9 @@ eforge/                                    # Fork 仓库根 = 当前工作区 E:
 │  └─ validation.ts
 ├─ src/game/eforge/                        # 引擎侧新子系统（只在 eforge 模式接管）
 │  ├─ flags.ts                             # isEforgeRules / 规则读取
-│  ├─ region.ts                            # ★ C10：区域图状态、采集站周期、物流干线、电力线汇总、gate 绑定
-│  ├─ regionReadModel.ts                   # ★ 区域图读数（节点摘要、链接利用率、告警）给 UI/简报
+│  ├─ region.ts                            # ★ C10：区域图状态、采集站与生物收集器周期、物流干线、电力线汇总、gate 绑定、野采采集 harvestForageSpot / harvestAllReadyForage
+│  ├─ regionReadModel.ts                   # ★ 区域图读数（节点摘要、聚集区缓冲 / 速率、野采点 ready / regrow、链接利用率、告警）给 UI/简报
+│  ├─ huntian.ts                           # 杂项配方域约束（scoped to ef_huntian 的 recipePolicies.domain，可选；逻辑主要复用 assembler family）
 │  ├─ gates.ts                             # ★ 接入港（ef_gate）缓冲/端口适配（复用仓储口逻辑）
 │  ├─ power.ts                             # C2 终末地电力（含区域外送负载/地热并网）
 │  ├─ pipes.ts                             # C3 管道（流体边）+ 限流
@@ -250,13 +286,14 @@ eforge/                                    # Fork 仓库根 = 当前工作区 E:
 │  ├─ research.ts                          # C6 研究货币
 │  ├─ briefing.ts                          # C7 工业简报/诊断（含区域页）
 │  ├─ outpost.ts                           # C9 据点
-│  └─ *.test.ts                            # 含 region.test.ts / gates.test.ts
-├─ src/components/eforge/                  # 新面板：RegionMapView（Canvas2D 区域图）、RegionSitePanel、
+│  └─ *.test.ts                            # 含 region.test.ts / gates.test.ts / fauna.test.ts（F1–F10）/ huntian.test.ts（H1–H7）/ forage.test.ts（W1–W8）
+├─ src/components/eforge/                  # 新面板：RegionMapView（Canvas2D 区域图）、RegionSitePanel、ForagePanel（野采点面板 §4.2.10）、
 │                                          # RegionLinkDialog、BaseSwitcher、GateInspector、CorePanel、PowerOverlay、
 │                                          # EnvironmentOverlay、EnvironmentInspector、BriefingPanel、OutpostPanel、
 │                                          # BatchToolbar、BlueprintShareDialog、RecipeBadges…
-├─ scripts/pack-eforge.mjs、smoke-eforge.mjs、bench-eforge.mjs、check-eforge.mjs
-└─ docs/IMPLEMENTATION-PLAN.md（本文）、docs/eforge/{PROGRESS,sources,placeholder-list,perf,ACCEPTANCE}.md
+├─ scripts/pack-eforge.mjs、smoke-eforge.mjs、bench-eforge.mjs、check-eforge.mjs、gen-huntian.mts（构建期生成 content/huntian.ts）
+└─ docs/IMPLEMENTATION-PLAN.md（本文）、docs/PATCH-01.md（v1.1）、docs/RECIPES.md、docs/data/recipes.json、
+   docs/data/simple_recipes_food.json、docs/eforge/{PROGRESS,sources,placeholder-list,perf,ACCEPTANCE}.md
 ```
 
 ### 3.4 关键不变量
@@ -280,8 +317,9 @@ eforge/                                    # Fork 仓库根 = 当前工作区 E:
 | ① 基地节点 ↔ 画布 | 基地节点（摘要：港位占用、告警数、电力盈亏、在线链接数） | 该基地的无限画布（`PlanetId` 槽位 `home`/`verdant`/`prairie`） | 点基地节点 = 切换 `activePlanetId` 进入画布；点顶部“区域图”(`M`) 返回；切换不重建模拟 |
 | ② 物流干线 ↔ 接入港 | 干线的终点（选择基地 + 该基地的一个空闲接入港） | `ef_gate` 实体（3×3，入港缓冲 4 槽×50，4 出 2 入端口） | 干线送达 = 写入 `gate` 入港缓冲；基地内传送带从 gate 输出口拉货；`link.to.gateId` 与实体的 `inLinkId` 双向绑定 |
 | ③ 电力线 ↔ 基地电网 | 基地→资源点（外送，供采集站）；地热口→基地（并网） | C2 电网：外送按 `export` 负载（优先级 3）参与按比例分配；并网按注入电源 | 外送容量 = 链接档位（100/300/600 kW）；基地缺电时外送先被削减；采集站按链接的供电比例降速 |
-| ④ 仓库账户 | 建采集站 / 建链接 / 升级：从**出资基地**的核心仓库扣料；拆除按上游规则返还到该基地仓库 | 各基地自己的核心仓库（`planetTrays[planetId]`） | 区域图面板显示“出资基地”下拉；缺料提示具体差多少 |
-| ⑤ 简报与告警 | 区域页：各资源点/采集站/干线的理论 vs 实际、利用率、瓶颈；节点角标 | 基地简报：机器/电网/环境告警 | 同一套 `briefing.ts` 读数模型聚合，区域图角标与基地内告警同源 |
+| ④ 仓库账户 | 建采集站 / **建生物收集器** / 建链接 / 升级：从**出资基地**的核心仓库扣料；拆除按上游规则返还到该基地仓库；**野采点产出直接进收纳基地核心仓库（不经接入港）** | 各基地自己的核心仓库（`planetTrays[planetId]`） | 区域图面板显示“出资基地”下拉；野采点在区域图顶栏选“收纳基地”（默认 `home`）；缺料提示具体差多少 |
+| ⑤ 简报与告警 | 区域页：各资源点/采集站/干线的理论 vs 实际、利用率、瓶颈；**生物聚集区（收集器状态、各物品缓冲、堵塞/无干线）与野采点（可采数、下次成熟）**；节点/野采点角标 | 基地简报：机器/电网/环境告警；缺野生植物原料时提示野采点或采种线 | 同一套 `briefing.ts` 读数模型聚合，区域图角标与基地内告警同源 |
+| ⑥ 生物聚集区 / 零散野采点（v0.4） | **生物聚集区** = 普通 `creature` 节点（§4.2.1），建生物收集器、20 格循环槽位表产动物野获、干线运回接入港；**野采点** = 非节点的静态点位（§4.2.10），点击采集直接入收纳基地核心仓库 | 基地画布：生物野获经接入港进基地（同矿点流程）；野采植物入核心仓库后直接可用 / 进采种 + 种植线 | 生物聚集区只收动物（23 项 + 小虫 2 项）；野采点不建站、不通电、不连干线、不计入节点数（36） |
 
 **为什么基地画布必须无限**：上游画布本身无限坐标、无边界；终末地的「集成核心区域」在本作是**可建造辖区**（每座核心 70×70 格，见 §4.3），不是地图边界。玩家可以在无限画布上放多座核心、把辖区拼起来或分散布置，其余区域自由平移缩放/查看；区域图只把整个基地当作一个节点，不反映画布几何。
 
@@ -305,7 +343,7 @@ eforge/                                    # Fork 仓库根 = 当前工作区 E:
 
 #### 4.2.1 区域图内容（开局数据，节点坐标全部 `⚠️` 调优）
 
-共 **30 个节点**，布局示例（格坐标，原点左上，x 向右 y 向下）：
+共 **36 个节点**（v0.3 的 30 个 + v0.4 的 **6 个生物聚集区**）；另有 **56 处零散植物野采点**（§4.2.10）——**野采点不是节点**，不计入这里的 36，也不进 `RegionNode` 数组。布局示例（格坐标，原点左上，x 向右 y 向下）：
 
 | 节点类别 | 数量 | 说明（坐标示例 `⚠️`） | 初始解锁 |
 | --- | --- | --- | --- |
@@ -320,10 +358,12 @@ eforge/                                    # Fork 仓库根 = 当前工作区 E:
 | 沉积酸泉 | 2 | 需二型耐酸水泵；武陵三期 | 否 |
 | 惰气泉 / 息壤气泉 | 2 + 2 | 需气体收集泵；气体工业（1.3 向渊行） | 否 |
 | 地热口 | 2 | 建地热发电站，经电力线并网 | 是 |
+| **生物聚集区 `eco_*`**（v0.4） | **6** | 4 个 M3 可用：牙兽群栖地 `eco_fang` (16, 58)、虫鸣湿地 `eco_swarm` (52, 72)、浅湾水栖群落 `eco_shoal` (110, 48)、山麓角兽群 `eco_herd` (78, 44)；2 个 P2 灰态：墨影兽群 `eco_ink` (68, 6，`ef_t_array`)、异香兽群 `eco_aroma` (120, 24，`ef_t_wuling3`)；建生物收集器按 20 格循环掉落表产动物野获（§4.2.2） | 4 个是；2 个否（P2 灰态） |
 
+- **生物聚集区**节点字段（并入 `RegionNode` 联合类型）：`{ id: string; type: "creature"; x: number; y: number; requiredTechId?: string; nameKey: string }`；节点本身只负责地图显示与点击，**掉落表 / 生态 / 周期**查 `CREATURE_ZONES[node.id]`（§4.2.2）。
 - 节点间距 12–30 格，最远 ~100 格；节点是**静态数据**（id、type、pos、resource、purity、requiredTechId、`nameKey`），不进存档。
-- 区域图渲染：`RegionMapView` 用**一张 Canvas2D**（底图渐变/等高线装饰 + 链接曲线 + 流动粒子 + 节点图标/状态环/角标），命中检测遍历节点数组（30 个，O(n) 足够）；缩放 0.5–2×、拖拽平移；只在区域视图激活时渲染（`requestAnimationFrame` 循环在切到基地画布时暂停）。
-- 据点/前哨基座/科技锁：未解锁节点以灰色“未开发”显示并标出所需工业计划；点击给出解锁条件。
+- 区域图渲染：`RegionMapView` 用**一张 Canvas2D**（底图渐变/等高线装饰 + 链接曲线 + 流动粒子 + 节点图标/状态环/角标 + 野采点小图标），命中检测**先判野采点（§4.2.10）再遍历节点数组**（36 个，O(n) 足够）；缩放 0.5–2×、拖拽平移；只在区域视图激活时渲染（`requestAnimationFrame` 循环在切到基地画布时暂停）。
+- 据点/前哨基座/科技锁/未开发聚集区：未解锁节点以灰色“未开发”显示并标出所需工业计划；点击给出解锁条件。
 
 #### 4.2.2 区域采集站（建在资源点上的野外设备）
 
@@ -339,16 +379,113 @@ eforge/                                    # Fork 仓库根 = 当前工作区 E:
 | `ef_pump2` 二型耐酸水泵 | 沉积酸泉 | 10 `⚠️` | 20/min | — | 武陵工业·三期 | 官方「春晓时」 |
 | `ef_gas_pump` 气体收集泵 | 惰气泉 / 息壤气泉 | 10 `⚠️` | 20/min | — | 气体工业 | 官方「向渊行」 |
 | `ef_geothermal` 地热发电站 | 地热口 | 发电 300 kW `⚠️` | 经电力线并网 | — | 电力·二期 | 占位 |
+| `ef_bio_collector` 生物收集器 | 生物聚集区（`creature`） | 10 `⚠️` | 12 件/分（5s/槽 × 20 格循环槽位表） | — | 初始（`ef_t_basic`） | 本作原创（P1-A，§4.2.2 下半） |
 
-- 生产模型：与上游机器周期同口径（`progress` + `getEntityCycleRatePerSimulationSecond`）；**无输入消耗**（只受供电比例 `supplyFactor∈[0,1]` 影响，`progress += dt × factor`）；产出进自身 `buffer`（上限 50 件）；buffer 满或没有可用链接 → `utilization = 0` 并给出原因（`no_link` / `link_blocked` / `buffer_full` / `no_power` / `disabled`）。
-- 电驱模块：采集站可选 `moduleOn`（+50% 产出、耗电 ×2）；水驱/便携矿机无电驱模块。
+- 生产模型：与上游机器周期同口径（`progress` + `getEntityCycleRatePerSimulationSecond`）；**无输入消耗**（只受供电比例 `supplyFactor∈[0,1]` 影响，`progress += dt × factor`）；普通采集站产出进自身 `buffer`（上限 50 件）；buffer 满或没有可用链接 → `utilization = 0` 并给出原因（`no_link` / `link_blocked` / `buffer_full` / `no_power` / `disabled`）。（生物收集器为**多物品 `buffers[itemId]`** + 顺序阻塞，见下。）
+- 电驱模块：采集站可选 `moduleOn`（+50% 产出、耗电 ×2）；水驱 / 便携矿机无电驱模块；**生物收集器允许 `moduleOn`**。
 - 采集站必须连到**至少一条电力线**才工作（水驱/便携矿机除外：自供能，`powerDemandKw = 0`，不需要电力线）。
+
+**生物聚集区与生物收集器（v0.4 新增，P1-A；完整规格见 `docs/PATCH-01.md` §1）**
+
+- 6 个 `type: "creature"` 节点（§4.2.1）；每节点最多 1 座生物收集器 `ef_bio_collector`（区域采集站，同 `RegionExtractorState`，不占基地画布实体）；只收**动物**（野外小虫 2 项随虫鸣湿地一并采集），植物 / 菌类不进。
+
+| 项 | 规格 |
+| --- | --- |
+| ID / 名称 | `ef_bio_collector` 生物收集器（表 A · 9 种） |
+| 适配 | 仅 `type: "creature"` 节点；每节点 1 座 |
+| 耗电 | 10 kW `⚠️` |
+| 周期 | `baseCycleSeconds = 5` 秒 / 槽位 → 满供满电 **12 件/分** |
+| 电驱模块 | 允许 `moduleOn`：进度速率 ×1.5、耗电 ×2 |
+| 解锁 | `ef_t_basic` |
+| 成本 | `ef_iron_part ×8 + ef_amethyst_part ×8` `⚠️`（出资基地核心仓库扣料；拆除返还成本与 `buffers` 内物品） |
+| 缓冲 | **每物品独立** `buffers[itemId] ∈ [0, 50]`（`buffer` 恒为 0） |
+| 状态 | `enabled`、`progress`（0..5）、`slotIndex`（0..19） |
+| 供电 / 链接 | 同采集站：需至少一条电力线连到该点，`factor = 该点 supplyFactor`（无电 → `no_power`）；无出港物流干线 → `no_link` |
+
+**动物类掉落白名单 `FAUNA_DROPS`（23 项）**
+
+itemId 规则：`ef_` + wiki slug 去掉 `item_` 前缀（如 `item_drop_dog_1` → `ef_drop_dog_1`），保留 `wikiSlug` 供追溯。`tier`：M3 四区产出 → `P1`；`eco_ink` / `eco_aroma` 两区 → `P2`。`version` 按 creature 家族估填（谷地 `base` / 武陵 `1.1`，`⚠️` 待核）。
+
+| itemId | 名称 | 归属区 | 来源 |
+| --- | --- | --- | --- |
+| `ef_drop_dog_1` | 兽肉 | `eco_fang` | ✅ 物品页原文“击败野生牙兽、碾骨撕裂牙兽的掉落物” |
+| `ef_drop_erhound_1` | 刺鼻干肉 | `eco_fang` | derived ⚠️ |
+| `ef_drop_firebat_1` | 异色油脂 | `eco_fang` | derived ⚠️ |
+| `ef_drop_slimeml_1` | 虫肉 | `eco_swarm` | derived ⚠️ |
+| `ef_drop_hsfly_1` | 水灯虫的灯坠 | `eco_swarm` | derived ⚠️ |
+| `ef_drop_hscrane_1` | 竹林虫蛹 | `eco_swarm` | derived ⚠️ |
+| `ef_drop_wgslime_1` | 坚韧的水 | `eco_shoal` | derived ⚠️ |
+| `ef_drop_wgthorns_1` | 天然气泡水 | `eco_shoal` | derived ⚠️ |
+| `ef_drop_wgshoal_1` | 甜腻黑水 | `eco_shoal` | derived ⚠️ |
+| `ef_drop_wgabyss_1` | 速成陈酿 | `eco_shoal` | derived ⚠️ |
+| `ef_drop_hshog_1` | 球刺兽的肝脏 | `eco_herd` | derived ⚠️ |
+| `ef_drop_hstiger_1` | 彪兽的长绒 | `eco_herd` | derived ⚠️ |
+| `ef_drop_hsbear_1` | 咆兽的辫束 | `eco_herd` | derived ⚠️ |
+| `ef_drop_jzogre_1` | 尾尖金甲 | `eco_herd` | derived ⚠️ |
+| `ef_drop_mimicw_1` | 虬兽的须 | `eco_herd` | derived ⚠️ |
+| `ef_drop_sandb_1` | 大斧角 | `eco_herd` | derived ⚠️ |
+| `ef_drop_inkbiter_1` | 小墨团 | `eco_ink` | derived ⚠️（P2） |
+| `ef_drop_inklion_1` | 敕律玉球 | `eco_ink` | derived ⚠️（P2） |
+| `ef_drop_inkkirin_1` | 降劫雨露 | `eco_ink` | derived ⚠️（P2） |
+| `ef_drop_klcreatures_1` | 影兽衔石 | `eco_ink` | derived ⚠️（P2） |
+| `ef_drop_agmelee_1` | 坚硬异香石 | `eco_aroma` | derived ⚠️（P2） |
+| `ef_drop_agrange_1` | 高能异香石 | `eco_aroma` | derived ⚠️（P2） |
+| `ef_drop_agfly_1` | 中空异香石 | `eco_aroma` | derived ⚠️（P2） |
+
+**野外小虫（非掉落物，2 项，归入第 18 类一起）**：`ef_bug_glow` 萤壳虫（`item_plant_tundra_insect_1`）、`ef_bug_scorch` 灼壳虫（`item_plant_tundra_insect_2`）——`RECIPES.md` §3.21.1 刻术 / 附术瓶的原料（“野外采集虫子”），由**虫鸣湿地**的收集器一并采集，使 17 条简易制作配方全部可达。
+
+**不纳入（`item_drop_*` 其余 13 项，不得出现在任何掉落表 / 野采表中）**：
+- 植物 / 菌类且不属 §4.2.10 野采的 5 项：草籽干粉、苦涩麦粉、百年陈皮、菌王之尘、残影露滴（多为 P2 敌怪 / 精英掉落，待补来源）
+- 人形 / 构装 / 残骸类 8 项（不做）：崩碎斧刃、浸雾大弩、破城者拳甲、破阵刀碎片、导能肖像石、天然晶城锭、回响尘埃、软骨碎屑
+
+> v0.4 变化：原 18 项中的 **新笋**（`ef_drop_hsmob_1`）、**虫角嫩枝**（`ef_drop_slwood_1`）、**柔嫩苔藓**（`ef_drop_babyents_1`）、**异彩菌块**（`ef_drop_mushro_1`）、**清波竹铃**（`ef_drop_hsmino_1`）5 项改由 §4.2.10 野采点产出（物品 id 仍按 `ef_drop_*` 规则，不进生物聚集区）；已核实：兽肉 = 野生牙兽；百年陈皮 = 山犼兽（动物，但归 P2 待补）；新笋 = 莫留财 / 穿林箭；虫角嫩枝 = 虫体树傀；苦涩麦粉 = 碾骨先锋；异彩菌块 = 碾菇破城者 / 碾菇先锋。校对规则：M3 期间用 warfarin.wiki 敌人页核对 23 项来源，若某项实为植物 / 人形敌人掉落 → 移出白名单、删槽并重算 `slots`（保持合计 20）；**不得**把植物类加回来。
+
+**四个 M3 聚集区的掉落表 `CREATURE_ZONES[*].table`**
+
+`slots` 合计 **20**；比例 = `slots / 20`；满供满电（`supplyFactor = 1`、5s/槽）= **12 件/分**，单项 /min = `12 × slots / 20`。除兽肉已核实来源外全部 `source: "placeholder"`，按“主掉落 60% / 次 30% / 稀 10%”的占位结构填充，校对后只改 `slots`。
+
+| 聚集区 | 掉落表（`itemId` × slots → 比例 → 期望 /min） |
+| --- | --- |
+| `eco_fang` 牙兽群栖地 | 兽肉 `ef_drop_dog_1`×12（60% → 7.2）；刺鼻干肉 `ef_drop_erhound_1`×6（30% → 3.6）；异色油脂 `ef_drop_firebat_1`×2（10% → 1.2） |
+| `eco_swarm` 虫鸣湿地 | 虫肉 `ef_drop_slimeml_1`×11（55% → 6.6）；水灯虫的灯坠 `ef_drop_hsfly_1`×4（20% → 2.4）；竹林虫蛹 `ef_drop_hscrane_1`×3（15% → 1.8）；萤壳虫 `ef_bug_glow`×1（5% → 0.6）；灼壳虫 `ef_bug_scorch`×1（5% → 0.6） |
+| `eco_shoal` 浅湾水栖群落 | 坚韧的水 `ef_drop_wgslime_1`×10（50% → 6.0）；天然气泡水 `ef_drop_wgthorns_1`×5（25% → 3.0）；甜腻黑水 `ef_drop_wgshoal_1`×3（15% → 1.8）；速成陈酿 `ef_drop_wgabyss_1`×2（10% → 1.2） |
+| `eco_herd` 山麓角兽群 | 球刺兽的肝脏 `ef_drop_hshog_1`×6（30% → 3.6）；彪兽的长绒 `ef_drop_hstiger_1`×5（25% → 3.0）；咆兽的辫束 `ef_drop_hsbear_1`×4（20% → 2.4）；大斧角 `ef_drop_sandb_1`×3（15% → 1.8）；尾尖金甲 `ef_drop_jzogre_1`×1（5% → 0.6）；虬兽的须 `ef_drop_mimicw_1`×1（5% → 0.6） |
+
+- 注：`eco_ink`（小墨团 / 敕律玉球 / 降劫雨露 / 影兽衔石）与 `eco_aroma`（坚硬 / 高能 / 中空异香石）两区为 P2 预留，`table` 先按等分占位写好，M3 只显示灰态、不可建站。
+- **槽位顺序**：表按书写顺序展开成 20 格循环，`slotIndex` 从 0 开始，走完 19 回到 0；**禁止随机**（不得实现成“按概率抽物品”）。
+
+**每步产出（`runRegionPhase` 的 a 步内，按采集站 / 收集器 id 升序）**：
+
+```
+for ext of extractorsSortedById:
+  if !ext.enabled:                 reason = "disabled"; continue
+  factor = supplyFactor(ext.site)  // 由外送电力线按比例分配，无电力线则 0
+  if factor <= 0:                  reason = "no_power"; continue
+  if noOutboundLogisticsLink(site): reason = "no_link"; continue   // 同采集站口径
+  if ext.buildingId === "ef_bio_collector":
+      speed = factor * (ext.moduleOn ? 1.5 : 1)
+      ext.progress += dt * speed
+      while ext.progress >= 5:
+          ext.progress -= 5
+          item = expandTable(zone.table)[ext.slotIndex]      // 展开后的 20 格
+          if (ext.buffers[item] ?? 0) >= 50:
+              ext.progress = 5                               // 停在本槽，不欠账、不跳槽
+              reason = "buffer_full"; break
+          ext.buffers[item] = (ext.buffers[item] ?? 0) + 1
+          ext.slotIndex = (ext.slotIndex + 1) % 20
+  else:  // 普通单物品采集站（矿 / 泉 / 气 / 地热）：既有逻辑
+      ext.progress += dt * factor; 产出进 ext.buffer（上限 50）
+```
+
+- **顺序阻塞**：槽位指到的物品缓冲满 → 整台停机（`buffer_full`），不跳过该槽；玩家运走该物品后立即恢复，比例不被破坏。
+- 与普通采集站共用的部分（出资基地、拆除返还、启用开关、换设备、成本校验）全部沿用本节规则；拆除时 `buffers` 内物品按件返还出资基地核心仓库。
 
 #### 4.2.3 物流干线（`kind: "logistics"`）
 
-- 方向：`资源点 → 基地`（P0）；`基地 ↔ 基地`（P1 调拨，需要两端各有空闲接入港，物品由玩家在弹窗选择）。
-- **单物品**：建链时确定 `itemId`（资源点→基地时自动取该点资源；基地→基地时手选），之后不可改（拆了重建）。同一对节点可建多条不同物品的干线。
-- **限容**：档位容量 120 / 240 / 480 每分钟；每步按 `acc` 定点累加（`acc` 存档，见 4.2.5），搬运量 = `min(floor(acc), 源 buffer, gate 入港剩余容量)`；搬不走的留在源 buffer。
+- 方向：`资源点 / 生物聚集区 → 基地`（P0）；`基地 ↔ 基地`（P1 调拨，需要两端各有空闲接入港，物品由玩家在弹窗选择）。
+- **单物品**：建链时确定 `itemId`（资源点→基地时自动取该点资源；**生物聚集区→基地时手选该区掉落表里的物品**；基地→基地时手选），之后不可改（拆了重建）。同一对节点可建多条不同物品的干线（生物聚集区可每物品各建一条，Mk.I 120/min 足够）。
+- **限容**：档位容量 120 / 240 / 480 每分钟；每步按 `acc` 定点累加（`acc` 存档，见 §4.2.7），搬运量 = `min(floor(acc), 源可取量, gate 入港剩余容量)`；普通采集站源可取量 = `buffer`，生物收集器源可取量 = `buffers[itemId] ?? 0`；搬不走的留在源缓冲。
+- **生物聚集区起点**：`RegionLinkDialog` 的“物品”下拉 = 该区 `table` 的物品列表（带名称、当前 buffer `n/50`、期望 /min）；某物品 `buffers[itemId] = 50` 且无该物品干线 → 槽位停在该处（`buffer_full`），读模型给出提示（§4.2.8 / §4.11）。
 - 基地端必须是某个**未被占用的接入港**：建链弹窗列出该基地所有“无入港链接”的 gate（带画布坐标提示与“去定位”按钮）；若一个都没有 → 提示“先进入该基地建造接入港”并提供跳转。
 - 不模拟在途延迟（D11）：`RegionLinkDialog` 显示“预计在途 ≈ 距离 ÷ 600 单位/秒”仅供参考；模拟中货物瞬时到达（写入 gate 缓冲）。
 
@@ -385,13 +522,15 @@ step(dt):
  2) 各基地：power 求解（C2，含 export 负载/注入）→ 每链接 supplyFactor 写入 rt
             → 基地机器/带子/管道/环境/科研照常（gate 输出口从入港缓冲拉货）
  3) region.runRegionPhase(state, dt)             // 全部基地之后，每步仅一次：
-      a. 采集站（按 id 升序）：按 rt.supplyFactor 推进 progress，产出入 buffer
-      b. 物流干线（按 id 升序）：acc 累加 → 搬运 源 buffer → gate 入港缓冲
-      c. 汇总 rt 供读模型/简报（利用率、瓶颈、缺失原因）
+      a. 采集站与生物收集器（按 id 升序）：按 rt.supplyFactor 推进 progress；
+         普通采集站产出入 buffer；生物收集器按 20 格循环槽位产出到 buffers[itemId]（顺序阻塞，§4.2.2）
+      b. 物流干线（按 id 升序）：acc 累加 → 搬运 源缓冲（buffer 或 buffers[itemId]）→ gate 入港缓冲
+      c. 汇总 rt 供读模型/简报（利用率、瓶颈、缺失原因、聚集区缓冲）
+      d. 野采点再生倒计时（§4.2.10）：按 FORAGE_SPOTS 顺序遍历 56 点，forage[id].regrow -= 1，归零则 delete
 ```
 
 - 固定 1 步流水线延迟：采集站本步产出 → 下一步被基地带子取走；不依赖帧时序。
-- 离线结算 / 时间扭曲 / 多核 worker 复用同一顺序（离线只跑数值，不跑读模型）。
+- 离线结算 / 时间扭曲 / 多核 worker 复用同一顺序（离线只跑数值，不跑读模型；**手动采集（§4.2.10）不进离线结算**）。
 - 若上游每步只模拟“当前星球”：M3 在 eforge 模式下把 `runPlanetSimulationPhase` 对**全部已解锁基地**循环（核对 `engine.ts` 的 `advanceSimulation` 调用点后接线，不改 legacy 路径）。
 
 #### 4.2.7 存档（v48 `eforge.region` 段，唯一新增区域数据）
@@ -401,7 +540,12 @@ type RegionEndpoint =
   | { kind: "site"; siteId: string }
   | { kind: "base"; slot: "home" | "verdant" | "prairie"; gateId?: string };
 
-interface RegionExtractorState { siteId: string; buildingId: BuildingId; enabled: boolean; progress: number; buffer: number; moduleOn?: boolean; }
+interface RegionExtractorState {
+  siteId: string; buildingId: BuildingId; enabled: boolean; progress: number; buffer: number; moduleOn?: boolean;
+  buffers?: Record<string, number>;     // 生物收集器：key = itemId，0..50（生物收集器恒令 buffer = 0）
+  slotIndex?: number;                   // 生物收集器：当前槽位 0..19（缺省 0）
+}
+interface ForageSpotState { regrow: number }   // 野采点（§4.2.10）：剩余再生步数；只存 > 0 的点
 interface RegionLinkState {
   id: string; kind: "logistics" | "power"; tier: 1 | 2 | 3; enabled: boolean;
   from: RegionEndpoint; to: RegionEndpoint;
@@ -413,19 +557,24 @@ interface EforgeRegionState {
   extractors: Record<string, RegionExtractorState>; // key = siteId（每点 1 座）
   links: RegionLinkState[];                         // 物流 + 电力（顺序 = 创建顺序，结算按 id 排序）
   gateBindings: Record<string, { inLinkId?: string; outLinkId?: string }>; // 可选镜像；权威在 gate 实体上
+  forage?: Record<string, ForageSpotState>;        // 野采点（§4.2.10）：key = forage_##；旧档缺省视为 {}
 }
 ```
 
-- 不进存档（可重算）：节点坐标/距离、链接成本、采集站产出速率、利用率、供电比例、链接预估延迟。
+- 不进存档（可重算）：节点坐标/距离、链接成本、采集站产出速率、利用率、供电比例、链接预估延迟、聚集区掉落比例 / 每分钟速率 / `buffers` 读数、野采点 `ready` / 再生进度比例 / 计数。
+- **不升版本号**：`buffers?` / `slotIndex?` / `forage?` 均为可选字段；读旧档时 `slotIndex ?? 0`、`buffers ?? {}`、`forage ?? {}`。
 - 拆除规则：拆采集站返还按上游拆除规则；拆物流干线/电力线全额返还基础成本（`⚠️` 调平）；拆 gate 前校验绑定；拆前哨基地（P1）要求该基地无实体且无链接。
 
 #### 4.2.8 界面（`src/components/eforge/`）
 
-- `RegionMapView`：顶部 `[区域图] [基地：主基地 ▾]` 切换（快捷键 `M`）；节点状态环（正常/缺电/缓冲满/无链接）；链接曲线（物流=绿，利用率越高流动越快；电力=黄，带电弧点；停用=灰）；角标（瓶颈/未通电）。
-- 右侧 `RegionSitePanel`：资源点（资源/纯度/采集站/产出 /min /供电 /链接列表 /启用开关/更换/拆除）；基地（摘要 + “进入基地” + 空闲接入港数）；据点（订单/商店入口）。
-- `RegionLinkDialog`：选起点→终点→档位（显示容量、距离、成本、预计延迟）→（基地端）选空闲 gate → 确认扣料；缺料时列出缺口；无空闲 gate 时给“前往基地建造接入港”。
-- 建采集站：资源点面板选设备（按适配+科技过滤）→ 显示产速/耗电/成本 → 确认。
-- 基地画布：`GateInspector`（绑定链接、缓冲、端口流量、快速跳到区域图对应链接）；顶部 `BaseSwitcher` 在 1–3 个基地间切换。
+- `RegionMapView`：顶部 `[区域图] [基地：主基地 ▾] [收纳：主基地 ▾] [野采 12/56] [M]`（切基地 / 选野采收纳基地，只列已解锁基地槽位 / 打开 `ForagePanel`）；节点状态环（正常/缺电/缓冲满/无链接/停用）；链接曲线（物流=绿，利用率越高流动越快；电力=黄，带电弧点；停用=灰）；角标（瓶颈/未通电；野采就绪）。
+  - **生物聚集区节点**：爪印图标 + 生态色（`fang` 褐、`swarm` 黄绿、`shoal` 蓝、`herd` 灰绿）；锁定 / 未开发节点灰色 + 锁标；状态环同采集站；悬停浮出掉落表摘要（各物品比例 + 期望 /min + 当前缓冲 `n/50` + 高亮当前槽位）。
+  - **野采点（§4.2.10）**：约 10px 圆底 + 品种 glyph，按 `group` 配色（valley 绿 / wuling 金 / wild 青 / variant 紫）；就绪 = 亮色 + 轻微呼吸高亮；再生中 = 灰 + 环形进度（`1 - regrow / regrowTotal`）；未解锁 = 灰 + 小锁；悬停 tooltip `荞花 · 点击采集 ×2` / `荞花 · 再生中 07:30` / `灰芦麦 · 需工业计划「武陵工业·一期」`；**单击就绪点** = 立即采集（收纳基地 = 顶栏所选）→ toast `采集 荞花 ×2 → 主基地仓库`；单击未就绪 / 未解锁点 = 打开 `ForagePanel` 定位到该品种。只在区域视图 rAF 内绘制（不新开 Canvas、不新增每帧 React 渲染）。
+- 右侧 `RegionSitePanel`：资源点（资源/纯度/采集站/产出 /min /供电 /链接列表 /启用开关/更换/拆除）；**生物聚集区（creature 模式）**：标题 + 生态 + 描述；掉落表（图标、名称、比例 %、期望 /min、缓冲 `n/50` 条、当前槽位高亮）；收集器状态区（状态 / 供电% / 当前物品 / 进度条）；按钮 建站 / 更换设备 / 拆除 / 启用开关；下方“以此区为起点的干线”列表 + 「建物流干线」（预设物品下拉）；基地（摘要 + “进入基地” + 空闲接入港数）；据点（订单/商店入口）。野采点不是节点，**不进入节点面板**。
+- `RegionLinkDialog`：选起点→终点→档位（显示容量、距离、成本、预计延迟）→（基地端）选空闲 gate → 确认扣料；**起点为生物聚集区时物品下拉来自该区掉落表**（§4.2.3）；缺料时列出缺口；无空闲 gate 时给“前往基地建造接入港”。
+- 建采集站：资源点 / 生物聚集区面板选设备（按适配 + 科技过滤；聚集区只列 `ef_bio_collector`，显示“12 件/分 · 按掉落表比例”、耗电 10 kW、成本）→ 显示产速/耗电/成本 → 确认。
+- **`ForagePanel`**（新组件 `src/components/eforge/ForagePanel.tsx`，右侧面板）：按 `group` 分组列出 20 种；每品种行：图标、名称、`ready/total`、`每次 ×yield`、`再生 mm:ss`；展开列出该品种点位（就绪 / 倒计时，可逐个点「采集」）；底部「全部采集（→ 收纳基地）」按钮；所有就绪点都能在此找到（解决小点难点的问题）。
+- 基地画布：`GateInspector`（绑定链接、缓冲、端口流量、快速跳到区域图对应链接；干线详情标注来源类型「生物聚集区」）；顶部 `BaseSwitcher` 在 1–3 个基地间切换。
 - 区域图与基地画布共用 HUD 与告警列表；区域页简报见 §4.11。
 
 #### 4.2.9 验收与测试（`region.test.ts` / `gates.test.ts`）
@@ -439,6 +588,160 @@ interface EforgeRegionState {
 7. 确定性：固定种子 + 脚本化操作（建站/建线/建链/拆 gate 被拒）跑 600 步哈希写死；存档 roundtrip 60 步哈希一致；离线结算 = 连续运行；
 8. 守恒：区域 buffer + gate 缓冲 + 基地库存总量 = 初始 + 产出 − 消耗（含拆除返还）；
 9. 性能：§7.1 区域行；10. UI E2E：§3.5 标准流程可点通（Playwright）。
+
+**生物聚集区（P1-A，`region.test.ts` 扩展 + 新增 `fauna.test.ts`；完整版见 `docs/PATCH-01.md` §1.10）**
+
+| # | 用例 | 断言 |
+| --- | --- | --- |
+| F1 | 比例（确定性） | 满供满电跑 20×N 槽（如 600 步 = 120 槽 → 6 圈）：各物品计数 == `slots × 6`，**误差 0**；前 20 槽顺序与 `table` 展开完全一致 |
+| F2 | 供电 | `supplyFactor = 0.5` → 120 步产出 6 槽且比例不变；无电力线 → 不产出，`reason = no_power` |
+| F3 | 回压 | 不建干线：一直产到某槽位对应物品达 50 → 停在该槽（`slotIndex` 不变、`progress` 顶在 5、`reason = buffer_full`）；建该物品干线拉走 1 件 → 下一步恢复并产出 1 件，无跳槽、无丢进度 |
+| F4 | 单物品 | 只建“兽肉”干线：只有 `buffers[兽肉]` 被搬走，其它物品 buffer 只增不减；gate 满 → 干线停 |
+| F5 | 确定性与存档 | 2 座生物收集器 + 3 条干线的脚本 600 步哈希写死；存档 roundtrip 60 步哈希一致；旧档（无 `buffers`/`slotIndex`）载入后行为等同新档 |
+| F6 | 守恒 | Σ`buffers` + gate 缓冲 + 基地库存 == 初始 + Σ产出 − 消耗（含拆除返还） |
+| F7 | 扣料/返还 | 建站从出资基地仓库原子扣料（缺料不改状态）；拆除返还成本与 `buffers` 内物品 |
+| F8 | 审计（§8.1 第 9 条 A1） | 每区 `table` 项 ∈ `ZONE_ITEM_IDS`（23 野获 + 2 小虫）；与“不纳入 13 项”不相交；每区 `Σslots == 20` 且 ≥ 2 项；节点坐标在 128×80 内、与既有节点间距 ≥ 8 格；每区 `source` 存在；`ef_bio_collector` 引用存在 |
+| F9 | 性能 | §7.1 区域预算不变：36 节点 / ≤6 收集器 / 200 采集站下区域 phase ≤ 0.5 ms/步 |
+| F10 | E2E | M3 演示脚本追加：区域图 → 牙兽群栖地建生物收集器 → 建电力线 → 建“兽肉”“刺鼻干肉”两条干线到主基地 gate → 回基地看到 gate 两类物品交替入库；拔电停、堵满提示堵塞 |
+
+11. **零散植物野采点（P1-C）**：W1–W8 见 §4.2.10.9（`forage.test.ts`）——采集成功入库、校验顺序与原子性、再生（不欠账）、全部采集、收纳基地、确定性与存档、审计 A4、E2E + 性能。
+
+### 4.2.10 零散植物野采点（P1-C；`content/region.ts` / `eforge/region.ts` / `ForagePanel.tsx`）
+
+> v0.4 新增；与 `docs/PATCH-01.md` §3 同规格。**野采点不是节点**：不建站、不通电、不连干线、不计入 §4.2.1 的 36 个节点。
+
+
+#### 4.2.10.1 设计意图与边界
+
+- 区域图除 36 个节点外，还散布 **56 处「零散植物野采点」**（静态数据 `FORAGE_SPOTS`）：每处 1 株植物，**不是节点**——不建站、不耗电、不连电力线 / 物流干线、不占 `RegionNode` 数组，只在 `RegionMapView` 上画成小图标。
+- **手动采集**：点击已成熟的野采点（或 `ForagePanel` 的「采集 / 全部采集」）→ 立即获得该品种 `yield` 件植物，直接进入**收纳基地**（默认主基地 `home`，可在区域图顶栏切换，仅限已解锁基地槽位）的核心仓库；该点随即进入 `respawnSteps` 步的再生倒计时（整数步），归零后重新可采。
+- **与种植的关系**：植物主产线仍是「采种机 + 种植机」（主计划表 8）。野采点是**前期补充**与**稀缺变种的少量来源**——M3 阶段（还没有科技树 / 种植线）就能靠点击拿到 荞花 / 柑实 / 砂叶 / 酮化灌木 / 锦草 / 芽针 / 柔嫩苔藓；武陵科技（`ef_t_wuling1`）后可采 灰芦麦 / 苦叶椒 / 琼叶参 / 金石稻 与 新笋 / 健谈的蘑菇 / 清波竹铃 / 虫角嫩枝 / 异彩菌块；`ef_t_plant` 后可偶遇 4 种变种。**野采不替代种植**，也不产出粉末（粉末走粉碎机（§4.7 表 2）或混天的简易粉末（§4.7 混天 / 杂项配方域））。
+- **为什么不做成机器**：用户要的是"零散"与"供采集"；手动点击即可，零电力 / 零链接 / 零进度计算，区域 phase 只多一个 56 次的整数倒计时（预算不变）。
+- **明确不做**：自动采集器 / 采集无人机、随机刷新、按时间种子刷新、采集队列、消耗体力或道具。
+
+#### 4.2.10.2 物种表 `FORAGE_SPECIES`（20 种）
+
+itemId 规则沿用本补丁：`ef_` + wiki slug 去掉 `item_`。谷地 6 + 武陵 4 作物与 4 变种沿用主计划 §4.6 第 3 / 5 类既有物品；其余 6 项为**新增第 20 类「野采原生植物」**（§4.6 / §8.1）。`yield`（每次采集件数）与 `respawnSteps`（再生步数，1 步 = 1 模拟秒）全部 `⚠️` 占位，调数值只改本表。
+
+| speciesId | 名称 | itemId | wiki slug | 组 `group` | 解锁科技 | yield | respawnSteps | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `moss` | 荞花 | `ef_plant_moss_1` | `item_plant_moss_1` | valley | — | 2 | 600 | 主计划表 8 作物 |
+| `citrus` | 柑实 | `ef_plant_moss_2` | `item_plant_moss_2` | valley | — | 2 | 600 | 作物 |
+| `sandleaf` | 砂叶 | `ef_plant_moss_3` | `item_plant_moss_3` | valley | — | 2 | 600 | 作物 |
+| `ketone` | 酮化灌木 | `ef_plant_bbflower_1` | `item_plant_bbflower_1` | valley | — | 2 | 900 | 作物 |
+| `grass1` | 锦草 | `ef_plant_grass_1` | `item_plant_grass_1` | valley | — | 2 | 600 | 作物 |
+| `grass2` | 芽针 | `ef_plant_grass_2` | `item_plant_grass_2` | valley | — | 2 | 600 | 作物 |
+| `sp1` | 灰芦麦 | `ef_plant_sp_1` | `item_plant_sp_1` | wuling | `ef_t_wuling1` | 2 | 900 | 武陵作物 |
+| `sp2` | 苦叶椒 | `ef_plant_sp_2` | `item_plant_sp_2` | wuling | `ef_t_wuling1` | 2 | 900 | 武陵作物 |
+| `sp3` | 琼叶参 | `ef_plant_sp_3` | `item_plant_sp_3` | wuling | `ef_t_wuling1` | 2 | 900 | 武陵作物 |
+| `sp4` | 金石稻 | `ef_plant_sp_4` | `item_plant_sp_4` | wuling | `ef_t_wuling1` | 2 | 900 | 武陵作物 |
+| `bamboo` | 新笋 | `ef_drop_hsmob_1` | `item_drop_hsmob_1` | wild | `ef_t_wuling1` | 2 | 900 | 第 20 类；食品主原料（9 条配方） |
+| `mushroom` | 健谈的蘑菇 | `ef_plant_grass_spmushroom_1` | `item_plant_grass_spmushroom_1` | wild | `ef_t_wuling1` | 1 | 1200 | 第 20 类；僭越的蜜饼 / 菌王之血 原料 |
+| `moss_y` | 柔嫩苔藓 | `ef_drop_babyents_1` | `item_drop_babyents_1` | wild | — | 2 | 900 | 第 20 类；**M3 即可采** |
+| `bambell` | 清波竹铃 | `ef_drop_hsmino_1` | `item_drop_hsmino_1` | wild | `ef_t_wuling1` | 1 | 1200 | 第 20 类 |
+| `twig` | 虫角嫩枝 | `ef_drop_slwood_1` | `item_drop_slwood_1` | wild | `ef_t_wuling1` | 2 | 1200 | 第 20 类；香焗兽肝 原料 |
+| `fungus` | 异彩菌块 | `ef_drop_mushro_1` | `item_drop_mushro_1` | wild | `ef_t_wuling1` | 1 | 1500 | 第 20 类（菌类） |
+| `var_moss` | 映火荞花 | `ef_plant_moss_spc_1` | `item_plant_moss_spc_1` | variant | `ef_t_plant` | 1 | 1800 | 变种（表 8 副产） |
+| `var_citrus` | 黯银柑实 | `ef_plant_moss_spc_2` | `item_plant_moss_spc_2` | variant | `ef_t_plant` | 1 | 1800 | 变种 |
+| `var_grass1` | 蓬茸锦草 | `ef_plant_grass_spc_1` | `item_plant_grass_spc_1` | variant | `ef_t_plant` | 1 | 1800 | 变种 |
+| `var_grass2` | 荆刺芽针 | `ef_plant_grass_spc_2` | `item_plant_grass_spc_2` | variant | `ef_t_plant` | 1 | 1800 | 变种 |
+
+- `group` 只用于区域图配色（valley 绿 / wuling 金 / wild 青 / variant 紫）与面板分组，**不参与逻辑**。
+- 解锁判定：`requiredTechId` 缺省 → 初始可采；否则 `unlockedTechIds` 含该节点后才可采（未解锁的点在地图上显示灰态 + 锁标，悬停显示"需工业计划「{tech}」"，点击不产生任何状态变化）。
+- 采集所得物品即 `itemId`；无副产、不吃供电 / 模块加成、**不掷骰子**。
+
+#### 4.2.10.3 点阵表 `FORAGE_SPOTS`（56 处）
+
+- 静态数组，元素 `{ id, species, x, y }`；`id = forage_01 .. forage_56`（固定、稳定，作为 `forage` 存档字典的 key）。坐标**示例** `⚠️`，落在 128×80 内（本表 x ∈ [4,123]，y ∈ [5,76]），野采点两两欧氏间距 ≥ 4.5 格、与 §4.2.1 的已知示例节点间距 ≥ 7 格。
+- **硬约束**：野采点不是节点——不得加入 `RegionNode` 数组、不得计入节点数（36）、不得允许建站 / 建链 / 通电；`RegionMapView` 的命中检测先判野采点再判节点（点击落在野采点半径内时优先采野采点）。实际节点坐标以实施时 `content/region.ts` 为准；若与野采点冲突（间距 < 4 格），只微调**野采点**坐标并在提交信息记录，不改节点。
+- 数量：valley 6 种 × 4 = 24；wuling 4 种 × 3 = 12；wild 6 种 × 2 = 12；variant 4 种 × 2 = 8。
+
+| 组 | 点位 `id species (x, y)` |
+| --- | --- |
+| valley（24） | `forage_01 ketone (4,70)`；`forage_02 ketone (5,43)`；`forage_03 moss (5,55)`；`forage_04 grass2 (6,74)`；`forage_05 sandleaf (8,26)`；`forage_06 grass2 (9,66)`；`forage_07 sandleaf (12,45)`；`forage_08 sandleaf (12,70)`；`forage_09 grass1 (16,25)`；`forage_10 moss (17,67)`；`forage_11 ketone (21,74)`；`forage_12 grass1 (24,67)`；`forage_13 citrus (25,26)`；`forage_14 sandleaf (28,57)`；`forage_15 moss (32,62)`；`forage_16 moss (32,70)`；`forage_17 grass2 (37,69)`；`forage_18 citrus (41,25)`；`forage_19 grass1 (41,51)`；`forage_20 ketone (50,63)`；`forage_21 citrus (57,54)`；`forage_22 citrus (58,59)`；`forage_23 grass1 (60,29)`；`forage_24 grass2 (60,70)` |
+| wuling（12） | `forage_25 sp3 (72,29)`；`forage_26 sp4 (83,37)`；`forage_27 sp2 (87,23)`；`forage_28 sp4 (88,33)`；`forage_29 sp2 (93,43)`；`forage_30 sp1 (97,36)`；`forage_31 sp1 (100,44)`；`forage_32 sp1 (105,5)`；`forage_33 sp4 (107,40)`；`forage_34 sp3 (112,8)`；`forage_35 sp3 (116,32)`；`forage_36 sp2 (120,39)` |
+| wild（12） | `forage_37 moss_y (65,56)`；`forage_38 twig (66,67)`；`forage_39 moss_y (71,67)`；`forage_40 mushroom (78,72)`；`forage_41 fungus (82,61)`；`forage_42 bamboo (90,59)`；`forage_43 fungus (94,55)`；`forage_44 twig (94,69)`；`forage_45 bambell (99,53)`；`forage_46 bamboo (105,61)`；`forage_47 mushroom (119,52)`；`forage_48 bambell (122,69)` |
+| variant（8） | `forage_49 var_grass1 (13,9)`；`forage_50 var_grass2 (19,8)`；`forage_51 var_moss (30,22)`；`forage_52 var_grass1 (31,8)`；`forage_53 var_grass2 (111,13)`；`forage_54 var_citrus (118,16)`；`forage_55 var_moss (119,7)`；`forage_56 var_citrus (123,17)` |
+
+（实施时按上表原样录入 `content/region.ts`，不要用随机或程序生成。）
+
+#### 4.2.10.4 状态与每步结算
+
+```ts
+// v48 eforge.region 增量（可选字段，旧档兼容，不升版本号）
+interface ForageSpotState { regrow: number }             // 剩余再生步数（只存 > 0 的点；0 即就绪、删除该 key）
+interface EforgeRegionState { /* 既有… */ forage?: Record<string, ForageSpotState> }
+```
+
+- 初始 / 旧档：`forage ?? {}`（视为全部就绪）。
+- 每步（`runRegionPhase` 内新增 **d 步**，在 c 汇总之前）：按 `FORAGE_SPOTS` 顺序遍历 56 个点，若 `forage[id]` 存在：`regrow -= 1`，减到 0 即 `delete forage[id]`（**不欠账**：就绪后不累计"多次成熟"，每点最多存 1 次可采）。
+- 复杂度 O(56) 次整数比较 / 步（实测可忽略；区域 phase 预算 ≤ 0.5 ms/步不变）。
+- 不落盘（派生）：`ready`、`regrowTotal`、比例、按品种计数。
+
+#### 4.2.10.5 采集动作（`eforge/region.ts` 导出）
+
+```ts
+type HarvestFailReason = "unknown_spot" | "locked" | "not_ready" | "base_locked" | "warehouse_full";
+function harvestForageSpot(state: GameState, spotId: string, baseSlot?: BaseSlot): HarvestResult;
+  // { ok: true, spotId, itemId, qty, baseSlot } | { ok: false, reason }
+function harvestAllReadyForage(state: GameState, baseSlot?: BaseSlot): { harvested: HarvestOk[]; skipped: { spotId, reason }[] };
+```
+
+**校验顺序（全部通过才改状态，原子）**：
+1. `spotId` 存在于 `FORAGE_SPOTS` → 否则 `unknown_spot`；
+2. 物种 `requiredTechId` 已解锁（eforge 科技）→ 否则 `locked`；
+3. `forage[spotId]` 不存在（就绪）→ 否则 `not_ready`；
+4. `baseSlot`（缺省 `"home"`）已解锁（`unlockedBaseSlots` 覆盖）→ 否则 `base_locked`；
+5. 向该基地核心仓库入账 `yield` 件（复用核心端口入账 / 托盘增加函数；上游托盘上限 / 规则不满足则失败）→ 失败 `warehouse_full`，不改任何状态。
+
+**成功时**：核心仓库 `+yield` 件；`forage[spotId] = { regrow: species.respawnSteps }`；返回结果给 UI 做 toast。
+
+- **收纳基地**：默认 `home`；`RegionMapView` 顶栏「收纳：[主基地 ▾]」只列已解锁基地（`home` / `verdant` / `prairie`）；选择是视图偏好（可存 UI 设置，不进 `eforge` 状态）。
+- `harvestAllReadyForage`：按 `FORAGE_SPOTS` 的 `id` 升序逐个尝试；单个失败记入 `skipped` 并继续；`harvested` 顺序稳定。
+- Reducer action：`REGION_HARVEST_FORAGE { spotId, baseSlot? }`、`REGION_HARVEST_ALL_FORAGE { baseSlot? }`；一次点击 = 一次 action；**不进离线结算**（离线只跑数值，不跑手动操作）。
+- 禁止：自动采集、定时自动入库、采集概率掉落。
+
+#### 4.2.10.6 读模型与告警（`regionReadModel.ts` / `briefing.ts`）
+
+- `forage` 读数：`{ spots: { spotId, species, itemId, x, y, unlocked, ready, regrow, regrowTotal, ratio }[], bySpecies: { speciesId, itemId, name, total, ready, nextRegrow }[], totals: { total, ready, regrowing, locked } }`。
+- 简报「区域页」新增一行：`野采点：{ready}/{total} 可采（下次成熟 {mm:ss}）`；区域图顶栏按钮「野采 {ready}/{total}」。
+- 新增提示（`Hint[]`，文案见 §4.2.8 / `docs/PATCH-01.md` §7.2）：
+  - `野采可收`：`ready > 0` 时在简报给出可采数量（非阻塞）。
+  - `缺料·植物`：当混天（§4.7 混天配方域）或工业配方缺某个植物原料且该原料是 `FORAGE_SPECIES` 的产物 → 提示「去区域图采集 {plant}（{n} 处已成熟），或建采种 + 种植线」。
+  - `野采未解锁`：点击灰态野采点时面板显示所需工业计划。
+
+#### 4.2.10.7 界面与交互
+
+- **`RegionMapView`**：
+  - 野采点画成小图标（约 10 px 圆底 + 品种首字 / 叶形 glyph；按 `group` 配色：valley 绿、wuling 金、wild 青、variant 紫）；就绪 = 亮色 + 轻微呼吸高亮（仅区域视图激活时渲染）；再生中 = 灰 + 环形进度（`1 - regrow / regrowTotal`）；未解锁 = 灰 + 小锁。
+  - 悬停 tooltip：`荞花 · 点击采集 ×2` / `荞花 · 再生中 07:30` / `灰芦麦 · 需工业计划「武陵工业·一期」`。
+  - **单击就绪点** = 立即采集（收纳基地 = 顶栏所选，默认主基地）→ toast `采集 荞花 ×2 → 主基地仓库`，该点立刻变为环形倒计时；失败（仓库满）toast 原因。**单击未就绪 / 未解锁点** = 打开 `ForagePanel` 定位到该品种。
+  - 顶栏：`[区域图] [基地：主基地 ▾] [收纳：主基地 ▾] [野采 12/56] [M]`；点「野采」按钮打开 `ForagePanel`。
+  - 渲染预算：野采点只在区域视图 rAF 内绘制（与节点同一 Canvas2D），切到基地画布暂停；不新开 Canvas、不新增每帧 React 渲染。
+- **`ForagePanel`**（右侧面板，新组件 `src/components/eforge/ForagePanel.tsx`）：按 `group` 分组列出 20 种；每个品种行：图标、名称、`ready/total`、`每次 ×yield`、`再生 mm:ss`；展开列出该品种点位（就绪 / 倒计时，可逐个点「采集」）；底部「全部采集（→ 收纳基地）」按钮。所有就绪点都能在此找到（解决小点难点的问题）。
+- **`RegionSitePanel`** 不变（野采点不是节点，不进入节点面板）。
+- 快捷键：无新增（`M` 仍切区域图）。
+
+#### 4.2.10.8 存档
+
+- v48 `eforge.region.forage?: Record<string, { regrow: number }>`（可选；旧档读为 `{}`）；不升版本号。
+- 不落盘：点位 / 物种 / 科技表（静态）、`ready`、进度比例、计数。
+- 存档 roundtrip 必须保留 `regrow` 的精确整数值；离线结算 / 连续运行一致（d 步只依赖 `forage` 与步数）。
+
+#### 4.2.10.9 验收与测试（新增 `forage.test.ts`）
+
+| # | 用例 | 断言 |
+| --- | --- | --- |
+| W1 | 采集成功 | 就绪点 `harvestForageSpot` → 收纳基地核心仓库 +`yield` 件；`forage[id].regrow === respawnSteps`；返回 `{ok:true,…}` |
+| W2 | 校验顺序与原子性 | `unknown_spot` / `locked`（未解锁科技，含 `ef_t_wuling1`、`ef_t_plant`）/ `not_ready`（再生中再点）/ `base_locked`（`baseSlot:"verdant"` 而 `unlockedBaseSlots=1`）/ `warehouse_full`（用测试钩子把托盘填满）：均不改任何状态、不扣不加 |
+| W3 | 再生 | 采后跑 `respawnSteps-1` 步仍 `not_ready`；第 `respawnSteps` 步后就绪；再多跑 100 步不会变成"可采多次"（不欠账：`forage` 无该 key） |
+| W4 | 全部采集 | 初始 56 点全就绪 → `harvestAllReadyForage` 收 56 次，顺序 == `FORAGE_SPOTS` 升序；立刻再调一次 `harvested.length === 0`；中途托盘满时失败项进 `skipped` 且状态不变 |
+| W5 | 收纳基地 | `unlockedBaseSlots = 2` 时 `baseSlot:"verdant"` → 物品进 verdant 托盘、不进 home 托盘 |
+| W6 | 确定性与存档 | 脚本（采集 8 个点 → 跑 123 步 → 全部采集 → 跑 300 步）600 步哈希写死；存档 roundtrip 后 `forage` 相同、再跑 60 步哈希一致；旧档（无 `forage` 字段）载入后全部就绪、行为 == 新档 |
+| W7 | 审计（§8.1 第 12 条 A4） | 56 点 / 20 物种 / 坐标范围与间距 / 科技 id 存在 / itemId 存在 / 新物品第 20 类 6 项 |
+| W8 | E2E + 性能 | M3 演示追加：区域图点一个发光的 荞花 野采点 → toast 出现、主基地仓库 +2 荞花、该点变倒计时环、顶栏 `野采 55/56`；区域 phase 预算不变（≤ 0.5 ms/步） |
+
+---
 
 ### 4.3 核心、辖区与仓储
 
@@ -488,7 +791,7 @@ interface EforgeRegionState {
 - **接入港 `ef_gate`**：见 §4.2.5（区域物流嵌合点）；其输出口/输入口按普通带子端口参与上游物流。
 - **管道桥 / 物流桥**：不做（画布上线路/管道交叉天然不互通，§4.13）。
 
-### 4.6 合成物品（213 种；`src/eforge/content/items.ts`）
+### 4.6 合成物品（290 种；`src/eforge/content/items.ts`）
 
 ID 规范 `ef_` 前缀；每个物品对象：`{ id, name, category, tier: "P0"|"P1"|"P2", version: "base"|"1.1"|"1.2"|"1.3"|"1.5"|"agri", kind: "solid"|"fluid"|"gas", source }`。名称以官方社区 wiki（森空岛）/华法琳 wiki/bilibili wiki 校对（旧 OCR 异体字：养花→荞花、甘实→柑实、养愈→荞愈 已纠正；**旧表的“赤铜块/灼铜零件”推断已按新版更正：赤铜来自赤铜矿，赫铜来自赫铜溶液**）。`version`：`1.1`=新潮起，故渊离；`1.2`=春晓时；`1.3`=向渊行；`1.5`=穿越甚大蘑境与你相逢；`agri`=农场/食品线（版本待补）。
 
@@ -511,7 +814,10 @@ ID 规范 `ef_` 前缀；每个物品对象：`{ id, name, category, tier: "P0"|
 | 15 | 药剂 / 成品 | 25 | 谷地线 P0；武陵线 P1；刻术/附术/意乱 P2 | 荞愈胶囊 ×3 档、柑实罐头 ×3 档、锦草软饮 ×2 档、芽针针剂 ×2 档、小瓶/大瓶/精选荞复锭剂、小瓶/大瓶/精选柑实冲剂、锦草凉茶、大碗锦草凉茶、芽针喷剂、大瓶芽针喷剂、荞愈药粉、工业爆炸物、刻术瓶*、附术瓶*、意乱药剂* |
 | 16 | 食品工业中间体 | 7 | P2 | 辣椒粉、淀粉、砂糖、菜籽油、一百三十香、饱食饲料、双效饱食饲料（面粉已计第 6 类） |
 | 17 | 研究数据（本作原创） | 3 | P0 | 工业数据·基础、工业数据·进阶、工业数据·精密（替代终末地“工业点数”） |
-| | **合计** | **213** | | P0 ≈ 核心闭环（四号谷地+息壤/酸气）；P1 ≈ 武陵二期/三期/多基地；P2 ≈ 气体/阵列/农场/实验 |
+| 18 | 生物野获（区域图生物聚集区，v0.4） | 25 | P1（23 野获 P1/P2 + 2 小虫） | 兽肉、刺鼻干肉、异色油脂、虫肉、水灯虫的灯坠、竹林虫蛹、坚韧的水、天然气泡水、甜腻黑水、速成陈酿、球刺兽的肝脏、彪兽的长绒、咆兽的辫束、尾尖金甲、虬兽的须、大斧角、小墨团、敕律玉球、降劫雨露、影兽衔石、坚硬异香石、高能异香石、中空异香石（23 项动物野获，`ef_drop_*`，§4.2.2）+ 萤壳虫 `ef_bug_glow`、灼壳虫 `ef_bug_scorch`（野外小虫，`eco_swarm`） |
+| 19 | 混天制品（食品 / 饮品，混天合成器，v0.4） | 50（新 46；另 4 项复用第 15 类） | P1 25 / P2 25 | 50 种食品 / 饮品，id `ef_food_*`（全表见 §4.7 表 13）；其中柑实罐头 `ef_food_bottled_food_1`、优质柑实罐头 `ef_food_bottled_food_2`、荞愈胶囊 `ef_food_bottled_rec_hp_1`、优质荞愈胶囊 `ef_food_bottled_rec_hp_2` **复用第 15 类 itemId，不新建** |
+| 20 | 野采原生植物（区域图野采点，v0.4） | 6 | P1 | 新笋 `ef_drop_hsmob_1`、健谈的蘑菇 `ef_plant_grass_spmushroom_1`、柔嫩苔藓 `ef_drop_babyents_1`、清波竹铃 `ef_drop_hsmino_1`、虫角嫩枝 `ef_drop_slwood_1`、异彩菌块 `ef_drop_mushro_1`（§4.2.10.2；`category: "forage"`） |
+| | **合计** | **290** | | 213 + 25 + 46 + 6（第 19 类 4 项与第 15 类同物，不重复计）；物品类别 17 → **20 类**；P0 ≈ 核心闭环（四号谷地+息壤/酸气）；P1 ≈ 武陵二期/三期/多基地/野获/混天/野采；P2 ≈ 气体/阵列/农场/实验 |
 
 **与 v0.2 的差异（为什么从 ~70 变 213）**：旧表只覆盖公测期四号谷地内容，且把赤铜/灼铜写成占位。按用户要求查了官方更新说明与最新 wiki，补入 2026 年全年新增的武陵线：
 
@@ -525,13 +831,23 @@ ID 规范 `ef_` 前缀；每个物品对象：`{ id, name, category, tier: "P0"|
 | 1.5 穿越甚大蘑境与你相逢（11-25，news/5979） | 阵列相关工业模式：明炉燃火、重建供应、晦型扩展、清浊平衡、明晦相叠、明晦分影、洪炉扩容 V；新增重建供应端口；新增重建禁区玩法 | 明晦炉/分影明晦炉/平衡炉/重建供应端口、明/晦/衡/辉铜系、铜封元件/耐压罐/分离芯、膨地啪系（P2） |
 | 农场/食品线（wiki） | 平薯、茄果、青菜、脆蔗、球豆、多味菇、青叶莓、白瓜、籽油花等；菜籽油、饲料、面粉等 | 第 3/5/6/16 类 P2 |
 
-> 说明：① 游戏内“可用道具/食物成品/采集掉落/培养素材/礼物/武器/基质”等不属于集成工业闭环，不入表（例如各种料理、蜜饼、特产）；② `*` 项（灼铜/衡铜/辉铜/明晦系/气体产物/元件类）来自 wiki 物品列表（华法琳 wiki、bilibili wiki、endfieldtools），配方细节大多未公开或未校对，按 P2 占位，M8 集中校对；③ 官方只公布“新增了什么”，具体数值一律以社区 wiki 为准并标 `source`。
+> 说明：① 游戏内“可用道具 / 培养素材 / 礼物 / 武器 / 基质”等不属于集成工业或混天闭环的不入表；**食物成品（50 项混天制品，第 19 类）与动物野获（25 项，第 18 类）自 v0.4 起入表**，野采原生植物 6 项入第 20 类；无「简易制作」表的 10 种餐馆饮品等未入表料理 / 特产不做；② `*` 项（灼铜/衡铜/辉铜/明晦系/气体产物/元件类）来自 wiki 物品列表（华法琳 wiki、bilibili wiki、endfieldtools），配方细节大多未公开或未校对，按 P2 占位，M8 集中校对；③ 官方只公布“新增了什么”，具体数值一律以社区 wiki 为准并标 `source`。
+
+**v0.4 增量（P1-A / P1-B / P1-C 物品）**：
+
+| 类别 | 数量 | 关键约束 | 详见 |
+| --- | --- | --- | --- |
+| 第 18 类 生物野获 | 25 | 23 项动物野获由生物聚集区按 20 格循环槽位表产出（`FAUNA_DROPS` 23 + `WILD_CRITTERS` 2）；不纳入 13 项不得入表；id 规则 `ef_` + slug 去 `item_` | §4.2.2 |
+| 第 19 类 混天制品 | 50（新 46） | 与 `simpleFoodRecipes[].itemId` 一一对应；4 项复用第 15 类；`tier`：仅需 P1 来源 25 条 → P1，需 P2 聚集区物品 12 条 + 含待补原料 13 条 → P2 | §4.7 混天配方域（表 13） |
+| 第 20 类 野采原生植物 | 6 | 由 §4.2.10 野采点产出；谷地 / 武陵作物与 4 变种沿用第 3 / 5 类既有物品，不新建 | §4.2.10.2 |
 
 ### 4.7 合成设备与配方（`buildings.ts` / `recipes.ts`）
 
-**设备与设施表（51 种，不含传送带/管道本体）**——耗电取官方「设备图鉴」/版本更新说明，单位 kW；`⚠️`=占位；`family` 决定复用上游通用生产逻辑（`machine`/`smelter`/`assembler`/`chemical`），实际配方由 `recipePolicies` 白名单收紧；`costs` 全部 `⚠️` 占位（M4/M8 调平）。
+> **全量数据见 `docs/RECIPES.md`**（warfarin.wiki 抓取：19 设施 / 388 行 → 374 条去重；**简易制作 73 条** = §3.21.1 药剂 / 杂项 17 + §3.21.2 食品 50 + 简易粉末 6；机器可读版 `docs/data/recipes.json`（含 `simpleRecipes` / `simpleFoodRecipes` / `simplePowderRecipes`）、`docs/data/simple_recipes_food.json`）。本节配方表是策划摘要；两者冲突时以 `docs/RECIPES.md` §5 的订正表为准（S12 不存在、液气转化机冲突、满瓶 78 种、表 3/表 5/表 7/表 9 多处占位已有确定数值）。
 
-**表 A · 区域采集/发电设备（8 种，建在区域图资源点上；规格见 §4.2.2）**
+**设备与设施表（53 种，不含传送带/管道本体）**——耗电取官方「设备图鉴」/版本更新说明，单位 kW；`⚠️`=占位；`family` 决定复用上游通用生产逻辑（`machine`/`smelter`/`assembler`/`chemical`），实际配方由 `recipePolicies` 白名单收紧；`costs` 全部 `⚠️` 占位（M4/M8 调平）。
+
+**表 A · 区域采集/发电设备（9 种，建在区域图资源点 / 生物聚集区上；规格见 §4.2.2）**
 
 | ID | 名称 | 耗电 kW | 用途 | 阶段 | 来源 |
 | --- | --- | --- | --- | --- | --- |
@@ -543,8 +859,9 @@ ID 规范 `ef_` 前缀；每个物品对象：`{ id, name, category, tier: "P0"|
 | `ef_pump2` | 二型耐酸水泵 | 10 `⚠️` | 沉积酸 20/min | P1 | 1.2 春晓时 |
 | `ef_gas_pump` | 气体收集泵 | 10 `⚠️` | 惰气 / 息壤气 20/min | P1 | 1.3 向渊行 |
 | `ef_geothermal` | 地热发电站 | 发电 300 `⚠️` | 地热口→并网 | P0 | 占位 |
+| `ef_bio_collector` | 生物收集器 | 10 `⚠️` | 生物聚集区按 20 格循环槽位表产动物野获（12 件/分）；每物品独立缓冲 50、顺序阻塞 | P1 | 本作原创（P1-A，§4.2.2） |
 
-**表 B · 基地生产设备（24 种）**
+**表 B · 基地生产设备（25 种）**
 
 | ID | 名称 | family | 耗电 kW | 工序组 | 阶段 | 备注 / 来源 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -572,6 +889,7 @@ ID 规范 `ef_` 前缀；每个物品对象：`{ id, name, category, tier: "P0"|
 | `ef_magic1` | 明晦炉 | chemical | 50 `⚠️` | 阵列（息壤气激活） | P2 | 1.5「明炉燃火/晦型扩展」 |
 | `ef_magic2` | 分影明晦炉 | chemical | 50 `⚠️` | 阵列（生成 2 个指定阵列设备） | P2 | 1.5「明晦分影」 |
 | `ef_rebuild_port` | 重建供应端口 | special | — | 吞重建物资 → 建设值 | P2 | 1.5「重建供应」 |
+| `ef_huntian` | 混天合成器 | assembler | 15 `⚠️` | 混天（杂项：食品 / 药剂 / 简易粉末） | P1（M4） | 3×3；4 通用输入 + 1 输出；只做 `domain: "misc"` 73 条（见下「混天 / 杂项配方域」） |
 
 **表 C · 核心与电力（7 种）**
 
@@ -598,7 +916,7 @@ ID 规范 `ef_` 前缀；每个物品对象：`{ id, name, category, tier: "P0"|
 | `ef_udpipe_in2` / `ef_udpipe_out2` | 多口暗管入口 / 出口 | 多端口版本 | P1 |
 | `ef_bus_src` / `ef_bus_seg` | 仓库存取线源桩 / 基段 | 存货口/取货口只能贴靠基段；简化为贴靠校验 | P1 |
 
-> 物流件（不计入 51 种）：传送带 Mk.I 30/min、高速传送带 Mk.II 60/min、管道 120/min、分流器/管道分流器（1 进 3 出）、汇流器/管道汇流器（端口多源语义）、物品准入口/管道准入口（带/管上的限速吸附件）。`chemical` 族建筑的输入容量设 `accepts: "any"` 以同时吃固体、流体与气体物品。
+> 物流件（不计入 53 种）：传送带 Mk.I 30/min、高速传送带 Mk.II 60/min、管道 120/min、分流器/管道分流器（1 进 3 出）、汇流器/管道汇流器（端口多源语义）、物品准入口/管道准入口（带/管上的限速吸附件）。`chemical` 族建筑的输入容量设 `accepts: "any"` 以同时吃固体、流体与气体物品。
 
 **配方表（starter dataset）**；状态：✅=公开资料直接给出；⚠️=推算/占位。速率均按每分钟；“1:1 2s”= 2 秒 1 入 1 出（30/min）。
 
@@ -645,6 +963,7 @@ ID 规范 `ef_` 前缀；每个物品对象：`{ id, name, category, tier: "P0"|
 **表 7 · 装备原件机（10 kW，均 10s → 6/min）✅**：晶体外壳×5 + 紫晶纤维×5 → 紫晶装备原件；晶体外壳×10 + 蓝铁块×10 → 蓝铁装备原件；密制晶体×10 + 高晶纤维×10 → 高晶装备原件；密制晶体×10 + 息壤×10 → 息壤装备原件；**赤铜零件×10 + 息壤×10 → 赤铜装备原件**（1.1 官方：“可使用赤铜零件与息壤合成赤铜装备原件”，配比 `⚠️`）；**赫铜零件×10 + 重息壤×10 → 赫铜装备原件**（1.2 报道：重息壤 + 赫铜零件，配比 `⚠️`）；灼铜装备原件 ⚠️ P2 占位。
 
 **表 8 · 采种机（10 kW）/ 种植机（20 kW），均 2s ✅（新作物为同构 ⚠️）**：采种：荞花/柑实/砂叶/酮化灌木 ×1 → 种子 ×2；种植：种子×1 → 植物×1（1:1）；液体种植：锦草种子/芽针种子 ×1 + 清水×1 → 锦草/芽针 ×2。**武陵 4 作物（灰芦麦/苦叶椒/琼叶参/金石稻）与农场 9 作物（平薯/茄果/青菜/脆蔗/球豆/多味菇/青叶莓/白瓜/籽油花）并入种植机**（原作为田块，§4.13），配方同构 ⚠️；副产：平薯→平薯叶、球豆→球豆壳（种植副产 ⚠️）；变种（映火荞花/黯银柑实/蓬茸锦草/荆刺芽针）按固定周期（如每 32 次产出 1 个，`⚠️`）确定性副产，不使用随机数。
+- 注：植物主产线 = 本表；区域图零散野采点（§4.2.10）是前期补充与稀缺变种来源，**不替代本表**（野采不产粉末；粉末走粉碎机表 2 或混天表 14）。
 
 **表 9 · 洪炉 / 转化机 / 提纯机 / 散布机 / 拆解机（✅=wiki 或实测直接给出）**
 
@@ -691,7 +1010,113 @@ ID 规范 `ef_` 前缀；每个物品对象：`{ id, name, category, tier: "P0"|
 | 中容武陵电池 | ⚠️ 占位（估 2200 kW） | 1.5/min | ⚠️ |
 | 高容武陵电池 | ⚠️ 占位（估 3000 kW） | 1.5/min | ⚠️ |
 
-**本作原创占位与待校对（明确非终末地数据或未核实）**：研究数据 3 种及其配方、全部 `costs` 与链接成本、环境半径 10 格与叠加上限 3、`ef_geothermal` 300 kW、次级核心数值、仓储口/存取线/储罐数值、扩容反应池并发/端口、所有 `⚠️` 反应与凝胶配方（S11/S12、重息壤比例、武陵药剂线、武陵电池、赤铜/赫铜装备原件配比、气体/明晦/阵列全部配方）、链接在途延迟仅 UI 估算。
+**混天 / 杂项配方域（v0.4 新增，P1-B；完整规格见 `docs/PATCH-01.md` §2）**
+
+- **配方域 `domain`**：`type RecipeDomain = "industry" | "misc"`（缺省 `"industry"`）；`RecipePolicy.domain` 同样可选。`ef_huntian` 的 policy 只允许 `"misc"`；其他全部机器与机器族只允许 `domain ?? "industry"`（再叠加各自白名单）——**任何工业机器都选不到 misc 配方，`ef_huntian` 也选不到 industry 配方**。
+- **设备 `ef_huntian` 混天合成器**（表 B 25 种之一）：3×3 格、15 kW `⚠️`、**4 个通用输入口**（传送带 / 管道均可，按配方校验）+ **1 个输出口**、输入每槽 50 / 输出 1 槽 50、无环境需求、复用上游 `assembler` family 生产循环（选配方 → 消耗 → 进度 → 产出）；断电 0 进度、缺料停、输出满停；默认不进核心仓库自动入库（同上游生产设备，靠存取口）；科技 `ef_t_huntian`（§4.9）；成本 `ef_iron_part ×10 + ef_crystal_shell ×10` `⚠️`（M4 调平）。
+- **73 条 misc 配方**：`ef_simple_01..17`（药剂 / 杂项 ← `simpleRecipes`）+ `ef_food_*`（食品 / 饮品 50 ← `simpleFoodRecipes`，产物 `itemId = "ef_food_" + wikiSlug 去掉 "item_"`）+ `ef_powder_01..06`（简易粉末 6 ← `simplePowderRecipes`，产物沿用既有粉末 itemId）。**全部 `seconds: 2` / 批**（JSON 里 `seconds === null`，`⚠️` 可覆盖）；产出 / 输入数量按 wiki 原值；速率 = `qty × 60 / 2`。
+- **生成方式**：`scripts/gen-huntian.mts` 读 `docs/data/recipes.json` → 生成 `src/eforge/content/huntian.ts`（保留 `wikiId` 反查，如 `wf_food_12`；`domain: "misc"`；**不得手抄、运行时不得读 `docs/data`**）；审计 A2 反查 JSON 逐条相等。
+- **界面**：配方下拉只列 `misc`（分组：药品 / 食品 / 简易粉末 + 搜索）；空配方提示“混天合成器只生产简易制作类配方（食品 / 药剂 / 杂项）”；配方行标注「简易制作 · 2s/批 ⚠️」；简报物品表新增「混天制品」分组；缺料提示指向聚集区（动物野获）/ 野采点或采种线（植物）/ 工业配方。存档**无 schema 变更**（普通基地实体，含 `recipeId`；科技解锁写 `eforge.unlockedTechIds`）。
+
+**表 12 · 混天配方 · 药剂 / 杂项（17 条，`ef_simple_01..17` ← `simpleRecipes`）**
+
+| # | 配方 id | 配方（产出） | 输入 | 备注 |
+| --- | --- | --- | --- | --- |
+| 1 | `ef_simple_01` | 小瓶荞复锭剂×1 | 荞愈药粉×5 + 紫晶质瓶×5 |  |
+| 2 | `ef_simple_02` | 大瓶荞复锭剂×1 | 荞愈药粉×10 + 蓝铁瓶×10 |  |
+| 3 | `ef_simple_03` | 精选荞复锭剂×1 | 荞愈药粉×10 + 钢质瓶×10 |  |
+| 4 | `ef_simple_04` | 小瓶柑实冲剂×1 | 柑实冲剂×5 + 紫晶质瓶×5 |  |
+| 5 | `ef_simple_05` | 大瓶柑实冲剂×1 | 柑实冲剂×10 + 蓝铁瓶×10 |  |
+| 6 | `ef_simple_06` | 精选柑实冲剂×1 | 柑实冲剂×10 + 钢质瓶×10 |  |
+| 7 | `ef_simple_07` | 锦草凉茶×1 | 蓬茸锦草粉末×5 + 蓝铁瓶×10 | 变种作物粉末（表 8 副产） |
+| 8 | `ef_simple_08` | 大碗锦草凉茶×1 | 蓬茸锦草粉末×5 + 钢质瓶×10 | 同上 |
+| 9 | `ef_simple_09` | 芽针喷剂×1 | 荆刺芽针粉末×5 + 蓝铁瓶×10 | 变种作物粉末 |
+| 10 | `ef_simple_10` | 大瓶芽针喷剂×1 | 荆刺芽针粉末×5 + 钢质瓶×10 | 同上 |
+| 11 | `ef_simple_11` | 刻术瓶×1 | 紫晶质瓶×1 + 萤壳虫×1 | 萤壳虫 ← 虫鸣湿地（§4.2.2） |
+| 12 | `ef_simple_12` | 刻术铁瓶×1 | 蓝铁瓶×1 + 萤壳虫×2 | 同上 |
+| 13 | `ef_simple_13` | 附术瓶×1 | 紫晶质瓶×1 + 灼壳虫×1 | 灼壳虫 ← 虫鸣湿地 |
+| 14 | `ef_simple_14` | 附术铁瓶×1 | 蓝铁瓶×1 + 灼壳虫×2 | 同上 |
+| 15 | `ef_simple_15` | 意乱药剂×1 | 荞花粉末×2 + 柑实冲剂×2 + 紫晶质瓶×1 |  |
+| 16 | `ef_simple_16` | 荞愈药粉×2 | 映火荞花×1 | 自举链：映火荞花（变种）→ 药粉 |
+| 17 | `ef_simple_17` | 柑实冲剂×2 | 黯银柑实×1 | 自举链：黯银柑实（变种）→ 冲剂 |
+
+- 药粉 / 冲剂既是中间体也是混天自身产物（#16 / #17），上层 #1–#6、#15 依赖它们 → 一台混天合成器不够时放两台。
+- 原料：紫晶质瓶 / 蓝铁瓶 / 钢质瓶 ← 塑形机（表 3）；蓬茸锦草粉末 / 荆刺芽针粉末 ← 粉碎机 / 种植变种副产 / 混天表 14；萤壳虫 / 灼壳虫 ← 虫鸣湿地生物收集器（§4.2.2）；映火荞花 / 黯银柑实 ← 种植变种副产或野采点（§4.2.10）。
+
+**表 13 · 混天配方 · 食品 / 饮品（50 条，`ef_food_*` ← `simpleFoodRecipes`）**
+
+| # | 配方 id | 配方（产出） | 产物 itemId | 输入 |
+| --- | --- | --- | --- | --- |
+| 1 | `wf_food_01` | 星融果冻×1 | `ef_food_agfly_1_agmelee_1_moss_2_1` | 中空异香石×1 + 坚硬异香石×1 + 柑实粉末×1 |
+| 2 | `wf_food_02` | 仿荤烩荞花×1 | `ef_food_agmelee_1_moss_1_lbmob_1_1` | 坚硬异香石×1 + 荞花×1 + 草籽干粉×1 |
+| 3 | `wf_food_03` | 爆辣焗烤源石虫×1 | `ef_food_agmelee_1_sp_2_slimeml_1_1` | 坚硬异香石×1 + 虫肉×1 + 苦叶椒×1 |
+| 4 | `wf_food_04` | 雅各布的遗产×1 | `ef_food_agrange_1_erhound_1_sp_1_1` | 高能异香石×1 + 刺鼻干肉×1 + 灰芦麦×1 |
+| 5 | `wf_food_05` | 简易镇痛药膏×1 | `ef_food_agrange_1_lbshamman_bottled_1` | 高能异香石×1 + 软骨碎屑×1 + 紫晶质瓶×1 |
+| 6 | `wf_food_06` | 手工怪味酸糖×1 | `ef_food_agrange_1_moss_2_lbmob_1_1` | 高能异香石×1 + 柑实粉末×1 + 草籽干粉×1 |
+| 7 | `wf_food_07` | 柑实罐头×1 | `ef_food_bottled_food_1` | 柑实粉末×5 + 紫晶质瓶×5 |
+| 8 | `wf_food_08` | 优质柑实罐头×1 | `ef_food_bottled_food_2` | 柑实粉末×10 + 蓝铁瓶×10 |
+| 9 | `wf_food_09` | 怪味肉酱×1 | `ef_food_bottled_moss_2_animal_1` | 柑实粉末×2 + 兽肉×2 + 紫晶质瓶×1 |
+| 10 | `wf_food_10` | 荞愈胶囊×1 | `ef_food_bottled_rec_hp_1` | 荞花粉末×5 + 紫晶质瓶×5 |
+| 11 | `wf_food_11` | 优质荞愈胶囊×1 | `ef_food_bottled_rec_hp_2` | 荞花粉末×10 + 蓝铁瓶×10 |
+| 12 | `wf_food_12` | 谷地馅饼×1 | `ef_food_corp1_animal_1` | 灰芦麦×8 + 兽肉×4 |
+| 13 | `wf_food_13` | 辣炒肉丁×1 | `ef_food_corp2_animal_1` | 苦叶椒×8 + 兽肉×4 |
+| 14 | `wf_food_14` | 清炖兽排参须汤×1 | `ef_food_corp3_animal_1` | 琼叶参×8 + 兽肉×4 |
+| 15 | `wf_food_15` | 正本补元汤剂×1 | `ef_food_corp3_grass1_1` | 琼叶参×8 + 锦草粉末×8 |
+| 16 | `wf_food_16` | 武陵炒饭×1 | `ef_food_corp4_animal_1` | 金石稻×8 + 兽肉×4 |
+| 17 | `wf_food_17` | 锦素炒饭×1 | `ef_food_corp4_grass2_1` | 金石稻×8 + 芽针粉末×8 |
+| 18 | `wf_food_18` | 罗德岛特制口粮×1 | `ef_food_corp4_spc` | 坚韧的水×1 + 金石稻×2 + 兽肉×1 |
+| 19 | `wf_food_19` | 炖肉会议×1 | `ef_food_dog_1_slimeml_1_1` | 兽肉×1 + 虫肉×1 |
+| 20 | `wf_food_20` | 田家特色烂肉面×1 | `ef_food_dog_hsmob_corp_1` | 兽肉×2 + 新笋×2 + 灰芦麦×2 |
+| 21 | `wf_food_21` | 雾火之花×1 | `ef_food_erhound_1_agmelee_1_moss_1_1` | 刺鼻干肉×1 + 坚硬异香石×1 + 荞花粉末×1 |
+| 22 | `wf_food_22` | 回响秘剂×1 | `ef_food_ethillu_1_wgslime_1_wgthorns_1_1` | 回响尘埃×1 + 坚韧的水×1 + 天然气泡水×1 |
+| 23 | `wf_food_23` | 可食用巢雕×1 | `ef_food_firebat_1_agrange_1_1` | 异色油脂×1 + 高能异香石×1 |
+| 24 | `wf_food_24` | 潘师傅蛋羹×1 | `ef_food_hscrane_1_hsmob_1_grass_1_1` | 竹林虫蛹×1 + 新笋×1 + 锦草粉末×1 |
+| 25 | `wf_food_25` | 清炖息壤球×1 | `ef_food_hsfly_1_slimeml_1_hsmob_1_1` | 水灯虫的灯坠×1 + 新笋×1 + 虫肉×1 |
+| 26 | `wf_food_26` | 武陵乱炒×1 | `ef_food_hshog_1_hsmob_1_slimeml_1_1` | 球刺兽的肝脏×1 + 新笋×1 + 金石稻×1 |
+| 27 | `wf_food_27` | 竹笋炒肉×1 | `ef_food_hsmob_1_dog_1_1` | 新笋×1 + 兽肉×1 + 琼叶参×1 |
+| 28 | `wf_food_28` | 炝炒时蔬×1 | `ef_food_hsmob_1_grass_2_1` | 新笋×1 + 芽针粉末×1 + 琼叶参×1 |
+| 29 | `wf_food_29` | 草本清凉饮×1 | `ef_food_inkbiter_1_wgshoal_1_1` | 小墨团×1 + 甜腻黑水×1 |
+| 30 | `wf_food_30` | 酥麻炸虫蛹×1 | `ef_food_inkkirin_1_hscrane_1_1` | 降劫雨露×1 + 竹林虫蛹×2 |
+| 31 | `wf_food_31` | 陈皮拌笋×1 | `ef_food_jzmonk_1_hsmob_1_1` | 百年陈皮×1 + 新笋×2 |
+| 32 | `wf_food_32` | 僭越的蜜饼×1 | `ef_food_jzmonk_1_mushbug_spmushroom1_1` | 百年陈皮×1 + 菌王之尘×1 + 健谈的蘑菇×2 |
+| 33 | `wf_food_33` | 洗灾秘剂×1 | `ef_food_klbuds_1_hsfly_1_1` | 残影露滴×1 + 水灯虫的灯坠×1 |
+| 34 | `wf_food_34` | 蓄石秘剂×1 | `ef_food_klcreatures_1_wgthorns_1_1` | 影兽衔石×1 + 天然气泡水×1 |
+| 35 | `wf_food_35` | 塞什卡风肉排×1 | `ef_food_lbmob_1_dog_1_moss_1_1` | 草籽干粉×1 + 兽肉×1 + 荞花粉末×1 |
+| 36 | `wf_food_36` | 软骨饼干×1 | `ef_food_lbmob_1_lbshamman_1_sp_1_1` | 草籽干粉×1 + 软骨碎屑×1 + 灰芦麦×1 |
+| 37 | `wf_food_37` | 秘方醒神茶×1 | `ef_food_lbmob_1_moss_2_bottled_1` | 草籽干粉×1 + 柑实粉末×1 + 紫晶质瓶×1 |
+| 38 | `wf_food_38` | 速食骨汤×1 | `ef_food_lbshamman_1_agmelee_1_1` | 软骨碎屑×1 + 坚硬异香石×1 |
+| 39 | `wf_food_39` | 约翰老爹汉堡×1 | `ef_food_lbshield_1_slimeml_1_dog_1_1` | 苦涩麦粉×1 + 虫肉×1 + 兽肉×1 |
+| 40 | `wf_food_40` | 开工日肉汤×1 | `ef_food_mimicw_1_moss_1_moss_2_1` | 虬兽的须×1 + 荞花粉末×1 + 柑实粉末×1 |
+| 41 | `wf_food_41` | 小蜜虫布丁×1 | `ef_food_slimeml_1_agrange_1_moss_2_1` | 虫肉×1 + 高能异香石×1 + 柑实粉末×1 |
+| 42 | `wf_food_42` | 手撕虫肉×1 | `ef_food_slimeml_1_erhound_1_agfly_1_1` | 虫肉×1 + 刺鼻干肉×1 + 中空异香石×1 |
+| 43 | `wf_food_43` | 香焗兽肝×1 | `ef_food_slwood_1_hshog_1_1` | 虫角嫩枝×2 + 球刺兽的肝脏×1 |
+| 44 | `wf_food_44` | 枢纽区应急餐×1 | `ef_food_sp_1_moss_1_agmelee_1_1` | 荞花粉末×1 + 坚硬异香石×1 + 灰芦麦×1 |
+| 45 | `wf_food_45` | 爆辣腌渍水果×1 | `ef_food_sp_2_moss_2_agrange_1_1` | 柑实粉末×1 + 高能异香石×1 + 苦叶椒×1 |
+| 46 | `wf_food_46` | 小糖画×1 | `ef_food_wgshoal_1_grass_1_grass_2_1` | 甜腻黑水×1 + 锦草粉末×1 + 芽针粉末×1 |
+| 47 | `wf_food_47` | 龙泡泡蔬菜冻×1 | `ef_food_wgslime_1_hsmob_1_grass_2_1` | 坚韧的水×1 + 新笋×1 + 芽针粉末×1 |
+| 48 | `wf_food_48` | 神秘气泡饮料×1 | `ef_food_wgslime_1_wgthorns_1_1` | 坚韧的水×1 + 天然气泡水×1 |
+| 49 | `wf_food_49` | 油爆“双脆”×1 | `ef_food_wgthorns_1_hshog_1_hsmob_1_1` | 天然气泡水×1 + 球刺兽的肝脏×1 + 新笋×1 |
+| 50 | `wf_food_50` | 菌王之血×1 | `ef_food_wgthorns_1_mushbug_spmushroom1_1` | 天然气泡水×1 + 菌王之尘×2 + 健谈的蘑菇×1 |
+
+- **复用第 15 类的 4 项**（与灌装机产物同名同物，沿用既有 itemId，不新建）：`wf_food_07` 柑实罐头 `ef_food_bottled_food_1`、`wf_food_08` 优质柑实罐头 `ef_food_bottled_food_2`、`wf_food_10` 荞愈胶囊 `ef_food_bottled_rec_hp_1`、`wf_food_11` 优质荞愈胶囊 `ef_food_bottled_rec_hp_2` → 双来源（灌装机 + 混天）；其余 46 项为新物品（第 19 类）。
+- 原料名 → itemId 规则：`ef_` + wiki slug 去 `item_`（兽肉 `ef_drop_dog_1`、虫肉 `ef_drop_slimeml_1`、坚韧的水 `ef_drop_wgslime_1`、新笋 `ef_drop_hsmob_1`、健谈的蘑菇 `ef_plant_grass_spmushroom_1`、虫角嫩枝 `ef_drop_slwood_1` 等）；粉末 / 瓶 / 药粉 / 冲剂沿用既有物品。
+- **可达性分层**：**25 条仅需 P0 / P1 来源**（`wf_food_07`–`20`、`24`–`28`、`40`、`43`、`46`–`49`：动物野获 ← 生物聚集区；新笋 / 健谈的蘑菇 / 虫角嫩枝 ← 野采点；作物 ← 采种 + 种植或野采；粉末 / 瓶 ← 工业配方或混天自身）；**12 条需 P2 聚集区物品**（`wf_food_01`、`03`、`04`、`21`、`23`、`29`、`30`、`34`、`41`、`42`、`44`、`45`：异香石系 `ef_drop_agmelee_1` / `ef_drop_agrange_1` / `ef_drop_agfly_1` ← `eco_aroma`；小墨团 `ef_drop_inkbiter_1`、降劫雨露 `ef_drop_inkkirin_1`、影兽衔石 `ef_drop_klcreatures_1` ← `eco_ink`，两区 P2 灰态）；**13 条含待补来源原料**（`wf_food_02`、`05`、`06`、`22`、`31`、`32`、`33`、`35`、`36`、`37`、`38`、`39`、`50`：`PENDING_SOURCE_INPUTS` 7 项 —— 草籽干粉 `ef_drop_lbmob_1`×5、软骨碎屑 `ef_drop_lbshamman_1`×3、百年陈皮 `ef_drop_jzmonk_1`×2、菌王之尘 `ef_drop_mushbug_1`×2、回响尘埃 `ef_drop_ethillu_1`×1、残影露滴 `ef_drop_klbuds_1`×1、苦涩麦粉 `ef_drop_lbshield_1`×1，均为 P2 敌怪 / 精英掉落，登记 `placeholder-list.md`，不阻塞 M4 验收）。
+- 没有「简易制作」表的 17 个物品页：精选柑实罐头、锦草软饮 / 优质锦草软饮、芽针针剂 / 优质芽针针剂、精选荞愈胶囊、工业爆炸物；10 种餐馆饮品（大碗碎茶、瓶装兽奶、玉米汁、瓶装脆蔗汁、梨花香茶、游人酒、瓶装优质兽奶、陈酿葡萄露、潮前龙井、瓶装霞莓饮）→ 只走封装机 / 灌装机，或不入表。
+
+**表 14 · 混天配方 · 简易粉末（6 条，`ef_powder_01..06` ← `simplePowderRecipes`）**
+
+| # | 配方 id | 混天配方 id | 产出 | 产物 itemId | 输入 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `wf_powder_01` | `ef_powder_01` | 锦草粉末×2 | `ef_plant_grass_powder_1` | 锦草×1 |
+| 2 | `wf_powder_02` | `ef_powder_02` | 芽针粉末×2 | `ef_plant_grass_powder_2` | 芽针×1 |
+| 3 | `wf_powder_03` | `ef_powder_03` | 蓬茸锦草粉末×2 | `ef_plant_grass_spc_powder_1` | 蓬茸锦草×1 |
+| 4 | `wf_powder_04` | `ef_powder_04` | 荆刺芽针粉末×2 | `ef_plant_grass_spc_powder_2` | 荆刺芽针×1 |
+| 5 | `wf_powder_05` | `ef_powder_05` | 荞花粉末×2 | `ef_plant_moss_powder_1` | 荞花×1 |
+| 6 | `wf_powder_06` | `ef_powder_06` | 柑实粉末×2 | `ef_plant_moss_powder_2` | 柑实×1 |
+
+- `植物×1 → 粉末×2`，与表 2 粉碎机**同产物、同配比** → 双来源（粉碎机 5 kW / 混天 15 kW，任选）；产物沿用既有粉末物品，不新建 itemId。
+
+**本作原创占位与待校对（明确非终末地数据或未核实）**：研究数据 3 种及其配方、全部 `costs` 与链接成本、环境半径 10 格与叠加上限 3、`ef_geothermal` 300 kW、次级核心数值、仓储口/存取线/储罐数值、扩容反应池并发/端口、所有 `⚠️` 反应与凝胶配方（S11/S12、重息壤比例、武陵药剂线、武陵电池、赤铜/赫铜装备原件配比、气体/明晦/阵列全部配方）、链接在途延迟仅 UI 估算；**v0.4 新增占位**：生物收集器 5s/槽、10 kW、成本 `ef_iron_part ×8 + ef_amethyst_part ×8`、掉落 `slots`；混天合成器 3×3、15 kW、4 进 1 出、成本、misc 配方统一 2s/批；野采点 56 处坐标、20 物种 `yield`（2 或 1）与 `respawnSteps`（600–1800 步）；13 条食品的 7 项待补原料。
 
 ### 4.8 合成环境系统（C4，`src/game/eforge/environment.ts`）
 
@@ -731,7 +1156,7 @@ export function recipeEnvironmentStatus(rt, rules, planetId, recipe, x, y):
 
 - **研究数据**在研发站（`ef_research`，复用上游 `matrix_lab` 重命名，`⚠️` 成本；30 kW）生产（`placeholder`）：`工业数据·基础：源石粉末×4 + 晶体外壳×2 → 2，6s`；`进阶：基础×1 + 紫晶零件×2 → 1，8s`；`精密：进阶×1 + 高晶零件×1 → 1，10s`。
 - **引擎**：科技 `costs` 允许引用本包物品；研发站可接受的输入 = 当前（可见）科技成本涉及的物品并集（`eforgeResearch.ts`）；`remainingResearchCosts` 与科研站输入逻辑去掉 `MATRIX_ITEM_IDS` 硬编码（legacy 模式回退 6 矩阵）。
-- **科技树**（19 节点，对应官方「基础工业计划 + 武陵工业（二期/三期/气体/阵列）」的桌面化收敛；成本 `⚠️`；`requiredTechId` 绑定到配方/建筑后自动解锁；节点命名尽量沿用官方工业计划名）：
+- **科技树**（20 节点，对应官方「基础工业计划 + 武陵工业（二期/三期/气体/阵列）」的桌面化收敛；成本 `⚠️`；`requiredTechId` 绑定到配方/建筑后自动解锁；节点命名尽量沿用官方工业计划名）：
 
 | ID | 名称 | 前置 | 成本 | 解锁（关键项） |
 | --- | --- | --- | --- | --- |
@@ -739,6 +1164,7 @@ export function recipeEnvironmentStatus(rt, rules, planetId, recipe, x, y):
 | `ef_t_logistics` | 物流分拣 | 基础 | 基础×8 | 分流器、物品准入口（限速）、仓库存货口/取货口、协议储存箱、高速传送带、系统蓝图「基础电池模块」 |
 | `ef_t_parts` | 零件加工 | 基础 | 基础×8 | 配件机、塑形机、四种零件/瓶 |
 | `ef_t_pack` | 封装工艺 | 基础 | 基础×12 | 封装机、低/中/高容谷地电池、工业爆炸物 |
+| `ef_t_huntian` | 混天合成 | 基础 | 基础×8 `⚠️` | 混天合成器 `ef_huntian`；杂项配方域（73 条简易制作：药剂 / 杂项 17 + 食品 50 + 简易粉末 6） |
 | `ef_t_plant` | 种植调配 | 基础 | 基础×8 | 采种机、种植机、4 条谷地种子循环、锦草/芽针液体种植 |
 | `ef_t_grind` | 研磨工艺 | 塑形 | 基础×12 + 进阶×6 | 研磨机、致密/细磨粉末 |
 | `ef_t_fill` | 灌装工艺 | 塑形 + 种植 | 基础×14 + 进阶×6 | 灌装机、荞愈胶囊/柑实罐头线、液体灌装、拆解机、系统蓝图「采种循环」 |
@@ -755,8 +1181,8 @@ export function recipeEnvironmentStatus(rt, rules, planetId, recipe, x, y):
 | `ef_t_module` | 电驱模块 | 基础 + 零件加工 | 基础×10 + 进阶×4 | 电驱模块开关（采集站/矿机 +50% 产出、耗电×2） |
 | `ef_t_outpost` | 前哨基地与据点建设 | 武陵二期 + 装备原件 | 进阶×20 + 精密×8 | 前哨基地槽位 ×2、基地↔基地 物流干线/电力线、据点订单与调度商店升级、息壤供电桩/中继器 |
 
-- 科技页标题“工业计划”，节点显示“解锁：设备/配方”（`getTechUnlocks(techId)` 反向索引）；按计划分组折叠：**基础工业（10 节点）/ 武陵工业（6 节点）/ 拓展（3 节点）**。
-- 里程碑：基础×10 初始；`ef_t_basic` 自动完成。M4 落基础 10 节点 + 武陵一期；M6 落武陵二期（赤铜线，酸气链演示需要）；M8 落武陵三期 + 气体 + 阵列 + 农场 + 拓展（电驱模块 / 前哨基地）。
+- 科技页标题“工业计划”，节点显示“解锁：设备/配方”（`getTechUnlocks(techId)` 反向索引）；按计划分组折叠：**基础工业（11 节点）/ 武陵工业（6 节点）/ 拓展（3 节点）**。
+- 里程碑：基础×11（含 `ef_t_huntian`）初始；`ef_t_basic` 自动完成。M4 落基础 11 节点 + 武陵一期；M6 落武陵二期（赤铜线，酸气链演示需要）；M8 落武陵三期 + 气体 + 阵列 + 农场 + 拓展（电驱模块 / 前哨基地）。
 
 ### 4.10 蓝图与批量模式（C8）
 
@@ -792,13 +1218,16 @@ export function recipeEnvironmentStatus(rt, rules, planetId, recipe, x, y):
 | 区域物流有在途时间；电线有电压/线损 | 物流干线瞬时、限容；延迟只做 UI 估算；电力线只有 kW 容量、无损耗 | 确定性 + 存档小 + 性能（D11） |
 | 水驱矿机用清水自供能 | 0 kW，但不真的消耗清水 | 区域图不做多输入采集站（简化） |
 | 田块（户外种植 9+ 作物） | 并入基地内种植机配方（P2）；变种按固定周期副产，不用随机数 | 减少一层户外地块实体 |
-| 工业点/工业点数 + 采录桩 | 研究数据物品（3 档）+ 科技树 19 节点 | 上游科技为物品成本结构 |
+| 工业点/工业点数 + 采录桩 | 研究数据物品（3 档）+ 科技树 20 节点 | 上游科技为物品成本结构 |
 | 气体扩散/液体压力/明晦阵列规则 | 圆域硬边界叠加；管道为速率边；明晦/阵列按 P2 占位（仅保留产物图标与占位配方） | 确定性 + 性能；资料未公开 |
+| 生物掉落的物种精确概率 | 每个聚集区 20 格循环槽位表（长期比例 = `slots / 20`），无随机、不掷骰子 | 确定性 + 可审计（P1-A；比例占位 `⚠️`） |
+| 开放世界植物采集点 + 刷新时间 | 区域图 56 处零散野采点（非节点）：点击采集直接进收纳基地核心仓库，整数步倒计时再生、不欠账（每点最多存 1 次） | 桌面前期补充与稀缺变种来源；主产线仍是采种 + 种植（P1-C） |
+| 物品页「简易制作」（无生产设施） | 混天合成器 `ef_huntian`（3×3、15 kW、4 通用输入 + 1 输出）+ 配方域 `misc` 73 条，统一 2s/批 | 让 73 条无设施配方可机器生产（P1-B） |
 | 滑索 / 共享设备 / 留言信标 / 战斗塔 / 装饰 / 探索 / 角色 | 不做（滑索用户明确不要） | 产品定位 + 用户要求 |
 
 ---
 
-## 5. 引擎改造清单（C1–C11）
+## 5. 引擎改造清单（C1–C12）
 
 > 通用：只加可选字段/可选分支；`isEforgeRules()` 为 false 时走上游原路；每项配“legacy 回归 + eforge 新测”。
 
@@ -813,8 +1242,9 @@ export function recipeEnvironmentStatus(rt, rules, planetId, recipe, x, y):
 | C7 | 工业简报 | `eforge/briefing.ts` + `BriefingPanel`（总览 + 区域页）+ 智能提示接入配方详情/检视器/区域面板 | M7 |
 | C8 | 蓝图分享码与批量模式 | 分享码编解码（新增 `src/eforge/blueprintShare.ts`）；批量工具栏与事务；含接入港蓝图的粘贴/删除校验 | M5 |
 | C9 | 据点与 v48 存档 | `GameState.eforge` 段（含 `region`）；`createEforgeInitialState` 生成 v48；旧版存档（v43–v47）一律提示“不属于本作”；订单/等级/商店/重建供应 | M1（段）/M7（逻辑） |
-| C10 | **区域图与资源链接（双层地图嵌合）** | `eforge/region.ts` + `regionReadModel.ts` + `gates.ts` + `RegionMapView`/`RegionSitePanel`/`RegionLinkDialog`/`GateInspector`：区域状态与每步 `preparePowerDemands → (基地步) → runRegionPhase`；采集站周期；物流干线限容单物品 + `acc`；电力线容量/比例；gate 绑定/校验/缓冲；出资基地仓库扣料；基地 = `PlanetId` 槽位（`home`/`verdant`/`prairie`）与 `BaseSwitcher`；区域读数给简报/告警/角标 | M2（骨架 + 基地切换）/ M3（一期：采集站 + 干线 + 外送电力线 + gate）/ M6（赤铜矿点，随武陵二期）/ M8（二期：多基地、基地↔基地、地热并网、沉积酸/惰气/息壤气点） |
+| C10 | **区域图与资源链接（双层地图嵌合）** | `eforge/region.ts` + `regionReadModel.ts` + `gates.ts` + `RegionMapView`/`RegionSitePanel`/`RegionLinkDialog`/`GateInspector`/`ForagePanel`：区域状态与每步 `preparePowerDemands → (基地步) → runRegionPhase`；采集站周期（含**生物收集器**：20 格循环槽位 / 多物品缓冲 `buffers` / 顺序阻塞 / `slotIndex`）；物流干线限容单物品 + `acc`；电力线容量/比例；gate 绑定/校验/缓冲；出资基地仓库扣料；基地 = `PlanetId` 槽位（`home`/`verdant`/`prairie`）与 `BaseSwitcher`；**零散植物野采点**（§4.2.10：`harvestForageSpot` / `harvestAllReadyForage`、d 步倒计时、`forage?` 存档）；区域读数给简报/告警/角标 | M2（骨架 + 基地切换）/ M3（一期：采集站 + 干线 + 外送电力线 + gate + **生物聚集区 / 生物收集器** + **零散野采点**）/ M6（赤铜矿点，随武陵二期）/ M8（二期：多基地、基地↔基地、地热并网、沉积酸/惰气/息壤气点） |
 | C11 | 武陵进阶工业（P1/P2 设备与配方） | 武陵三期（二型耐酸水泵/沉积酸/扩容反应池/提纯机/赫铜线/重息壤/液化重息壤/中容武陵电池）、气体工业（气体收集泵/固气转化机/气体反应炉/气体灌装与拆解/气体产物）、阵列工业（平衡炉/明晦炉/分影明晦炉/重建供应端口）、农场 9 作物与食品中间体（P2 占位）、电驱模块开关、息壤供电桩/中继器；相应配方与物品（§4.6–4.7 的 P1/P2 部分）；`recipePolicies` 放开多输出/液体/气体（储罐/暗管/存取线的**机制**属 C3，此处只做数据） | M8 |
+| C12 | 混天合成（杂项配方域） | `content/huntian.ts`（`scripts/gen-huntian.mts` 从 `docs/data/recipes.json` 生成 73 条 `domain: "misc"`）+ `recipePolicies.domain` 约束（`eforge/huntian.ts`，可选）+ `ef_huntian`（`assembler` family，3×3、15 kW、4 通用输入 + 1 输出）+ 科技 `ef_t_huntian` + 第 19 类食品 50 项（新 46）；界面：配方下拉只列 misc（药品 / 食品 / 简易粉末 分组）、简报「混天制品」分组、缺料提示 | M4 |
 
 **存档 v48 结构（增量）**：
 
@@ -823,14 +1253,20 @@ type RegionEndpoint =
   | { kind: "site"; siteId: string }
   | { kind: "base"; slot: "home" | "verdant" | "prairie"; gateId?: string };
 
+interface ForageSpotState { regrow: number }        // §4.2.10：剩余再生步数；只存 > 0 的点
 interface EforgeRegionState {
   unlockedBaseSlots: 1 | 2 | 3;
-  extractors: Record<string, { siteId: string; buildingId: BuildingId; enabled: boolean; progress: number; buffer: number; moduleOn?: boolean }>;
+  extractors: Record<string, {
+    siteId: string; buildingId: BuildingId; enabled: boolean; progress: number; buffer: number; moduleOn?: boolean;
+    buffers?: Record<string, number>;      // 生物收集器：key = itemId，0..50
+    slotIndex?: number;                    // 生物收集器：0..19（缺省 0）
+  }>;
   links: Array<{
     id: string; kind: "logistics" | "power"; tier: 1 | 2 | 3; enabled: boolean;
     from: RegionEndpoint; to: RegionEndpoint; itemId?: ItemId; acc?: number;
   }>;
   gateBindings?: Record<string, { inLinkId?: string; outLinkId?: string }>; // 镜像；权威在 gate 实体
+  forage?: Record<string, ForageSpotState>;  // 野采点（§4.2.10）：旧档缺省 {}
 }
 interface EforgeState {
   region: EforgeRegionState;
@@ -869,17 +1305,17 @@ interface GameState { /* …v47 字段… */ eforge: EforgeState; }
 | 指标 | 场景 | 预算 |
 | --- | --- | --- |
 | 模拟步进 · 单基地（档 A） | 150 台生产设备 + 30 台气体散布机 + 6 台接入港 + 600 条传送带 + 200 条管道 + 800 在途物品（主基地一张画布），`advanceSimulation(state, 1)` × 600 步 | 均值 ≤ 25 ms/步，P95 ≤ 40 ms（单 worker） |
-| 模拟步进 · 三基地 + 区域（档 B） | 档 A 主基地 + 前哨 ×2（各 40 台设备 + 2 gate + 120 条带）+ 区域图 30 节点 / 200 采集站 / 60 条物流干线 / 40 条电力线，`advanceSimulation(state, 1)` × 600 步 | 均值 ≤ 35 ms/步，P95 ≤ 55 ms |
-| 区域 phase | 档 B 下 `preparePowerDemands` + `runRegionPhase` 单独计时（200 采集站 / 60 干线 / 40 电力线） | 合计 ≤ 0.5 ms/步（其中 `preparePowerDemands` ≤ 0.2 ms/步） |
+| 模拟步进 · 三基地 + 区域（档 B） | 档 A 主基地 + 前哨 ×2（各 40 台设备 + 2 gate + 120 条带）+ 区域图 36 节点（含 6 生物聚集区）+ 56 野采点 / 200 采集站（其中 ≤ 6 生物收集器）/ 60 条物流干线 / 40 条电力线，`advanceSimulation(state, 1)` × 600 步 | 均值 ≤ 35 ms/步，P95 ≤ 55 ms |
+| 区域 phase | 档 B 下 `preparePowerDemands` + `runRegionPhase` 单独计时（200 采集站含 ≤ 6 生物收集器 / 60 干线 / 40 电力线 / 56 野采点倒计时） | 合计 ≤ 0.5 ms/步（其中 `preparePowerDemands` ≤ 0.2 ms/步；野采点 d 步 O(56) 整数比较 ≤ 0.01 ms） |
 | 环境增量开销 | 档 A 开/关环境判定之差 | ≤ 3 ms/步 |
 | 电力求解 | 档 B 60 个基地内电力节点 / 电网重建 + 每步分配（含 ≤ 40 条区域外送/并网链接） | 重建 ≤ 1.5 ms，每步 ≤ 1 ms |
-| 内容注册 | `bootstrapEforgeContent()`（213 物品 / 120+ 配方 / 51 设备 / 19 科技 / 30 区域节点） | ≤ 80 ms，仅一次 |
-| 区域图渲染 | 区域视图 30 节点 + 60 链接 + 流动粒子，Canvas2D，1440×900 | rAF 回调 ≤ 1.5 ms/帧；切到基地画布后 rAF 暂停（0 开销） |
+| 内容注册 | `bootstrapEforgeContent()`（290 物品 / 120+ 条工业配方 + 73 条混天配方 / 53 设备 / 20 科技 / 36 区域节点 / 20 物种 56 野采点） | ≤ 80 ms，仅一次 |
+| 区域图渲染 | 区域视图 36 节点 + 56 野采点 + 60 链接 + 流动粒子，Canvas2D，1440×900 | rAF 回调 ≤ 1.5 ms/帧；切到基地画布后 rAF 暂停（0 开销） |
 | 切换基地 | `BaseSwitcher` 点击 → 目标基地首帧可交互 | ≤ 150 ms |
 | 冷启动 | 打包 exe → 主菜单 | ≤ 3.5 s |
 | 新局进入 | 点“新建设施”→ 可操作（区域图首帧） | ≤ 2.5 s |
 | 画布帧率 | 1440×900 档 A 全部可见（基地画布） | P50 ≥ 55，P95 ≥ 40 FPS |
-| 存档 | 档 B 写+读（含区域 200 采集站 / 60 干线 `acc`） | ≤ 350 ms，≤ 1.6 MB（其中 `eforge.region` 段 ≤ 64 KB） |
+| 存档 | 档 B 写+读（含区域 200 采集站 / 60 干线 `acc` / ≤ 6 收集器 `buffers` / ≤ 56 条 `forage`） | ≤ 350 ms，≤ 1.6 MB（其中 `eforge.region` 段 ≤ 64 KB） |
 | 内存 | 档 B 稳态 RSS | ≤ 500 MB |
 | 包体 | zip 绿色版 | ≤ 140 MB |
 
@@ -887,19 +1323,19 @@ interface GameState { /* …v47 字段… */ eforge: EforgeState; }
 
 ### 7.2 设计要点（必须落实）
 
-1. **区域 phase 只做 O(节点+链接)**：`runRegionPhase` 每步只遍历采集站数组与按 id 预排序的链接数组（采集站/链接增删时重建排序缓存）；中间量用预分配的类型数组（`Int32Array`/`Float64Array`），零对象分配、零字符串键拼接；物流干线余数 `acc` 用**整数定点**（单位 = 1/1000 件每分钟），既避免浮点漂移也避免存档膨胀；
+1. **区域 phase 只做 O(节点+链接)**：`runRegionPhase` 每步只遍历采集站数组与按 id 预排序的链接数组（采集站/链接增删时重建排序缓存），外加 56 个野采点的整数倒计时（在 `FORAGE_SPOTS` 顺序上单次循环、零对象分配，O(56)）；中间量用预分配的类型数组（`Int32Array`/`Float64Array`），零对象分配、零字符串键拼接；物流干线余数 `acc` 用**整数定点**（单位 = 1/1000 件每分钟），既避免浮点漂移也避免存档膨胀；
 2. **区域派生量不落盘、按需重算**：链接容量/距离/成本、`supplyFactor`、利用率、瓶颈、预计延迟全部每步/按需计算，只写运行时读数；`regionReadModel` 按 `step` 版本记忆化，UI 每 250 ms 或状态版本变化时采样一次，不在渲染帧里算模拟；
 3. **多基地循环只碰已解锁槽位**：eforge 模式下基地阶段只遍历 `unlockedBaseSlots` 对应的 1–3 个 `PlanetId` 槽位（绝不遍历 22 个星球）；无实体的基地 O(1) 跳过；`preparePowerDemands` 只扫 `links` 中 `kind === "power"` 的项；
-4. **区域图渲染**：单张 Canvas2D（底图/网格离屏缓存；节点、链接、粒子在 30 节点规模下 O(n) 绘制；命中检测线性遍历 30 个节点）；只画视口内节点；切到基地画布时取消 rAF 循环；
+4. **区域图渲染**：单张 Canvas2D（底图/网格离屏缓存；节点、野采点、链接、粒子在 36 节点 + 56 野采点规模下 O(n) 绘制；命中检测先判野采点再线性遍历 36 个节点）；只画视口内节点 / 野采点；切到基地画布时取消 rAF 循环；
 5. **电力**：连通分量只在节点/开关/位置变化时重建；每步 O(设备) 数值累加（预分配数组）；区域外送负载与地热并网注入在 `preparePowerDemands` 一次汇总，基地步只读结果；
 6. **接入港与管道**：`ef_gate` 输出口复用“仓库取货口”的批量拉货逻辑（按上限一次搬），不新增每步全表扫描；管道与带子共用同一推进函数，不复制数据结构；
-7. **目录/配方/静态表索引**：`getVisible*`、`getRecipesForBuilding`、`getTechUnlocks` 按 `rules.generation` 记忆化（213 物品 / 120+ 配方 / 19 科技，首次构建 ≤ 80 ms）；配方选择器按 `processGroup` 分组 + 长列表虚拟化；区域节点静态表在模块加载时一次性建只读索引（`byId` / `byResource`），不进存档、不进 `GameState`；
+7. **目录/配方/静态表索引**：`getVisible*`、`getRecipesForBuilding`、`getTechUnlocks` 按 `rules.generation` 记忆化（290 物品 / 120+ 工业 + 73 混天配方 / 20 科技，首次构建 ≤ 80 ms）；配方选择器按 `processGroup` 分组 + 长列表虚拟化；区域节点静态表在模块加载时一次性建只读索引（`byId` / `byResource`），不进存档、不进 `GameState`；
 8. **简报/诊断**：只在面板打开且数据版本变化时计算（总览页与区域页分开订阅）；overlay 用 Canvas 批量绘制而非每对象一个 React 节点（参照 `canvasLineBatch.ts`）；
 9. **既有热点 + 裁剪**：按 `docs/PERFORMANCE_OPTIMIZATION_PLAN_2026-07.md` §4 清单（全状态复制、全局查找、物流重复匹配、按星球重复扫描、画布派生、大堆叠批循环、保存序列化）在档 A/档 B 下逐项确认，只改有证据的；裁掉云 / 排行榜 / PWA 后台请求与定时器。
 
 ### 7.3 基准实现
 
-`scripts/bench-eforge.mjs` 用代码生成两套压力档（不依赖手工存档；先读上游 `performanceFixtures.ts`/`performanceHarness.ts` 尽量复用）：**档 A** 单基地满负载；**档 B** 三基地 + 区域图（30 节点 / 200 采集站 / 60 条物流干线 / 40 条电力线，其中基地↔基地干线 10 条、地热并网 2 条）。Node 直接 import 引擎分别测：`advanceSimulation(state, 1)` × 600 步、区域 phase 单独计时（预分配累加器）、电力重建/分配、内容注册、存档写读；区域图渲染、冷启动、切换基地用 Playwright 对打包 App 采样（rAF 计数 + 长任务）。输出 `perf/eforge-baseline.json`，`perf:gate` 对比阈值；每次涉及引擎/内容的里程碑交付附“基线前后”表。
+`scripts/bench-eforge.mjs` 用代码生成两套压力档（不依赖手工存档；先读上游 `performanceFixtures.ts`/`performanceHarness.ts` 尽量复用）：**档 A** 单基地满负载；**档 B** 三基地 + 区域图（36 节点 + 56 野采点 / 200 采集站（≤ 6 生物收集器）/ 60 条物流干线 / 40 条电力线，其中基地↔基地干线 10 条、地热并网 2 条）。Node 直接 import 引擎分别测：`advanceSimulation(state, 1)` × 600 步、区域 phase 单独计时（预分配累加器）、电力重建/分配、内容注册、存档写读；区域图渲染、冷启动、切换基地用 Playwright 对打包 App 采样（rAF 计数 + 长任务）。输出 `perf/eforge-baseline.json`，`perf:gate` 对比阈值；每次涉及引擎/内容的里程碑交付附“基线前后”表。
 
 ---
 
@@ -913,14 +1349,18 @@ interface GameState { /* …v47 字段… */ eforge: EforgeState; }
 4. 可见性：`getVisible*` 全部属于 `eforge.core`；遍历 UI 目录快照不含 legacy DSP 名称；
 5. 版本与来源：每条物品 / 设备 / 配方 / 科技都带 `tier ∈ {P0,P1,P2}`、`version ∈ {base,1.1,1.2,1.3,1.5,agri}`、`source ∈ {verified,derived,placeholder}`；`placeholder` 可枚举并导出 `docs/eforge/placeholder-list.md`（分“待校对数值 / 待校对配方 / 整条占位”三节）；`version` 分布统计写入 `docs/eforge/sources.md`（base / 1.1 / 1.2 / 1.3 / 1.5 / agri 各多少条）；
 6. 配平与档位对齐：单设备产出 > 90/min 需在审计报告里提示多带；采集站满速（20/min × 纯度 2 = 40/min，电驱模块 ×1.5 = 60/min）对干线档位做承载检查（Mk.I 120/min ≥ 2 台满速二型矿机 80/min）；热能池燃料表每一项热值 = kW×60÷消耗 > 0；物流/电力链接档位容量与成本均递增；
-7. 区域图静态数据（`content/region.ts`）：节点总数 = 30、id 唯一、坐标在 128×80 格内、两两间距 ≥ 8 格；每个资源点的 `resource` 至少被一种采集站 `accepts`；`requiredTechId` 存在于科技表（或为 `null` = 初始可见）；同一 `slot` 的基地节点只有一个；
-8. 科技树：无环；19 个节点全部从 `ef_t_basic` 可达；`requiredTechId` 引用的科技存在；科技解锁的 `buildingId` / `recipeId` 存在；`ef_t_basic` 无成本且初始完成。
+7. 区域图静态数据（`content/region.ts`）：节点总数 = **36**（含 6 个 `creature` 节点）、id 唯一、坐标在 128×80 格内、两两间距 ≥ 8 格；每个资源点的 `resource` 至少被一种采集站 `accepts`、每个 `creature` 节点在 `CREATURE_ZONES` 中有定义；`requiredTechId` 存在于科技表（或为 `null` = 初始可见）；同一 `slot` 的基地节点只有一个；**野采点 56 处（§4.2.10.3）不是节点，单独校验**；
+8. 科技树：无环；**20** 个节点全部从 `ef_t_basic` 可达；`requiredTechId` 引用的科技存在；科技解锁的 `buildingId` / `recipeId` 存在；`ef_t_basic` 无成本且初始完成；
+9. **生物聚集区（P1-A，审计 A1）**：`CREATURE_ZONES` 每区 `table` 的每个 itemId ∈ `ZONE_ITEM_IDS`（= `FAUNA_DROPS` 23 ∪ {`ef_bug_glow`, `ef_bug_scorch`}）；与「不纳入 13 项」不相交；每区 Σ`slots` == 20 且 ≥ 2 项、`slotIndex` 展开长度 20；所有 `creature` 节点坐标 ∈ [0,128)×[0,80) 且与其它节点间距 ≥ 8 格；每区 `source/version/tier` 字段齐全、locked 区 `requiredTechId` 存在；`buildings` 有 `ef_bio_collector` 且 `requiredTechId` 存在；
+10. **混天配方（P1-B，审计 A2）**：`huntianRecipes.length === 73`；`ef_simple_01..17` 逐条 ≡ JSON `simpleRecipes`、`ef_food_*` 逐条 ≡ `simpleFoodRecipes`（含 `outputs[0]` 的 `itemId = ef_food_` + slug 去 `item_` 规则）、`ef_powder_01..06` 逐条 ≡ `simplePowderRecipes`；每条 misc 配方 `domain === "misc"` 且仅 `ef_huntian` 的 policy 允许 `"misc"`；每条 misc 配方输入 itemId 存在且来源 ∈ {region, plant, forage, fauna, recipe} ∪ `PENDING_SOURCE_INPUTS`；`PENDING_SOURCE_INPUTS.length === 7` 且含它们的配方 === 13 条且全部登记 `placeholder-list.md`；
+11. **物品表（P1-B / P1-C，审计 A3）**：物品含第 18 类 25 项、第 19 类 50 项（其中 4 项 —— 柑实罐头 / 优质柑实罐头 / 荞愈胶囊 / 优质荞愈胶囊 —— 复用第 15 类 itemId，不重复建 id）、第 20 类 6 项；总数 === 290；第 18 类 itemId 以 `ef_drop_` / `ef_bug_` 开头；第 20 类 6 项 id 与既有 213 项不冲突；
+12. **野采点（P1-C，审计 A4）**：`FORAGE_SPECIES` 条目 === 20 且 id 唯一，每项 itemId ∈ items、`respawnSteps > 0`、`yield ≥ 1`、`requiredTechId ∈ technologies ∪ {undefined}`；`FORAGE_SPOTS.length === 56` 且 id 依次为 `forage_01..forage_56` 唯一；每个 `spot.species ∈ FORAGE_SPECIES`、x ∈ [0,128)、y ∈ [0,80)、野采点两两距离 ≥ 4、与 `RegionNode` 距离 ≥ 4；分组物种 / 点位数：valley 6/24、wuling 4/12、wild 6/12、variant 4/8；野采点产出的 itemId 集合 ⋂ `ZONE_ITEM_IDS` = ∅；存档校验：`forage` 的每个 key ∈ `FORAGE_SPOTS` 且 `regrow > 0`。
 
 ### 8.2 模拟测试
 
-- 新子系统单测（随里程碑逐步加入）：`power.test.ts`（覆盖/链式/按比例/优先级/燃料/外送负载/地热并网注入）、`region.test.ts`（§4.2.9 全部：容量、单物品、回压、供电、嵌合、多基地隔离、确定性、守恒、性能冒烟）、`gates.test.ts`（端口拉货、入港缓冲 4 槽×50、绑定/解绑/删除校验、蓝图粘贴不绑定、无空闲 gate 路径）、`pipes.test.ts`（120/min、限流档、只允许流体、暗管成对/多口暗管）、`environment.test.ts`（§4.8 全部）、`zone.test.ts`（辖区并集/重叠、**画布无边界**：坐标 ±10⁶ 可平移/查看不报错、辖区外放置被拒、拆核心前置检查）、`research.test.ts`、`briefing.test.ts`（总览 + 区域页读数 + 4 条区域提示）、`outpost.test.ts`、`blueprintShare.test.ts`（分享码往返、系统蓝图 4 张、含 gate 蓝图校验）；
-- 引擎级：`createEforgeInitialState` 快照（初始物资 / 科技 / 区域空态 `unlockedBaseSlots=1`）；**确定性哈希**（固定种子 + 脚本化操作序列：建站 / 建线 / 建链 / 切基地 / 拆 gate 被拒，跑 600 步，状态哈希写死）；**守恒**（物品总量 = 初始 + 产出 − 消耗，含管道 / gate 缓冲 / 区域采集站 buffer / 核心仓库 / 在途带子）；**存档 roundtrip**（v48 写出→读回→再跑 60 步哈希一致，特别覆盖 `acc` 定点余数与非整数 `progress`）；**离线等价**（连续跑 == 存档重载跑，含区域）；**环境回归**（断酸气 1 步失效 / 恢复 / 叠加 / 拆机 / 重载一致）；**多基地等价**（三基地同跑 600 步 == 各基地单独跑同样步数后合并）；
-- 数据快照测试：物品 213 / 设备 51 / 配方 120+ / 科技 19 / 区域节点 30，防止无意增删（有意增删时同步改 §4.6–4.9、§4.2.1 与本测试）；
+- 新子系统单测（随里程碑逐步加入）：`power.test.ts`（覆盖/链式/按比例/优先级/燃料/外送负载/地热并网注入）、`region.test.ts`（§4.2.9 全部：容量、单物品、回压、供电、嵌合、多基地隔离、确定性、守恒、性能冒烟）、`gates.test.ts`（端口拉货、入港缓冲 4 槽×50、绑定/解绑/删除校验、蓝图粘贴不绑定、无空闲 gate 路径）、`pipes.test.ts`（120/min、限流档、只允许流体、暗管成对/多口暗管）、`environment.test.ts`（§4.8 全部）、`zone.test.ts`（辖区并集/重叠、**画布无边界**：坐标 ±10⁶ 可平移/查看不报错、辖区外放置被拒、拆核心前置检查）、`research.test.ts`、`briefing.test.ts`（总览 + 区域页读数 + 4 条区域提示 + 聚集区 / 野采点读数）、`outpost.test.ts`、`blueprintShare.test.ts`（分享码往返、系统蓝图 4 张、含 gate 蓝图校验）、`fauna.test.ts`（§4.2.9 F1–F10：20 格循环比例、供电、回压、单物品、确定性与存档、守恒、扣料返还、审计 A1、性能、E2E）、`huntian.test.ts`（H1–H7：域隔离、73 条逐条反查 JSON、可达性、确定性、停机、科技、审计 A2）、`forage.test.ts`（§4.2.10.9 W1–W8：采集、校验顺序与原子性、再生不欠账、全部采集、收纳基地、确定性与存档、审计 A4、E2E）；
+- 引擎级：`createEforgeInitialState` 快照（初始物资 / 科技 / 区域空态 `unlockedBaseSlots=1`）；**确定性哈希**（固定种子 + 脚本化操作序列：建站 / 建线 / 建链 / 切基地 / 拆 gate 被拒，跑 600 步，状态哈希写死）；**守恒**（物品总量 = 初始 + 产出 − 消耗，含管道 / gate 缓冲 / 区域采集站 buffer / 核心仓库 / 在途带子）；**存档 roundtrip**（v48 写出→读回→再跑 60 步哈希一致，特别覆盖 `acc` 定点余数、非整数 `progress`、生物收集器 `buffers` / `slotIndex`、野采 `forage.regrow` 与旧档缺省字段）；**离线等价**（连续跑 == 存档重载跑，含区域）；**环境回归**（断酸气 1 步失效 / 恢复 / 叠加 / 拆机 / 重载一致）；**多基地等价**（三基地同跑 600 步 == 各基地单独跑同样步数后合并）；
+- 数据快照测试：物品 290 / 设备 53 / 配方 120+ 条工业 + 73 条混天 / 科技 20 / 区域节点 36（含 6 生物聚集区）+ 野采点 56 / 野采物种 20，防止无意增删（有意增删时同步改 §4.6–4.9、§4.2.1、§4.2.10 与本测试）；
 - legacy 回归：`npm run test:upstream:core`（`content.test.ts`、`contentPacks.test.ts`、`engine.test.ts`、`save*.test.ts`，实施时按文件名确认）。
 
 ### 8.3 质量门命令
@@ -939,7 +1379,7 @@ interface GameState { /* …v47 字段… */ eforge: EforgeState; }
 
 > 工作协议：一次只做一个里程碑；先读 §2 与对应章节；每步跑 `npm run check:eforge`；不改上游测试断言；共享文件只做最小接线并在提交信息说明；数值带 `tier/version/source`；进度写 `docs/eforge/PROGRESS.md`（“做了什么 / 证据 / 下一步”）；提交身份 `panxian-AI`，格式 `feat(eforge): M{n} <简述>`。
 >
-> 编号与 §5 的 C1–C11 对应：M1↔C1 + C6 框架 + C9 段；M2↔C5 + C2 基地内 + C10 骨架；M3↔C10 一期；M4↔物品/设备/配方/科技数据 + C6；M5↔C3 + C8；M6↔C4 + 武陵二期（赤铜线，酸气链演示所需）；M7↔C7 + C9 逻辑；M8↔C11 + C10 二期 + 性能；M9↔§6 桌面；M10↔P1/P2 补全；M11↔可选。
+> 编号与 §5 的 C1–C11 对应：M1↔C1 + C6 框架 + C9 段；M2↔C5 + C2 基地内 + C10 骨架；M3↔C10 一期；M4↔物品/设备/配方/科技数据 + C6 + C12；M5↔C3 + C8；M6↔C4 + 武陵二期（赤铜线，酸气链演示所需）；M7↔C7 + C9 逻辑；M8↔C11 + C10 二期 + 性能；M9↔§6 桌面；M10↔P1/P2 补全；M11↔可选。
 
 ### M0 · Fork 与基线（0.5–1 天）
 把快照落到 `E:\2026-12-23-17-02-06`，`git init`，首提交 `vendor: DSPONLINE 1.3.19 (a07346d) 非官方分支基线`；加 `NOTICE-FORK.md`；`npm ci`（失败则 Node 24 便携版到 `E:\tools\node24`）；`npm run dev` 本体可玩；`npm run typecheck`、`vitest run src/game/content.test.ts` 通过；写 `docs/eforge/ADR-0001-fork.md`、`baseline.md`（环境、首测启动/步进耗时）。
@@ -955,15 +1395,48 @@ C5 `zone.ts`（70×70 辖区并集、`isBuildable`、overlay、放置/蓝图/批
 **验收**：`power.test.ts`、`zone.test.ts`（含无边界与辖区外拒绝）；确定性哈希；空 `runRegionPhase` 跑 60 步不改变除 `step` 外任何字段；`BaseSwitcher` 切到前哨槽位为空画布 + 锁定提示；`test:upstream:core` 绿。
 **演示**：新局 → 主基地 200 kW → 热能池烧源矿 → 2 台精炼炉（手动送矿）运转；故意少电看按比例降速与“关 3 级设备恢复”；画布拖到 x=200,000 仍可放核心建辖区，辖区外放置 ghost 变红并提示。
 
-### M3 · 区域图与资源链接一期（4–5 天）
-C10 一期：`content/region.ts` 30 节点静态数据（本里程碑开放：主基地、3 据点、2 前哨基座[锁定]、源矿 4 / 紫晶 3 / 蓝铁 3 / 清水泉 3 / 地热口 2；赤铜 / 沉积酸 / 惰气 / 息壤气节点以“未开发”灰态显示，提示里标所需工业计划）；`RegionMapView`（Canvas2D 单画布：底图、节点、状态环、链接曲线、缩放 0.5–2×、拖拽、`M` 键与顶部切换）；`RegionSitePanel`、`RegionLinkDialog`、`GateInspector`、`BaseSwitcher` 接线；`ef_gate` 建筑与 `gates.ts`（4 出 2 入、入港缓冲 4 槽×50、绑定/解绑、删除拦截、蓝图粘贴不绑定）；采集站 4 种（`ef_miner` / `ef_miner2` / `ef_portable_miner` / `ef_pump`；电驱模块开关 `moduleOn` 本里程碑先留空）；物流干线（资源点→基地；档位表已含 Mk.I–III，本里程碑只开 Mk.I 120/min；单物品；`acc` 整数定点）；电力线（基地→资源点外送，优先级 3 参与基地电网分配）；`preparePowerDemands → (各基地 step) → runRegionPhase` 固定顺序落地，基地阶段改为**循环全部已解锁槽位**；`regionReadModel.ts` 基础读数 + 4 条区域告警（采集站未通电 / 干线已满 / 接入港缓冲满 / 无空闲接入港）；出资基地（当前只有主基地）仓库扣料/返还。
+### M3 · 区域图与资源链接一期（4–5 天；+ P1-A 生物聚集区 ≈0.5–1 天 + P1-C 野采点 ≈0.5 天）
+C10 一期：`content/region.ts` **36 节点**静态数据（本里程碑开放：主基地、3 据点、2 前哨基座[锁定]、源矿 4 / 紫晶 3 / 蓝铁 3 / 清水泉 3 / 地热口 2、**生物聚集区 4 可用（`eco_fang` / `eco_swarm` / `eco_shoal` / `eco_herd`）+ 2 锁定（`eco_ink` / `eco_aroma`，P2 灰态）**；赤铜 / 沉积酸 / 惰气 / 息壤气节点以“未开发”灰态显示，提示里标所需工业计划）；`RegionMapView`（Canvas2D 单画布：底图、节点、状态环、链接曲线、缩放 0.5–2×、拖拽、`M` 键与顶部切换）；`RegionSitePanel`、`RegionLinkDialog`、`GateInspector`、`BaseSwitcher` 接线；`ef_gate` 建筑与 `gates.ts`（4 出 2 入、入港缓冲 4 槽×50、绑定/解绑、删除拦截、蓝图粘贴不绑定）；采集站 4 种（`ef_miner` / `ef_miner2` / `ef_portable_miner` / `ef_pump`；电驱模块开关 `moduleOn` 本里程碑先留空）；物流干线（资源点→基地；档位表已含 Mk.I–III，本里程碑只开 Mk.I 120/min；单物品；`acc` 整数定点）；电力线（基地→资源点外送，优先级 3 参与基地电网分配）；`preparePowerDemands → (各基地 step) → runRegionPhase` 固定顺序落地，基地阶段改为**循环全部已解锁槽位**；`regionReadModel.ts` 基础读数 + 4 条区域告警（采集站未通电 / 干线已满 / 接入港缓冲满 / 无空闲接入港）；出资基地（当前只有主基地）仓库扣料/返还。
 **验收**：§4.2.9 第 1–3、5、7–9 条（容量、单物品、回压、嵌合校验、确定性、守恒、区域 phase ≤ 0.5 ms/步）；外送供电：基地缺电 → 外送按优先级 3 先削、采集站按比例降速；§3.5 标准流程 Playwright E2E 通过；`test:upstream:core` 绿。
 **演示**：新局 → 区域图点源矿点 → 建电驱矿机 → 从主基地拉电力线 → 进主基地在辖区内放接入港 → 区域图建物流干线到该 gate → 回基地接带子 → 源矿经 gate 输出口上线进精炼炉 → 核心仓库收到产物；拔掉电力线：下一步采集站停、节点变灰、告警“未通电”；堵满 gate 缓冲看“干线已满/缓冲满”；试着删掉已绑定的 gate 看拦截提示。
 
-### M4 · 合成一期 + 工业计划（4–5 天）
-`items.ts` 213 种全量声明（P0 全部可产出；P1/P2 声明 + 科技锁 + 进 `placeholder-list.md`）；`buildings.ts` 表 B 的 P0 设备（精炼炉/粉碎机/配件机/塑形机/装备原件机/封装机/灌装机/研磨机/采种机/种植机/天有洪炉/拆解机/液气转化机）+ 表 C 基础（协议核心/热能池/中继器/供电桩）；`recipes.ts` 表 1–8、11 的 P0 部分 + 武陵一期（天有洪炉：稳定碳块+清水→息壤、重息壤占位；反应池 R1/R3/R7/R8；液化息壤；液气转化机 液化息壤→酸气+息壤气；气体散布机与 S12 环境配方留给 M6）；`technologies.ts` 19 节点全量入表（基础 10 + 武陵一期可研；电力·二期的地热发电站、武陵二/三期、气体、阵列、农场、拓展节点先声明，解锁内容随 M6/M8 接入）；C6 完整（3 种研究数据、研发站 `ef_research`、`getTechUnlocks`、`remainingResearchCosts`）；`audit.test.ts` §8.1 全部 8 条；`sources.md`、`placeholder-list.md` 首版。
+**M3 追加（v0.4 内联：P1-A + P1-C；规格见 §4.2.2 / §4.2.10，验收用例见 §4.2.9 F1–F10 / §4.2.10.9 W1–W8）**
+
+**P1-A（生物聚集区 + 生物收集器）**
+1. `content/region.ts`：`CREATURE_ZONES`（4 可用 + 2 锁定）、`FAUNA_DROPS`（23）、`WILD_CRITTERS`（2）、`ZONE_ITEM_IDS`；节点数组 +6（总数 30 → 36）。
+2. `content/items.ts`：第 18 类「生物野获」25 项（23 野获 + 萤壳虫 / 灼壳虫）。
+3. `eforge/region.ts`：采集站循环分支（`buffers` / `slotIndex` / 顺序阻塞）；建站 / 换站 / 拆除含返还 `buffers`；成本校验复用。
+4. `regionReadModel.ts`：聚集区读数 + 4 条提示（缺料·动物掉落 / 生物收集器堵塞 / 生物收集器无干线 / 区域未开发）。
+5. 组件：`RegionSitePanel` creature 模式、`RegionMapView` 图标 / 生态色 / 锁定态 / 掉落表摘要、`RegionLinkDialog` 物品下拉（来自掉落表）、建站面板适配过滤（只列 `ef_bio_collector`）。
+6. 存档兼容（`buffers?` / `slotIndex?`）+ `fauna.test.ts`（F1–F10）+ 审计 A1 + 性能复核。
+
+**P1-C（零散植物野采点）**
+1. `content/region.ts`：`FORAGE_SPECIES`（20）、`FORAGE_SPOTS`（56，按 §4.2.10.3 原样录入）；**不改 `RegionNode` 与节点数**。
+2. `content/items.ts`：第 20 类「野采原生植物」6 项（新笋、健谈的蘑菇、柔嫩苔藓、清波竹铃、虫角嫩枝、异彩菌块）；谷地 / 武陵作物与变种复用既有物品 id。
+3. `eforge/region.ts`：`EforgeRegionState.forage?`；`runRegionPhase` 加 d 步倒计时；`harvestForageSpot` / `harvestAllReadyForage`；action `REGION_HARVEST_FORAGE` / `REGION_HARVEST_ALL_FORAGE`。
+4. `regionReadModel.ts`：`forage` 读数 + 「野采可收 / 缺料·植物」提示；`briefing.ts` 区域页一行。
+5. 组件：`RegionMapView` 野采点绘制 / 命中 / tooltip / 顶栏「收纳基地」「野采 n/m」；`ForagePanel.tsx`。
+6. 存档兼容（无 `forage` 旧档）+ `forage.test.ts`（W1–W8）+ 审计 A4。
+
+**M3 验收追加**：§4.2.9 的 F1–F10 与 §4.2.10.9 的 W1–W8 全绿；演示脚本追加：①「区域图牙兽群栖地建生物收集器 → 建电力线 → 拉兽肉 / 刺鼻干肉两条干线 → 回基地看 gate 交替收两类入库」；②「区域图点发光的 荞花 野采点 → 主基地仓库 +2 荞花 → 顶栏 野采 55/56 → 打开 ForagePanel 看到该点倒计时」。
+
+**若 M3 已封版**：以 `patch-01a` 分支合入；初始状态无收集器、无 `forage` 字段 → 不影响既有 600 步哈希；但节点快照（+6）/ 物品表 / 审计 / 文档需更新。
+
+### M4 · 合成一期 + 工业计划（4–5 天；+ P1-B 混天合成器 ≈0.5–1 天）
+`items.ts` **290 种**全量声明（213 + 第 18 类 25 + 第 19 类食品 50（新 46 + 复用 4）+ 第 20 类 6；P0 全部可产出；P1/P2 声明 + 科技锁 + 进 `placeholder-list.md`）；`buildings.ts` 表 B 的 P0 设备（精炼炉/粉碎机/配件机/塑形机/装备原件机/封装机/灌装机/研磨机/采种机/种植机/天有洪炉/拆解机/液气转化机）+ 表 C 基础（协议核心/热能池/中继器/供电桩）+ **P1-B 的 `ef_huntian`**（§4.7 表 B）；`recipes.ts` 表 1–8、11 的 P0 部分 + **混天 / 杂项配方域 73 条（`content/huntian.ts`，由 `scripts/gen-huntian.mts` 从 `docs/data/recipes.json` 生成，不得手抄；`domain: "misc"`、`seconds: 2`；`recipePolicies.domain` 仅 `ef_huntian` 允许 misc）** + 武陵一期（天有洪炉：稳定碳块+清水→息壤、重息壤占位；反应池 R1/R3/R7/R8；液化息壤；液气转化机 液化息壤→酸气+息壤气；气体散布机与 S12 环境配方留给 M6）；`technologies.ts` **20 节点**全量入表（基础 11（含 `ef_t_huntian`）+ 武陵一期可研；电力·二期的地热发电站、武陵二/三期、气体、阵列、农场、拓展节点先声明，解锁内容随 M6/M8 接入）；C6 完整（3 种研究数据、研发站 `ef_research`、`getTechUnlocks`、`remainingResearchCosts`）；`audit.test.ts` §8.1 全部 8 条；`sources.md`、`placeholder-list.md` 首版。
 **验收**：审计绿（P0 全可达）；确定性哈希；数据快照测试；演示脚本“源矿→源石粉末 + 紫晶矿→紫晶粉末→紫晶零件/纤维→低容/中容电池→热能池烧电池”（源矿经 M3 接入港进基地）跑通；`test:upstream:core` 绿。
-**演示**：新局 10 分钟产出低容谷地电池 6/min；研究并解锁“封装工艺”（`ef_t_pack`）；科技页 19 节点按“基础工业 / 武陵工业 / 拓展”分组显示，未开放的标“后续开放”。
+**演示**：新局 10 分钟产出低容谷地电池 6/min；研究并解锁“封装工艺”（`ef_t_pack`）；科技页 20 节点按“基础工业 / 武陵工业 / 拓展”分组显示（基础 11 含「混天合成」），未开放的标“后续开放”。
+
+
+**M4 追加（v0.4 内联：P1-B；规格见 §4.7 混天 / 杂项配方域、§4.9，验收用例见 H1–H7 与审计 A2 / A3）**
+1. 生成脚本 `scripts/gen-huntian.mts`（或并入现有内容生成）：读 `docs/data/recipes.json` → `src/eforge/content/huntian.ts`：`simpleRecipes` → `ef_simple_01..17`；`simpleFoodRecipes` → `ef_food_*`（产物 itemId 取条目 `itemId`）；`simplePowderRecipes` → `ef_powder_01..06`；`seconds: 2`；全部 `domain: "misc"`；保留 `wikiId` 反查。
+2. `items.ts`：第 19 类「混天制品」食品 50 项（新 46 + 复用第 15 类 4：柑实罐头 / 优质柑实罐头 / 荞愈胶囊 / 优质荞愈胶囊，复用既有 itemId，不新建）。
+3. `buildings.ts`：`ef_huntian`；`recipes.ts`：`domain` 约束 + `recipePolicies`；`technologies.ts`：`ef_t_huntian`。
+4. 机器逻辑：复用 `assembler` family（通用输入口 4 + 输出 1）。
+5. 界面：配方下拉筛选 / 分组（药品 / 食品 / 简易粉末）、简报「混天制品」分组、缺料提示指向聚集区 / 野采点 / 采种线。
+6. `huntian.test.ts`（H1–H7）+ 审计 A2 / A3。
+
+**M4 验收追加**：H1–H7 全绿；演示：“区域图牙兽群栖地 → 兽肉进基地 + 野采点采 灰芦麦 ×2 → 混天合成器做 谷地馅饼（灰芦麦 ×8 + 兽肉 ×4）”；审计 P0/P1/P2 闭合（食品 / 粉末标 P2；13 条含待补原料的食品登记 `placeholder-list.md`）。
 
 ### M5 · 物流扩展、蓝图与批量（3–4 天）
 C3（`PipeConnection` 流体边 120/min、`rateLimitPerMin` 限流阀（6 的倍数档）、仓储口 `ef_loader`/`ef_unloader`/协议储存箱、储罐 `ef_tank`/`ef_gas_tank`、暗管入口/出口 `ef_udpipe_in`/`ef_udpipe_out`（成对直线 ≤300 格 `⚠️`）、多口暗管、存取线源桩/基段、分流器/管道分流器支持流体）；C8（分享码 `EFB1.`、系统蓝图 2 张：`系统·基础电池模块`、`系统·接入港卸货模块`（gate + 带子 + 分流器 + 仓库存货口）、批量工具栏（移动/旋转/复制/删除/存为蓝图/收纳）与事务、含 gate 蓝图的粘贴/删除校验）；`pipes.test.ts`、`blueprintShare.test.ts`。
@@ -1011,11 +1484,15 @@ Rust 原生核心支持 eforge 环境 / 电力 / 区域规则（当前强制 JS 
 | 资料数值不全 / OCR 异体字 | 中 | `source` + `tier` + `version` 标注、占位清单；M8 前集中校对；玩家可见处注明“占位” |
 | 独占目录漏过滤点导致 legacy 内容泄漏 | 中 | 过滤点清单 + 自动测试（`getVisible*` 全量断言 + UI 目录快照） |
 | 新子系统拖慢 tick | 中 | 稳态 O(1) 缓存 + 每步 `levelCache` + 区域 phase 独立预算；`bench:eforge` 档 A/档 B 门禁 |
+| **生物掉落比例无官方数值**（`slots` 为占位结构） | 低 | 机制为 20 格循环槽位表，只改 `slots` 不改机制；M3 内用 warfarin.wiki 敌人页核对一次来源；登记 `placeholder-list.md` |
+| **野采产量 / 再生步数 / 坐标为自定**（`⚠️`） | 低 | 集中在 `FORAGE_SPECIES` / `FORAGE_SPOTS`；不替代种植（单点日均 ≤ 同期采种 + 种植产能 20% 为调平原则）；与节点冲突只微调野采点 |
+| **13 条食品含 P2 待补原料**（7 项，P2 敌怪 / 精英掉落） | 低 | `PENDING_SOURCE_INPUTS` 显式白名单 + 登记 `placeholder-list.md`，不阻塞 M4；P2 补来源后转 `verified` |
+| 混天 73 条 misc 配方耗时统一 2s/批、无官方数值 | 低 | `seconds` 字段可逐条覆盖；只影响节奏不影响正确性 |
 | `npm ci` 在 Node 22 失败 | 低 | Node 24 便携版到 `E:\tools\node24`（不写 C 盘） |
 | 许可/商标误用 | 高 | §1.5；`NOTICE-FORK.md`；命名不含上游与终末地字样；非商业 |
 | 玩家对“简化项”预期不符 | 中 | §4.13 写进“关于”页；P1/P2 清单公开 |
 
-**开放决策（M3 前定）**：区域图 30 节点坐标与间距；物流干线档位容量（120/240/480）与成本；电力线档位（100/300/600 kW）；`ef_gate` 端口数（4 出 2 入）与入港缓冲（4 槽×50）；前哨基地解锁条件（地区等级 vs 科技 vs 基座材料）；`TILE=64` 与上游节点尺寸的观感；`ef_geothermal` 功率（300 kW `⚠️`）与地热口数量；`ef_data_*` 是否加第四档。
+**开放决策（M3 前定）**：区域图 36 节点坐标与间距（含 6 生物聚集区）；生物收集器 5s/槽、10 kW 与成本；野采 20 物种 / 56 点位 / `yield` / `respawnSteps`；混天 15 kW / 成本；物流干线档位容量（120/240/480）与成本；电力线档位（100/300/600 kW）；`ef_gate` 端口数（4 出 2 入）与入港缓冲（4 槽×50）；前哨基地解锁条件（地区等级 vs 科技 vs 基座材料）；`TILE=64` 与上游节点尺寸的观感；`ef_geothermal` 功率（300 kW `⚠️`）与地热口数量；`ef_data_*` 是否加第四档。
 
 ---
 
@@ -1030,7 +1507,7 @@ export interface EforgeBaseSlotRule { slot: "home" | "verdant" | "prairie"; plan
 export interface EforgeRegionRules {
   widthTiles: number; heightTiles: number;                    // 128 × 80（有限区域图）
   nodes: {
-    id: string; type: "base" | "outpost" | "geothermal" | "resource";
+    id: string; type: "base" | "outpost" | "geothermal" | "resource" | "creature";   // creature = 生物聚集区（P1-A）
     x: number; y: number;                                     // 格坐标（整数）
     slot?: "home" | "verdant" | "prairie"; outpostId?: string;
     resource?: ItemId; purity?: 1 | 2;                        // 仅 resource 节点
@@ -1038,7 +1515,7 @@ export interface EforgeRegionRules {
   }[];
   extractors: {
     buildingId: BuildingId;
-    accepts: { nodeType: "resource" | "geothermal"; resource?: ItemId }[];
+    accepts: { nodeType: "resource" | "geothermal" | "creature"; resource?: ItemId }[];
     powerDemandKw: number; baseRatePerMin: number; moduleAllowed?: boolean;
   }[];
   linkTiers: { kind: "logistics" | "power"; tier: 1 | 2 | 3; capacity: number; cost: Record<ItemId, number>; requiredTechId?: string }[];
@@ -1069,6 +1546,49 @@ export interface EforgeRules {
 interface ItemExtension   { tier: "P0" | "P1" | "P2"; version: "base" | "1.1" | "1.2" | "1.3" | "1.5" | "agri"; kind: "solid" | "fluid" | "gas"; }
 interface RecipeExtension { processGroup?: string; environment?: Record<string, number>; tier: "P0" | "P1" | "P2"; version: string; source: "verified" | "derived" | "placeholder"; }
 interface BeltExtension   { rateLimitPerMin?: number; }       // BeltConnection / PipeConnection 共用
+
+// ---------- P1-A 生物聚集区（content/region.ts） ----------
+type EcoId = "fang" | "swarm" | "shoal" | "herd" | "ink" | "aroma";
+interface CreatureZoneDef {
+  nodeId: string;                 // 与 region node 的 id 相同（eco_*）
+  eco: EcoId;
+  baseCycleSeconds: number;       // 5
+  table: { itemId: string; slots: number }[];   // Σslots = 20
+  source: "verified" | "derived" | "placeholder";
+  version: "base" | "1.1" | "1.2" | "1.3" | "1.5" | "agri";
+  tier: "P1" | "P2";
+}
+interface FaunaDropDef { id: string; wikiSlug: string; name: string; group: EcoId; tier: "P1" | "P2"; version: string; source: string; }
+
+// ---------- P1-C 零散植物野采点（content/region.ts；不是 RegionNode） ----------
+type ForageGroup = "valley" | "wuling" | "wild" | "variant";
+type ForageSpeciesId = "moss" | "citrus" | "sandleaf" | "ketone" | "grass1" | "grass2"
+  | "sp1" | "sp2" | "sp3" | "sp4"
+  | "bamboo" | "mushroom" | "moss_y" | "bambell" | "twig" | "fungus"
+  | "var_moss" | "var_citrus" | "var_grass1" | "var_grass2";
+interface ForageSpeciesDef {
+  id: ForageSpeciesId; name: string; itemId: string; wikiSlug: string;
+  group: ForageGroup;
+  requiredTechId?: string;        // 缺省 = 初始可采
+  yield: number;                  // 每次采集件数（2 / 1）
+  respawnSteps: number;           // 再生步数（1 步 = 1 模拟秒）
+  tier: "P0" | "P1";
+  version: "base" | "1.1" | "1.2" | "1.5" | "agri";
+  source: "derived" | "placeholder";
+}
+interface ForageSpotDef { id: string; species: ForageSpeciesId; x: number; y: number; }   // 56 个：forage_01..forage_56
+interface ForageSpotState { regrow: number }             // 剩余再生步数；> 0 才存
+
+// ---------- P1-A / P1-B：eforge/region.ts 与 content/recipes.ts 增量 ----------
+interface RegionExtractorState {
+  siteId: string; buildingId: BuildingId; enabled: boolean; progress: number; buffer: number; moduleOn?: boolean;
+  buffers?: Record<string, number>;     // 生物收集器：key = itemId，0..50
+  slotIndex?: number;                   // 生物收集器：0..19
+}
+interface EforgeRegionState { /* 既有… */ forage?: Record<string, ForageSpotState>; }
+type RecipeDomain = "industry" | "misc";
+interface RecipeDef { /* 既有… */ domain?: RecipeDomain; wikiId?: string; }   // misc 专属
+interface RecipePolicy { /* 既有… */ domain?: RecipeDomain; }                  // 缺省 "industry"
 ```
 
 ### B. 数据样例
@@ -1084,7 +1604,9 @@ export const REGION: EforgeRegionRules = {
     { id: "res_water_1",  type: "resource", x: 18, y: 58, resource: "ef_water",          purity: 1, nameKey: "region.res.water" },
     { id: "res_copper_1",    type: "resource", x: 74, y: 16, resource: "ef_copper_ore",     purity: 1, requiredTechId: "ef_t_wuling2", nameKey: "region.res.copper" },
     { id: "geo_1",           type: "geothermal", x: 58, y: 60, nameKey: "region.geo" },
-    // … 共 30 个节点 = 1 主基地 + 2 前哨基座 + 3 据点 + 22 资源点（矿 13 + 泉 7 + 气 2… 合计 22）+ 2 地热口
+    { id: "eco_fang",         type: "creature", x: 16, y: 58, nameKey: "region.node.creature.fang" },
+    { id: "eco_ink",          type: "creature", x: 68, y: 6, requiredTechId: "ef_t_array", nameKey: "region.node.creature.ink" },
+    // … 共 36 个节点 = 1 主基地 + 2 前哨基座 + 3 据点 + 22 资源点（矿 13 + 泉 7 + 气 2… 合计 22）+ 2 地热口 + 6 生物聚集区
   ],
   extractors: [
     { buildingId: "ef_miner", accepts: [{ nodeType: "resource", resource: "ef_originium_ore" }, { nodeType: "resource", resource: "ef_amethyst_ore" }],
@@ -1094,6 +1616,7 @@ export const REGION: EforgeRegionRules = {
     { buildingId: "ef_miner_water", accepts: [{ nodeType: "resource", resource: "ef_copper_ore" }], powerDemandKw: 0, baseRatePerMin: 20 },
     { buildingId: "ef_pump", accepts: [{ nodeType: "resource", resource: "ef_water" }], powerDemandKw: 10, baseRatePerMin: 20 },
     { buildingId: "ef_geothermal", accepts: [{ nodeType: "geothermal" }], powerDemandKw: 0, baseRatePerMin: 0 },
+    { buildingId: "ef_bio_collector", accepts: [{ nodeType: "creature" }], powerDemandKw: 10, baseRatePerMin: 12, moduleAllowed: true },
     // …
   ],
   linkTiers: [
@@ -1127,6 +1650,35 @@ export const RECIPES: EforgeRecipe[] = [
 ];
 ```
 
+```ts
+// content/region.ts（v0.4 节选）
+CREATURE_ZONES["eco_fang"] = {
+  nodeId: "eco_fang", eco: "fang", baseCycleSeconds: 5, tier: "P1", version: "base", source: "placeholder",
+  table: [
+    { itemId: "ef_drop_dog_1", slots: 12 },
+    { itemId: "ef_drop_erhound_1", slots: 6 },
+    { itemId: "ef_drop_firebat_1", slots: 2 },
+  ],
+};
+FORAGE_SPECIES.bamboo = {
+  id: "bamboo", name: "新笋", itemId: "ef_drop_hsmob_1", wikiSlug: "item_drop_hsmob_1",
+  group: "wild", requiredTechId: "ef_t_wuling1", yield: 2, respawnSteps: 900,
+  tier: "P1", version: "1.1", source: "placeholder",
+};
+FORAGE_SPOTS[0] = { id: "forage_01", species: "ketone", x: 4, y: 70 };
+
+// content/huntian.ts（生成物节选；scripts/gen-huntian.mts 从 docs/data/recipes.json 生成）
+{ id: "ef_food_corp1_animal_1", wikiId: "wf_food_12", name: "谷地馅饼", buildingId: "ef_huntian", duration: 2,
+  processGroup: "混天·食品", domain: "misc",
+  inputs: [{ itemId: "ef_plant_sp_1", amount: 8 }, { itemId: "ef_drop_dog_1", amount: 4 }],
+  outputs: [{ itemId: "ef_food_corp1_animal_1", amount: 1 }],
+  requiredTechId: "ef_t_huntian", tier: "P1", version: "base", source: "verified" },
+{ id: "ef_powder_01", wikiId: "wf_powder_01", name: "锦草粉末", buildingId: "ef_huntian", duration: 2,
+  processGroup: "混天·简易粉末", domain: "misc",
+  inputs: [{ itemId: "ef_plant_grass_1", amount: 1 }], outputs: [{ itemId: "ef_plant_grass_powder_1", amount: 2 }],
+  requiredTechId: "ef_t_huntian", tier: "P1", version: "base", source: "verified" },
+```
+
 ### C. 文案样例
 
 - 检视器·满足：`环境：酸气氛围 1/1 ✓（来源：气体散布机 · 活跃）`
@@ -1141,17 +1693,32 @@ export const RECIPES: EforgeRecipe[] = [
 - 区域·删港拦截：`该接入港仍绑定 1 条物流干线（源矿点 A → 主基地 · 接入港 #1）。请先在区域图删除或改绑这条链接。`
 - 区域·干线已满：`源矿点 A → 主基地 物流干线 Mk.I 长期满载（120/120 每分钟）。升级到 Mk.II（240/min）或再建一条干线。`
 - 区域·未解锁节点：`赤铜矿点：需要工业计划「武陵工业·二期（水辅采掘 / 暗管 / 液辅熔炼）」`
+- **v0.4 新增**（全量 i18n key 见 `docs/PATCH-01.md` §7.2）：
+  - 生物聚集区：`掉落表（每 5 秒取 1 格，走完 20 格循环）`、`缓冲 12/50`；提示 `生物收集器堵塞：虫鸣湿地 的 虫肉 已满 50/50 —— 建一条 虫肉 干线，或把已有干线升档`、`生物收集器已建好，但没有物流干线：从该聚集区拉一条干线到基地接入港`、`缺 虫肉：在区域图「虫鸣湿地」建生物收集器，并拉一条 虫肉 干线`、`生物聚集区：2 座收集器运行中，合计 24/min`
+  - 混天合成器：`混天合成器只生产简易制作类配方（食品 / 药剂 / 杂项）`、`简易制作 · 2s/批`、`生产简易制作类配方（食品 / 药剂 / 杂项）；不接受集成工业配方`
+  - 野采点：`荞花 · 点击采集 ×2`、`荞花 · 再生中 07:30`、`灰芦麦 · 需工业计划「武陵工业·一期」`、`采集 荞花 ×2 → 主基地仓库`、`主基地仓库已满，无法入库：荞花`、`野采点（12/56 可采）`、`野采点：12/56 可采（下次成熟 07:30）`、`野采点有 3 处已成熟，可在区域图采集`、`缺 金石稻：区域图有 2 处野采点已成熟，或建采种 + 种植线量产`
 
 ### D. 给实施 AI 的交接提示词（复制即用）
 
+**M3 精简版（贴到新会话即可开工）**：
+
+```text
+仓库 E:\2026-12-23-17-02-06，《集成工造 Eforge》。先读 docs/IMPLEMENTATION-PLAN.md 的「开工索引」、§0、§9 的 M3 卡片，再把 M3 卡片里点到的 §4.2（含 4.2.10 野采点）、§4.6、§4.7 表 A、§8.1 读完；配方与数据在 docs/RECIPES.md、docs/data/recipes.json、docs/data/simple_recipes_food.json。
+P1-A（生物聚集区 + 生物收集器）和 P1-C（零散植物野采点）的规格已经内联在主计划里，同规格的完整验收用例在 docs/PATCH-01.md §1 / §3。
+从 M3 开始做；做完一项就跑 npm run check:eforge，进度写 docs/eforge/PROGRESS.md；提交身份 panxian-AI。
+```
+
+**通用版（任意里程碑 M{n}）**：
+
 ```text
 你在仓库 E:\2026-12-23-17-02-06（《集成工造 Eforge》——独立桌面工厂游戏，代码起点为 DSPONLINE 1.3.19 的非官方非商业分支）实施里程碑 M{n}。
-1) 先读 docs/IMPLEMENTATION-PLAN.md 的 §0（尤其 D1–D14）、§1.3、§2、§3.2–§3.5、§9 中 M{n} 的卡片，以及卡片里点到的 §4/§5/§6/§7/§8/§11 小节；再读 docs/eforge/PROGRESS.md 里上一里程碑的“证据”。
-2) 只做 M{n} 范围内的事。硬约束：玩家可见目录只能出现 eforge.core 内容；传送带/带子沿用上游规则不改；基地画布必须保持“无限大小、辖区局部”（§3.4 #8）；基地 = 上游 PlanetId 的 home/verdant/prairie 三个槽位（D9），不得新增 PlanetId；区域图静态数据只放 src/eforge/content/region.ts；采集站/物流干线/电力线只在区域 phase 结算，每步顺序固定为 preparePowerDemands → 各基地 step → runRegionPhase（§4.2.6）；接入港是唯一跨图物流通道（§3.4 #7）；不改上游测试断言来迁就实现；共享文件只做最小接线并在提交信息说明原因；新子系统必须只在 isEforgeRules() 为真时接管。
-3) 每个任务：先写/改测试 → 实现 → 跑 `npm run check:eforge`（M1 起加 `npm run test:upstream:core`；M8 起加 `npm run bench:eforge`；M9 起加 `npm run pack:eforge`、`npm run smoke:eforge`）→ 在 docs/eforge/PROGRESS.md 追加“做了什么 / 证据 / 下一步”。
-4) 每个数值必须带 tier/version/source（§3.4 #6）；无资料依据的数值一律 source:"placeholder" 并写入 docs/eforge/placeholder-list.md；增删物品、设备、配方、科技、区域节点必须同步 §4.6–4.9、§4.2.1 的表与 src/eforge/audit.test.ts（数据快照测试）。
-5) 提交身份 panxian-AI <346913944+panxian-AI@users.noreply.github.com>；提交信息 `feat(eforge): M{n} <简述>`。
-6) 结束时输出：改动文件清单、测试命令与结果原文、与验收标准逐条对照、遗留问题。
+1) 先读 docs/IMPLEMENTATION-PLAN.md 的「开工索引」、§0（尤其 D1–D15）、§1.3、§2、§3.2–§3.5、§9 中 M{n} 的卡片，以及卡片里点到的 §4/§5/§6/§7/§8/§11 小节；再读 docs/PATCH-01.md（v1.1：P1-A / P1-B / P1-C 的完整规格与验收用例，已内联进主计划，冲突时以补丁为准）；配方数据读 docs/RECIPES.md 与 docs/data/recipes.json（simpleRecipes / simpleFoodRecipes / simplePowderRecipes）；再读 docs/eforge/PROGRESS.md 里上一里程碑的“证据”。
+2) 只做 M{n} 范围内的事。M3 = C10 一期 + P1-A（生物聚集区 + 生物收集器：§4.2.2、§4.2.9 F1–F10、审计 A1）+ P1-C（零散植物野采点：§4.2.10、W1–W8、审计 A4）；M4 = 合成一期 + 工业计划 + P1-B（混天合成器：§4.7 表 12–14、H1–H7、审计 A2–A3）。
+3) 硬约束：玩家可见目录只能出现 eforge.core 内容；传送带/带子沿用上游规则不改；基地画布必须保持“无限大小、辖区局部”（§3.4 #8）；基地 = 上游 PlanetId 的 home/verdant/prairie 三个槽位（D9），不得新增 PlanetId；区域图静态数据只放 src/eforge/content/region.ts（含 CREATURE_ZONES / FORAGE_SPECIES / FORAGE_SPOTS）；采集站（含生物收集器）/ 物流干线 / 电力线 / 野采点只在区域 phase 结算，每步顺序固定为 preparePowerDemands → 各基地 step → runRegionPhase（a 采集站与生物收集器 → b 干线 → c 汇总 → d 野采点倒计时，§4.2.6）；接入港是唯一跨图物流通道（§3.4 #7）；野采点不是节点（不计入 36 节点、不建站不通电不连干线）；禁止随机数（掉落是 20 格循环槽位表）；misc 配方只允许 ef_huntian；不改上游测试断言来迁就实现；共享文件只做最小接线并在提交信息说明原因；新子系统必须只在 isEforgeRules() 为真时接管。
+4) 每个任务：先写/改测试 → 实现 → 跑 `npm run check:eforge`（M1 起加 `npm run test:upstream:core`；M8 起加 `npm run bench:eforge`；M9 起加 `npm run pack:eforge`、`npm run smoke:eforge`）→ 在 docs/eforge/PROGRESS.md 追加“做了什么 / 证据 / 下一步”。
+5) 每个数值必须带 tier/version/source（§3.4 #6）；无资料依据的数值一律 source:"placeholder" 并写入 docs/eforge/placeholder-list.md；增删物品、设备、配方、科技、区域节点必须同步 §4.6–4.9、§4.2.1、（如涉及）§4.2.10 与 src/eforge/audit.test.ts（数据快照测试）。
+6) 提交身份 panxian-AI <346913944+panxian-AI@users.noreply.github.com>；提交信息 `feat(eforge): M{n} <简述>`。
+7) 结束时输出：改动文件清单、测试命令与结果原文、与验收标准逐条对照、遗留问题。
 ```
 
 ### E. 参考与数据来源（M8 校对时逐条回查）
@@ -1160,7 +1727,7 @@ export const RECIPES: EforgeRecipe[] = [
 | --- | --- | --- |
 | 官方版本更新说明（1.1 / 1.2 / 1.3 / 雪凇幽梦 / 1.5） | `https://endfield.hypergryph.com/news/6003`（1.1 新潮起，故渊离）、`/news/9343`（1.2 春晓时）、`/news/9335`（1.3 向渊行）、`/news/2653`（雪凇幽梦）、`/news/5979`（1.5 穿越甚大蘑境与你相逢） | 各版本“新增了什么”的唯一官方口径（水驱矿机/赤铜矿/暗管、二型耐酸水泵/多口暗管/提纯机/扩容反应池/沉积酸/重息壤、气体收集/气体反应炉/气体散布/液气·固气转化/惰气·息壤气、阵列/明晦炉/分影明晦炉/平衡炉/重建供应端口）；**只公布名称不含数值** |
 | 官方基础玩法说明（核心/蓝图/批量/据点等） | `https://endfield.hypergryph.com/news/7235`、`/news/7225`、`/news/1157` | 协议核心 200 电 / 6 出 14 入、次级核心、中继器 100 m / 供电桩 50 m / 40 m、蓝图 / 批量模式 / 准入口 / 工业简报 / 据点 / 地区建设；1.5「重建供应」 |
-| 全量物品列表（213 种核对源） | `https://warfarin.wiki/cn/items`（华法琳 wiki）；物品页如 `https://warfarin.wiki/cn/items/item_originium_powder` | 物品名称/分类/周期与每分钟速率；英文名对照见 endfieldtools |
+| 全量物品列表（v0.3 的 213 种核对源；v0.4 增量另见下两条） | `https://warfarin.wiki/cn/items`（华法琳 wiki）；物品页如 `https://warfarin.wiki/cn/items/item_originium_powder` | 物品名称/分类/周期与每分钟速率；英文名对照见 endfieldtools |
 | 反应池 / 扩容反应池配方 | 华法琳 wiki 配方页 `mix_pool_1` / `mix_pool_2` | 表 10 的 R1–R11（含双输出与农场线） |
 | 设备图鉴（设备清单与耗电） | `https://wiki.biligame.com/zmd?curid=1064`（bilibili wiki「设备图鉴」） | 精炼炉5 / 粉碎机5 / 配件机20 / 塑形机10 / 研磨机50 / 封装机20 / 灌装机20 / 装备原件机10 / 拆解机20 / 采种机10 / 种植机20 / 天有洪炉50 / 反应池50 / 电驱矿机5 / 二型10 / 水泵10 / 热能池；息壤中继器自动连接 80 m |
 | 配方总表（社区全面测试） | B 站专栏 `https://m.bilibili.com/opus/1141280713061957633` | 表 1–9、11 的早期来源（含热能池各燃料功率/消耗） |
@@ -1169,10 +1736,13 @@ export const RECIPES: EforgeRecipe[] = [
 | 息壤 / 转化机 / 酸气机制 | TapTap《转化机激活与准入口限速与酸壤一气机》`https://www.taptap.cn/moment/828754118012047129` | 6 息壤液/min → 6 酸气 + 24 息壤气；散布机 ≥6/min 酸气；灼铜需酸气氛围；准入口限速 6/min 档 |
 | 酸气氛围 / 赤铜污水线索 | 巴哈姆特 `https://forum.gamer.com.tw/C.php?bsn=74604&sn=1580` | 蓝图备注（赤铜块、污水、重息壤、壤晶废液） |
 | 采集 / 产线机制综述 | `https://360game.360.cn/article/content?id=69730564c33821e174fc5271`、`https://3g.ali213.net/gl/html/1740477.html` | 采种 30→60、粉碎 1:2 / 砂叶 1:3、装备原件 / 研磨配比 |
+| 物品页「简易制作」表（73 条 misc 配方） | `https://warfarin.wiki/cn/items/<slug>` 的「简易制作」节（本次抓取 90 个消耗品 / 战术物品页；抽取结果 `docs/data/simple_recipes_food.json`、`docs/data/recipes.json` 的 `simpleFoodRecipes` / `simplePowderRecipes`、`docs/RECIPES.md` §3.21.1–3.21.2） | 17 条药剂 / 杂项 + 50 条食品 + 6 条简易粉末；无设备无耗时（统一 2s/批占位）；17 个物品页无简易制作表（10 种餐馆饮品等） |
+| 敌人 / 掉落物描述（动物归属校对） | warfarin.wiki 物品页描述（兽肉 = 野生牙兽；新笋 = 莫留财 / 穿林箭；虫角嫩枝 = 虫体树傀；百年陈皮 = 山犼兽；苦涩麦粉 = 碾骨先锋；异彩菌块 = 碾菇破城者 / 碾菇先锋） | P1-A 白名单与 P1-C 物种归属的校对依据；精确掉落概率未公开（`slots` 占位） |
+| 野采点 56 处 / 20 物种（P1-C） | 本作原创（按 §4.6 第 3 / 5 类作物表与 wiki 物品名派生） | 坐标 / `yield` / `respawnSteps` 全 `⚠️` 占位 |
 | 上游架构 / 玩法 / Mod / 性能 | 本机快照 `E:\tools\ref\DSPONLINE\docs\` | `ARCHITECTURE.md`、`MODDING.md`、`PERFORMANCE_*.md`、`CANVAS_PERFORMANCE_REPORT_2026-08-03.md`、`docs/reviews/` |
 
 > 说明：官方社区 wiki（森空岛）网页端不开放抓取（返回空壳页），本表未列；需要最终核对时以游戏内图鉴与森空岛 App 为准。所有 `⚠️` 占位条目汇总在 `docs/eforge/placeholder-list.md`。
 
 ---
 
-*文档结束（v0.3）。修改本计划请递增版本号并在 `docs/eforge/PROGRESS.md` 记录原因。*
+*文档结束（v0.4）。修改本计划请递增版本号并在 `docs/eforge/PROGRESS.md` 记录原因。*

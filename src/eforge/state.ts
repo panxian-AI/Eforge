@@ -1,5 +1,8 @@
 import type { EforgeOrder, EforgeRegionState, EforgeState, RegionEndpoint, RegionExtractorState, RegionLinkState } from "./types";
 import { createEmptyEforgeState } from "./content/start";
+import { EFORGE_FORAGE_SPOTS } from "./content/region";
+
+const FORAGE_SPOT_IDS = new Set(EFORGE_FORAGE_SPOTS.map((spot) => spot.id));
 
 const isRecord = (value: unknown): value is Record<string, any> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const finiteNonNegative = (value: unknown, fallback = 0): number => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
@@ -25,7 +28,7 @@ export function normalizeRegionState(raw: unknown): EforgeRegionState {
   if (isRecord(raw.extractors)) {
     for (const [siteId, value] of Object.entries(raw.extractors)) {
       if (!isRecord(value) || typeof value.buildingId !== "string" || value.buildingId.length === 0) continue;
-      extractors[siteId] = {
+      const entry: RegionExtractorState = {
         siteId,
         buildingId: value.buildingId,
         enabled: value.enabled !== false,
@@ -33,6 +36,19 @@ export function normalizeRegionState(raw: unknown): EforgeRegionState {
         buffer: finiteNonNegative(value.buffer),
         ...(value.moduleOn === true ? { moduleOn: true } : {}),
       };
+      // 生物收集器（P1-A）：buffers 每物品 0..50（只保留 > 0 的键），slotIndex 0..19。
+      if (isRecord(value.buffers)) {
+        const buffers: Record<string, number> = {};
+        for (const [itemId, count] of Object.entries(value.buffers)) {
+          const amount = Math.floor(Math.max(0, finiteNonNegative(count)));
+          if (itemId.length > 0 && amount > 0) buffers[itemId] = Math.min(50, amount);
+        }
+        if (Object.keys(buffers).length > 0) entry.buffers = buffers;
+      }
+      if (typeof value.slotIndex === "number" && Number.isFinite(value.slotIndex)) {
+        entry.slotIndex = Math.max(0, Math.min(19, Math.floor(value.slotIndex)));
+      }
+      extractors[siteId] = entry;
     }
   }
   const links: RegionLinkState[] = [];
@@ -70,11 +86,21 @@ export function normalizeRegionState(raw: unknown): EforgeRegionState {
       };
     }
   }
+  // 野采点（P1-C）：key = forage_##，regrow 为正整数；只保留 > 0 的条目。
+  const forage: NonNullable<EforgeRegionState["forage"]> = {};
+  if (isRecord(raw.forage)) {
+    for (const [spotId, value] of Object.entries(raw.forage)) {
+      if (!isRecord(value)) continue;
+      const regrow = Math.floor(finiteNonNegative(value.regrow));
+      if (FORAGE_SPOT_IDS.has(spotId) && regrow > 0) forage[spotId] = { regrow };
+    }
+  }
   return {
     unlockedBaseSlots,
     extractors,
     links,
     ...(Object.keys(gateBindings).length > 0 ? { gateBindings } : {}),
+    ...(Object.keys(forage).length > 0 ? { forage } : {}),
   };
 }
 

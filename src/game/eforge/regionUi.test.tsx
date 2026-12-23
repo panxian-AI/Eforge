@@ -4,13 +4,20 @@ import { bootstrapEforgeContent, resetEforgeBootstrapForTests } from "../../efor
 import { createEforgeInitialState } from "../../eforge/createInitialState";
 import { GateInspector } from "../../components/eforge/GateInspector";
 import { EforgeHud } from "../../components/eforge/EforgeHud";
+import { ForagePanel } from "../../components/eforge/ForagePanel";
 import { RegionLinkDialog } from "../../components/eforge/RegionLinkDialog";
 import { RegionMapView } from "../../components/eforge/RegionMapView";
 import { RegionSitePanel } from "../../components/eforge/RegionSitePanel";
 import { placeBuilding } from "../engine";
 import { getEforgeRegionReadModel, getEforgeRegionNodeReadout } from "./regionReadModel";
-import { createRegionLink, placeExtractor } from "./region";
-import type { BuildingId, FactoryEntity, GameState } from "../types";
+import {
+  createRegionLink,
+  harvestAllReadyForage,
+  harvestForageSpot,
+  placeExtractor,
+  type HarvestOk,
+} from "./region";
+import type { BuildingId, FactoryEntity, GameState, TechId } from "../types";
 
 function withStock(state: GameState, buildingId: string, count: number): GameState {
   const key = buildingId as BuildingId;
@@ -32,6 +39,66 @@ function withTray(state: GameState, items: Record<string, number>): GameState {
 
 function gateOf(state: GameState): FactoryEntity {
   return state.entities.find((entity) => String(entity.buildingId) === "ef_gate")!;
+}
+
+function expectOk(result: ReturnType<typeof harvestForageSpot>): HarvestOk {
+  if (!result.ok) throw new Error(`期望采集成功，实际失败：${result.reason}`);
+  return result;
+}
+
+function withTechs(state: GameState, techs: string[]): GameState {
+  return {
+    ...state,
+    research: {
+      ...state.research,
+      completedTechIds: [...new Set([...state.research.completedTechIds, ...(techs as TechId[])])],
+    },
+  };
+}
+
+function withBaseSlots(state: GameState, unlockedBaseSlots: 1 | 2 | 3): GameState {
+  return {
+    ...state,
+    eforge: { ...state.eforge!, region: { ...state.eforge!.region, unlockedBaseSlots } },
+  };
+}
+
+interface CreatureRigOptions {
+  extractor?: boolean;
+  power?: boolean;
+  links?: string[];
+  slots?: 1 | 2 | 3;
+}
+
+/** 主基地核心 + 接入港 + 牙兽群栖地生物收集器（可选）+ 电力线（可选）+ 物流干线（可选）。 */
+function creatureRig(options: CreatureRigOptions = {}): GameState {
+  let state = createEforgeInitialState();
+  state = withTray(state, { ef_iron_part: 200, ef_amethyst_part: 200, ef_crystal_shell: 100 });
+  state = place(state, "ef_core", 0, 0);
+  state = place(state, "ef_gate", 300, 0);
+  const gateId = gateOf(state).id;
+  if (options.slots !== undefined) state = withBaseSlots(state, options.slots);
+  if (options.extractor !== false) {
+    state = placeExtractor(state, "eco_fang", "ef_bio_collector");
+    if (options.power !== false) {
+      state = createRegionLink(state, {
+        kind: "power",
+        tier: 1,
+        from: { kind: "base", slot: "home" },
+        to: { kind: "site", siteId: "eco_fang" },
+      });
+    }
+    for (const itemId of options.links ?? []) {
+      state = createRegionLink(state, {
+        kind: "logistics",
+        tier: 1,
+        from: { kind: "site", siteId: "eco_fang" },
+        to: { kind: "base", slot: "home", gateId },
+        itemId,
+      });
+    }
+  }
+  return state;
 }
 
 /** 主基地核心 + 接入港 + 源矿点 A 电驱矿机 + 物流干线 + 电力线（默认带料）。 */
@@ -327,5 +394,264 @@ describe("M3 · 区域图 UI（RegionSitePanel / RegionLinkDialog / GateInspecto
     expect(darkMarkup).toContain('data-eforge-region-alerts="true"');
     expect(darkMarkup).toContain('data-region-alert="extractor_no_power"');
     expect(darkMarkup).toContain("未通电");
+  });
+});
+
+describe("M3 追加 · 野采点与生物聚集区 UI（ForagePanel / RegionSitePanel / RegionLinkDialog / GateInspector / RegionMapView）", () => {
+  beforeEach(() => {
+    resetEforgeBootstrapForTests();
+    bootstrapEforgeContent();
+  });
+
+  it("ForagePanel：按 4 组列出 20 品种与 56 点；顶部计数、全部采集按钮、展开点位、采后倒计时与满仓禁用", () => {
+    const state = createEforgeInitialState();
+    const markup = renderToStaticMarkup(
+      <ForagePanel state={state} onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(markup).toContain('data-forage-panel="true"');
+    expect(markup).toContain("野采点（56/56 可采）");
+    expect(markup).toContain("收纳基地：主基地仓库");
+    expect(markup).toContain('data-forage-totals="true"');
+    expect(markup).toContain("可采 26");
+    expect(markup).toContain("再生中 0");
+    expect(markup).toContain("未解锁 30");
+    for (const group of ["valley", "wuling", "wild", "variant"]) {
+      expect(markup).toContain(`data-forage-group="${group}"`);
+    }
+    expect(markup).toContain("谷地（24/24）");
+    expect(markup).toContain("武陵（12/12）");
+    expect(markup).toContain("野外（12/12）");
+    expect(markup).toContain("变种（8/8）");
+    expect(markup).toContain('data-forage-species="moss"');
+    expect(markup).toContain('data-forage-ready="4"');
+    expect(markup).toContain('data-forage-total="4"');
+    expect(markup).toContain('data-forage-unlocked="true"');
+    expect(markup).toContain("每次 ×2");
+    expect(markup).toContain("再生 10:00");
+    expect(markup).toContain('data-forage-species="sp1"');
+    expect(markup).toContain('data-forage-unlocked="false"');
+    expect(markup).toContain("需工业计划「武陵工业·一期」");
+    expect(markup).toContain("需工业计划「种植技术」");
+    expect(markup).toContain('data-forage-close="true"');
+    expect(markup).toMatch(/data-forage-harvest-all="true" [^>]*>全部采集（→ 主基地）/);
+    expect(markup).not.toMatch(/data-forage-harvest-all="true" disabled=""/);
+    // 未展开任何品种：不渲染点位列表
+    expect(markup).not.toContain('data-forage-spot="forage_03"');
+
+    // focusSpecies="moss" → 展开荞花 4 个点，可逐个采集（全部就绪）
+    const focused = renderToStaticMarkup(
+      <ForagePanel state={state} focusSpecies="moss" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(focused).toContain('data-forage-spots="moss"');
+    expect(focused).toContain('data-forage-spot="forage_03"');
+    expect(focused).toContain('data-forage-spot-ready="true"');
+    expect(focused).toContain('data-forage-spot-regrow="0"');
+    expect(focused).toContain('data-forage-harvest="forage_03"');
+    expect(focused).toContain("采集 ×2");
+    // 未解锁品种展开后显示锁定原因、不显示采集按钮
+    const lockedFocused = renderToStaticMarkup(
+      <ForagePanel state={state} focusSpecies="sp1" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(lockedFocused).toContain('data-forage-spots="sp1"');
+    expect(lockedFocused).toContain('data-forage-spot="forage_30"');
+    expect(lockedFocused).toContain("需工业计划「武陵工业·一期」");
+    expect(lockedFocused).not.toContain('data-forage-harvest="forage_30"');
+
+    // 采掉 forage_03 → 标题 55/56、该点变倒计时（600 步 → 10:00），不再显示采集按钮
+    const harvested = expectOk(harvestForageSpot(state, "forage_03"));
+    const after = renderToStaticMarkup(
+      <ForagePanel state={harvested.state} focusSpecies="moss" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(after).toContain("野采点（55/56 可采）");
+    expect(after).toContain("可采 25");
+    expect(after).toContain("再生中 1");
+    expect(after).toContain("下次成熟 10:00");
+    expect(after).toContain('data-forage-spot="forage_03"');
+    expect(after).toContain('data-forage-spot-ready="false"');
+    expect(after).toContain('data-forage-spot-regrow="600"');
+    expect(after).toContain("再生中 10:00");
+    expect(after).toContain("下次 10:00");
+    expect(after).not.toContain('data-forage-harvest="forage_03"');
+    expect(after).toContain('data-forage-harvest="forage_10"'); // 同品种其它点仍可采
+
+    // 全部采完（全科技）→ 0/56 可采、全部采集按钮禁用
+    const allState = withTechs(state, ["ef_t_wuling1", "ef_t_plant"]);
+    const allDone = harvestAllReadyForage(allState);
+    expect(allDone.harvested).toHaveLength(56);
+    const doneMarkup = renderToStaticMarkup(
+      <ForagePanel state={allDone.state} onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(doneMarkup).toContain("野采点（0/56 可采）");
+    expect(doneMarkup).toContain("可采 0");
+    expect(doneMarkup).toContain("再生中 56");
+    expect(doneMarkup).toMatch(/data-forage-harvest-all="true" disabled=""/);
+
+    // 收纳基地：解锁 2 槽 → 可选前哨一号；未解锁时回退为主基地
+    const twoSlots = withBaseSlots(state, 2);
+    const verdantMarkup = renderToStaticMarkup(
+      <ForagePanel state={twoSlots} storageSlot="verdant" onClose={() => {}} onCommit={() => {}} onSelectStorage={() => {}} />,
+    );
+    expect(verdantMarkup).toContain("收纳基地：前哨一号仓库");
+    expect(verdantMarkup).toContain("全部采集（→ 前哨一号）");
+    expect(verdantMarkup).toContain("收纳基地可在区域图顶栏切换。");
+    const lockedFallback = renderToStaticMarkup(
+      <ForagePanel state={state} storageSlot="verdant" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(lockedFallback).toContain("收纳基地：主基地仓库");
+    expect(lockedFallback).toContain("全部采集（→ 主基地）");
+  });
+
+  it("RegionSitePanel：生物聚集区显示描述、掉落表比例/期望/缓冲、候选收集器；锁定聚集区只显示原因", () => {
+    // 未建收集器：掉落表 + 候选生物收集器（可建造）
+    const bare = creatureRig({ extractor: false });
+    const bareReadout = getEforgeRegionNodeReadout(bare, "eco_fang")!;
+    const bareMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={bare} readout={bareReadout} onCommit={() => {}} />,
+    );
+    expect(bareMarkup).toContain('data-region-node-id="eco_fang"');
+    expect(bareMarkup).toContain("生物聚集区");
+    expect(bareMarkup).toContain("生态：兽群");
+    expect(bareMarkup).toContain('data-creature-description="true"');
+    expect(bareMarkup).toContain("牙兽与掠食者游荡的谷地栖地");
+    expect(bareMarkup).toContain('data-creature-table="true"');
+    expect(bareMarkup).toContain("12 件/分 · 按掉落表比例（每 5 秒 1 格、20 格循环）");
+    expect(bareMarkup).toContain('data-creature-drop="ef_drop_dog_1"');
+    expect(bareMarkup).toContain('data-creature-drop="ef_drop_erhound_1"');
+    expect(bareMarkup).toContain('data-creature-drop="ef_drop_firebat_1"');
+    expect(bareMarkup).toContain("60%");
+    expect(bareMarkup).toContain("30%");
+    expect(bareMarkup).toContain("10%");
+    expect(bareMarkup).toContain("期望 0.0/min"); // 未建收集器 → 期望速率为 0
+    expect(bareMarkup).toContain("缓冲 0/50");
+    expect(bareMarkup).toContain('data-drop-current-slot="true"');
+    expect(bareMarkup).toContain('data-creature-slot="true"');
+    expect(bareMarkup).toContain("尚未建造生物收集器");
+    expect(bareMarkup).toContain('data-extractor-candidate="ef_bio_collector"');
+    expect(bareMarkup).toContain("12 件/分 · 按掉落表比例 · 10 kW");
+    expect(bareMarkup).toContain('data-extractor-build="ef_bio_collector"');
+    expect(bareMarkup).toContain("铁制零件×8");
+    expect(bareMarkup).toContain("紫晶零件×8");
+    expect(bareMarkup).not.toContain("材料不足");
+
+    // 已建收集器 + 电力线 + 兽肉干线
+    const built = creatureRig({ links: ["ef_drop_dog_1"] });
+    const builtReadout = getEforgeRegionNodeReadout(built, "eco_fang")!;
+    const builtMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={built} readout={builtReadout} onCommit={() => {}} />,
+    );
+    expect(builtMarkup).toContain('data-extractor-section="true"');
+    expect(builtMarkup).toContain('data-extractor-status="running"');
+    expect(builtMarkup).toContain("生物收集器");
+    expect(builtMarkup).toContain("运转中");
+    expect(builtMarkup).toContain("当前物品 兽肉");
+    expect(builtMarkup).toContain("供电 100%");
+    expect(builtMarkup).toContain("产出 12.0/12.0 件/分");
+    expect(builtMarkup).toContain("模块 关");
+    expect(builtMarkup).toContain("掉落表缓冲合计 0/1000");
+    expect(builtMarkup).toContain("当前槽位 1/20 · 当前物品 兽肉");
+    expect(builtMarkup).toContain("期望 7.2/min");
+    expect(builtMarkup).toContain("期望 3.6/min");
+    expect(builtMarkup).toContain("期望 1.2/min");
+    expect(builtMarkup).toContain('data-creature-buffer-total="0"');
+    expect(builtMarkup).toContain('data-extractor-progress="');
+    expect(builtMarkup).toContain('data-extractor-toggle="true"');
+    expect(builtMarkup).toMatch(/data-extractor-toggle="true"[^>]*>停用收集器/);
+    expect(builtMarkup).toContain('data-extractor-replace="true"');
+    expect(builtMarkup).toContain('data-extractor-module-toggle="true"');
+    expect(builtMarkup).toContain("电驱模块：关");
+    expect(builtMarkup).toContain('data-extractor-remove="true"');
+    expect(builtMarkup).toContain('data-region-logistics-link="link_2"');
+    expect(builtMarkup).toContain('data-link-item="ef_drop_dog_1"');
+    expect(builtMarkup).toContain("兽肉");
+    expect(builtMarkup).not.toContain('data-extractor-candidate="ef_bio_collector"');
+
+    // 有收集器 + 电力线但无物流干线 → no_link 与提示文案
+    const noLink = creatureRig({ links: [] });
+    const noLinkReadout = getEforgeRegionNodeReadout(noLink, "eco_fang")!;
+    const noLinkMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={noLink} readout={noLinkReadout} onCommit={() => {}} />,
+    );
+    expect(noLinkMarkup).toContain('data-extractor-status="no_link"');
+    expect(noLinkMarkup).toContain("未接物流干线");
+    expect(noLinkMarkup).toContain("尚未建立物流干线（收集器已建好，但没有物流干线：从该聚集区拉一条干线到基地接入港）。");
+
+    // 锁定聚集区（eco_ink 需阵列工业）：只显示锁定原因，无掉落表 / 采集站区
+    const lockedReadout = getEforgeRegionNodeReadout(bare, "eco_ink")!;
+    const lockedMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={bare} readout={lockedReadout} onCommit={() => {}} />,
+    );
+    expect(lockedMarkup).toContain('data-region-lock-reason="true"');
+    expect(lockedMarkup).toContain("未解锁：需工业计划「阵列工业」");
+    expect(lockedMarkup).not.toContain('data-creature-table="true"');
+    expect(lockedMarkup).not.toContain('data-extractor-section="true"');
+  });
+
+  it("RegionLinkDialog：生物聚集区物流干线提供掉落表物品下拉（带缓冲与期望速率）", () => {
+    const state = creatureRig({ links: [] });
+    const markup = renderToStaticMarkup(
+      <RegionLinkDialog state={state} kind="logistics" siteId="eco_fang" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(markup).toContain('data-region-link-dialog="true"');
+    expect(markup).toContain("新建物流干线 · 牙兽群栖地");
+    expect(markup).toContain('data-link-item-picker="true"');
+    expect(markup).toContain('data-link-item-select="true"');
+    expect(markup).toContain("兽肉（缓冲 0/50 · 期望 7.2/min）");
+    expect(markup).toContain("刺鼻干肉（缓冲 0/50 · 期望 3.6/min）");
+    expect(markup).toContain("异色油脂（缓冲 0/50 · 期望 1.2/min）");
+    expect(markup).toContain("容量：120 件/分钟");
+    expect(markup).not.toContain('data-link-no-free-gate="true"');
+    expect(markup).not.toContain('data-link-reason="true"');
+    expect(markup).not.toMatch(/data-link-confirm="true" disabled=""/);
+
+    // 已建兽肉干线后：另一条干线仍可选物品（缓冲合计按该物品）；电力线不出现物品下拉
+    const powerMarkup = renderToStaticMarkup(
+      <RegionLinkDialog state={state} kind="power" siteId="eco_fang" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(powerMarkup).not.toContain('data-link-item-picker="true"');
+    expect(powerMarkup).toContain("新建电力线 · 牙兽群栖地");
+  });
+
+  it("GateInspector：生物聚集区物流干线显示「物流 · 生物聚集区 · 物品」", () => {
+    const state = creatureRig({ links: ["ef_drop_dog_1"] });
+    const gate = gateOf(state);
+    const markup = renderToStaticMarkup(<GateInspector state={state} entity={gate} />);
+    expect(markup).toContain("入港干线：牙兽群栖地 → 主基地（物流 · 生物聚集区 · 兽肉）");
+  });
+
+  it("RegionMapView：顶栏收纳基地下拉（仅已解锁）、野采计数按钮、图例与野采/聚集区告警、提示文案", () => {
+    const state = rig({ extractor: true, links: true, rich: true });
+    const markup = renderToStaticMarkup(
+      <RegionMapView state={state} onClose={() => {}} onEnterBase={() => {}} onCommit={() => {}} />,
+    );
+    expect(markup).toContain('data-region-storage="true"');
+    expect(markup).toContain('data-region-storage-select="true"');
+    expect(markup).toContain('<option value="home"');
+    expect(markup).toContain(">主基地</option>");
+    expect(markup).not.toContain('<option value="verdant"');
+    expect(markup).toContain('data-region-forage-toggle="true"');
+    expect(markup).toContain("野采 56/56");
+    expect(markup).toContain("野采点（亮=可采）");
+    expect(markup).toContain("生物聚集区");
+    expect(markup).toContain("生物聚集区：建造生物收集器");
+    expect(markup).toContain("点击野采点采集");
+    expect(markup).toContain('data-region-alert="forage_ready"');
+    expect(markup).toContain("野采点有 26 处已成熟，可在区域图采集。");
+
+    // 采掉 1 个荞花点 → 顶栏 55/56，告警 25 处
+    const harvested = expectOk(harvestForageSpot(state, "forage_03"));
+    const afterMarkup = renderToStaticMarkup(
+      <RegionMapView state={harvested.state} onClose={() => {}} onEnterBase={() => {}} onCommit={() => {}} />,
+    );
+    expect(afterMarkup).toContain("野采 55/56");
+    expect(afterMarkup).toContain("野采点有 25 处已成熟，可在区域图采集。");
+
+    // 解锁 2 槽 → 收纳下拉出现前哨一号
+    const twoSlots = withBaseSlots(state, 2);
+    const twoMarkup = renderToStaticMarkup(
+      <RegionMapView state={twoSlots} onClose={() => {}} onEnterBase={() => {}} onCommit={() => {}} />,
+    );
+    expect(twoMarkup).toContain('<option value="verdant"');
+    expect(twoMarkup).toContain(">前哨一号</option>");
+    expect(twoMarkup).toContain('<option value="home"');
   });
 });

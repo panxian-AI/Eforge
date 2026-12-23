@@ -4,6 +4,7 @@ import { ITEMS, getTechnology } from "../../game/content";
 import type { TechId } from "../../game/types";
 import {
   createRegionLink,
+  getCreatureZone,
   getRegionLinkTierRule,
   getRegionNode,
   previewRegionLink,
@@ -84,6 +85,18 @@ export function RegionLinkDialog({
   const [tier, setTier] = useState<1 | 2 | 3>(1);
   const [gateId, setGateId] = useState<string>(() => freeGates[0]?.entityId ?? "");
   const selectedGateId = freeGates.some((gate) => gate.entityId === gateId) ? gateId : (freeGates[0]?.entityId ?? "");
+  const isCreature = siteNode?.type === "creature";
+  const creatureTable = isCreature
+    ? (readModel.nodes.find((entry) => entry.node.id === siteId)?.creature?.table ?? [])
+    : [];
+  const [itemId, setItemId] = useState<string>(() => {
+    if (siteNode?.type !== "creature") return "";
+    const table = getCreatureZone(siteId)?.table ?? [];
+    return table[0]?.itemId ?? "";
+  });
+  const selectedCreatureItemId = isCreature && creatureTable.some((entry) => entry.itemId === itemId)
+    ? itemId
+    : (creatureTable[0]?.itemId ?? "");
 
   const tierLockReason = (candidate: 1 | 2 | 3): string | null => {
     const rule = getRegionLinkTierRule(kind, candidate);
@@ -100,7 +113,9 @@ export function RegionLinkDialog({
       tier,
       from: { kind: "site", siteId },
       to: { kind: "base", slot: "home", ...(selectedGateId ? { gateId: selectedGateId } : {}) },
-      ...(siteNode?.resource ? { itemId: siteNode.resource } : {}),
+      ...(isCreature
+        ? (selectedCreatureItemId ? { itemId: selectedCreatureItemId } : {})
+        : siteNode?.resource ? { itemId: siteNode.resource } : {}),
     }
     : {
       kind,
@@ -161,6 +176,28 @@ export function RegionLinkDialog({
           </div>
           {tierLockReason(tier) ? <small style={{ color: "#f0b35a" }}>{tierLockReason(tier)}</small> : null}
         </div>
+
+        {kind === "logistics" && isCreature ? (
+          <div data-link-item-picker="true" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span>运输物品（单物品干线，之后不可改；物品来自该聚集区掉落表）</span>
+            {creatureTable.length === 0 ? (
+              <span style={{ color: "#f0b35a" }}>该生物聚集区缺少掉落表配置。</span>
+            ) : (
+              <select
+                data-link-item-select="true"
+                value={selectedCreatureItemId}
+                onChange={(event) => setItemId(event.target.value)}
+                style={{ padding: "4px 6px", borderRadius: 6, border: "1px solid rgba(120,200,190,0.45)", background: "rgba(30,52,48,0.9)", color: "#eaf7f4", fontSize: 12 }}
+              >
+                {creatureTable.map((entry) => (
+                  <option key={entry.itemId} value={entry.itemId}>
+                    {entry.name}（缓冲 {entry.buffer}/{entry.bufferCapacity} · 期望 {entry.expectedRatePerMin.toFixed(1)}/min）
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        ) : null}
 
         {kind === "logistics" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>

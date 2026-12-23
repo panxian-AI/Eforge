@@ -8190,6 +8190,11 @@ export interface SimulationAdvanceSession {
 function canFastForwardQuiescentState(state: GameState): boolean {
   if (state.paused || state.timeWarp.enabled || state.timeWarp.controllerEntityId) return false;
   if (state.timeWarp.pendingSimulationSeconds > EPSILON || state.timeWarp.pendingWallSeconds > EPSILON) return false;
+  // Eforge 区域相位（采集站 / 生物收集器 / 物流干线 / 野采点再生）与基地实体无关，不能跳过。
+  if (isEforgeRules()) {
+    const region = state.eforge?.region;
+    if (region && (Object.keys(region.extractors).length > 0 || region.links.length > 0 || region.forage !== undefined)) return false;
+  }
   if (state.entities.length === 0 && state.belts.length === 0) {
     // The remaining checks below cover global clocks and activities.
   } else if (state.belts.length > 0 || state.entities.some((entity) =>

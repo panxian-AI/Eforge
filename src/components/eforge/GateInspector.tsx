@@ -18,10 +18,15 @@ function linkDescription(state: Pick<GameState, "eforge">, linkId: string): stri
   if (!link) return `${linkId}（链接不存在）`;
   const rules = getEforgeRegionRules();
   const nodeName = (id: string) => rules?.nodes.find((node) => node.id === id)?.name ?? id;
+  const fromEndpoint = link.from;
+  const fromNode = fromEndpoint.kind === "site" ? rules?.nodes.find((node) => node.id === fromEndpoint.siteId) : undefined;
   const from = link.from.kind === "site" ? nodeName(link.from.siteId) : nodeName(`base_${link.from.slot}`);
   const to = link.to.kind === "site" ? nodeName(link.to.siteId) : nodeName(`base_${link.to.slot}`);
   const item = link.itemId ? ` · ${itemName(link.itemId)}` : "";
-  return `${from} → ${to}（${link.kind === "logistics" ? "物流" : "电力"}${item}）`;
+  const kindLabel = link.kind === "logistics"
+    ? (fromNode?.type === "creature" ? "物流 · 生物聚集区" : "物流")
+    : "电力";
+  return `${from} → ${to}（${kindLabel}${item}）`;
 }
 
 /** 基地画布内的接入港检视器：绑定链接、入港缓冲、端口数量（§4.2.8）。 */

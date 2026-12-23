@@ -1,17 +1,36 @@
-import type { GameState, PlanetId } from "../types";
-import type { EforgeExtractorRule, EforgeRegionNodeRule, RegionBaseSlot, RegionLinkState } from "../../eforge/types";
+import { ITEMS, getTechnology } from "../content";
+import type { GameState, PlanetId, TechId } from "../types";
+import type {
+  EforgeCreatureZoneRule,
+  EforgeEcoId,
+  EforgeExtractorRule,
+  EforgeForageGroup,
+  EforgeForageSpeciesRule,
+  EforgeRegionNodeRule,
+  RegionBaseSlot,
+  RegionLinkState,
+} from "../../eforge/types";
 import { getEforgeBaseSlots, isEforgeBaseSlotUnlocked } from "./flags";
 import { getGateBuffer, getGateFreeCapacityForItem, getGateInLinkId, getGateOutLinkId, isEforgeGate, type GateBufferSlot } from "./gates";
 import { getEforgePowerReadModel } from "./power";
 import {
+  BIO_BUFFER_PER_ITEM,
+  CREATURE_SLOT_COUNT,
   EXTRACTOR_BUFFER_CAPACITY,
   computeRegionSiteSupplyFactors,
+  expandCreatureTable,
   getBaseSlotPlanetId,
+  getCreatureExpectedRates,
+  getCreatureZone,
   getEforgeRegionRules,
+  getForageSpecies,
+  getForageSpeciesLockReason,
+  getForageSpots,
   getRegionExtractorRule,
   getRegionLinkTierRule,
   getRegionNodeLockReason,
   getSiteExtractorDemandKw,
+  isForageSpeciesUnlocked,
   isRegionNodeUnlocked,
   preparePowerDemands,
   resolveLogisticsLink,
@@ -20,7 +39,7 @@ import {
 
 /**
  * C10 · 区域图读数（纯函数、不落盘）：给 RegionMapView / RegionSitePanel / 简报 / 告警用。
- * 所有派生量（供电比例、利用率、瓶颈、缺失原因）都在这里按当前 state 重算。
+ * 所有派生量（供电比例、利用率、瓶颈、缺失原因、聚集区掉落比例 / 缓冲、野采点就绪与再生进度）都在这里按当前 state 重算。
  */
 
 export type EforgeExtractorStatus = "running" | "disabled" | "no_link" | "no_power" | "buffer_full" | "locked" | "idle";
@@ -29,6 +48,7 @@ export interface EforgeRegionExtractorReadout {
   siteId: string;
   buildingId: string;
   enabled: boolean;
+  /** 普通采集站：自身单物品缓冲；生物收集器：各物品缓冲之和（bufferCapacity = 表项数 × 50）。 */
   buffer: number;
   bufferCapacity: number;
   progressRatio: number;
@@ -38,6 +58,58 @@ export interface EforgeRegionExtractorReadout {
   actualRatePerMin: number;
   status: EforgeExtractorStatus;
   statusLabel: string;
+  /** 生物收集器（多物品）：各物品独立缓冲（0..50）。 */
+  buffers?: Record<string, number>;
+  /** 生物收集器：当前槽位 0..19。 */
+  slotIndex?: number;
+  /** 生物收集器：是否开启电驱模块（速度 ×1.5、耗电 ×2）。 */
+  moduleOn?: boolean;
+}
+
+/** 生物收集器掉落表单项读数（含当前缓冲与期望速率）。 */
+export interface EforgeCreatureDropReadout {
+  itemId: string;
+  name: string;
+  slots: number;
+  /** slots / 20（0..1）。 */
+  ratio: number;
+  /** 12 × slots/20 × moduleFactor × supplyFactor（当前实际期望 /min）。 */
+  expectedRatePerMin: number;
+  /** 12 × slots/20 × moduleFactor（满供期望 /min，与供电无关）。 */
+  fullRatePerMin: number;
+  buffer: number;
+  bufferCapacity: number;
+  full: boolean;
+  /** 是否为当前槽位（slotIndex 指向的槽位属于该物品）。 */
+  isCurrentSlot: boolean;
+}
+
+/** 生物聚集区读数（§4.2.2 / PATCH-01 §1.8）。 */
+export interface EforgeRegionCreatureReadout {
+  nodeId: string;
+  eco: EforgeEcoId;
+  baseCycleSeconds: number;
+  table: EforgeCreatureDropReadout[];
+  /** 各物品期望 /min = 12 × slots/20 × moduleFactor × supplyFactor（无收集器或停用为 0）。 */
+  expectedRate: Record<string, number>;
+  /** 各物品当前缓冲（buffers[itemId] ?? 0）。 */
+  buffers: Record<string, number>;
+  /** 各物品当前配置下可直接外运的上限 /min = min(expectedRate, 该物品有效干线容量之和)。 */
+  directMax: Record<string, number>;
+  /** 当前槽位指向的物品。 */
+  currentSlotItemId?: string;
+  collector?: {
+    buildingId: string;
+    slotIndex: number;
+    progress: number;
+    progressRatio: number;
+    moduleOn: boolean;
+    supplyFactor: number;
+    /** 停滞原因（运转中为 undefined）。 */
+    stallReason?: EforgeExtractorStatus;
+    /** 堵塞（当前槽位物品缓冲已满 50/50）。 */
+    stalledItemId?: string;
+  };
 }
 
 export interface EforgeRegionPowerLinkReadout {
@@ -64,6 +136,8 @@ export interface EforgeRegionNodeReadout {
   unlocked: boolean;
   lockReason: string | null;
   extractor?: EforgeRegionExtractorReadout;
+  /** 生物聚集区读数（仅 type === "creature" 节点）。 */
+  creature?: EforgeRegionCreatureReadout;
   powerLinks: EforgeRegionPowerLinkReadout[];
   logisticsLinks: EforgeRegionLogisticsLinkReadout[];
 }
@@ -91,18 +165,78 @@ export interface EforgeRegionBaseReadout {
   totalGates: number;
 }
 
+/** 单个野采点读数（§4.2.10.6）。 */
+export interface EforgeForageSpotReadout {
+  spotId: string;
+  species: string;
+  itemId: string;
+  name: string;
+  group: EforgeForageGroup;
+  x: number;
+  y: number;
+  unlocked: boolean;
+  lockReason: string | null;
+  ready: boolean;
+  /** 剩余再生步数（就绪为 0）。 */
+  regrow: number;
+  regrowTotal: number;
+  /** 再生进度比例：就绪 = 1；再生中 = 1 - regrow / regrowTotal。 */
+  ratio: number;
+  yieldQty: number;
+}
+
+/** 按品种汇总读数（bySpecies）。 */
+export interface EforgeForageSpeciesReadout {
+  speciesId: string;
+  itemId: string;
+  name: string;
+  group: EforgeForageGroup;
+  yieldQty: number;
+  respawnSteps: number;
+  unlocked: boolean;
+  lockReason: string | null;
+  total: number;
+  ready: number;
+  /** 该品种再生中点位的最小剩余步数（0 = 没有再生中的点）。 */
+  nextRegrow: number;
+}
+
+/** 野采点整体读数（§4.2.10.6）。 */
+export interface EforgeForageReadout {
+  spots: EforgeForageSpotReadout[];
+  bySpecies: EforgeForageSpeciesReadout[];
+  totals: {
+    total: number;
+    /** 树熟计数：forage 无倒计时的点（含未解锁点，顶栏「野采 ready/total」口径）。 */
+    ready: number;
+    regrowing: number;
+    locked: number;
+    /** 已解锁且就绪、当前可采的点数。 */
+    harvestable: number;
+  };
+  /** 全部再生点中最小剩余步数（0 = 没有再生中的点）。 */
+  nextRegrow: number;
+}
+
 export type EforgeRegionAlertCode =
   | "extractor_no_power"
   | "link_full"
   | "gate_buffer_full"
   | "no_free_gate"
-  | "missing_gate";
+  | "missing_gate"
+  | "fauna_buffer_full"
+  | "fauna_no_link"
+  | "fauna_locked"
+  | "missing_fauna_drop"
+  | "forage_ready"
+  | "missing_plant_forage";
 
 export interface EforgeRegionAlert {
   code: EforgeRegionAlertCode;
   severity: "info" | "warning" | "error";
   message: string;
   siteId?: string;
+  itemId?: string;
   linkId?: string;
   gateId?: string;
   baseSlot?: RegionBaseSlot;
@@ -115,10 +249,21 @@ export interface EforgeRegionReadModel {
   supplyFactors: Map<string, number>;
   linkFactors: Map<string, number>;
   demands: Map<PlanetId, EforgeRegionPowerDemand>;
+  forage: EforgeForageReadout;
 }
 
 function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function itemName(itemId: string): string {
+  return (ITEMS as unknown as Record<string, { name?: string } | undefined>)[itemId]?.name ?? itemId;
+}
+
+function techName(node: EforgeRegionNodeRule): string {
+  return node.requiredTechName ??
+    (node.requiredTechId ? getTechnology(node.requiredTechId as TechId)?.name : undefined) ??
+    node.requiredTechId ?? "未知工业计划";
 }
 
 const STATUS_LABELS: Record<EforgeExtractorStatus, string> = {
@@ -131,6 +276,134 @@ const STATUS_LABELS: Record<EforgeExtractorStatus, string> = {
   idle: "待机",
 };
 
+function emptyForageReadout(): EforgeForageReadout {
+  return {
+    spots: [],
+    bySpecies: [],
+    totals: { total: 0, ready: 0, regrowing: 0, locked: 0, harvestable: 0 },
+    nextRegrow: 0,
+  };
+}
+
+/** 野采点读数：按 FORAGE_SPOTS 顺序列出 56 处并汇总 20 个品种（纯函数）。 */
+export function buildForageReadout(state: GameState): EforgeForageReadout {
+  const speciesList = getForageSpecies();
+  const spotRules = getForageSpots();
+  if (speciesList.length === 0 || spotRules.length === 0) return emptyForageReadout();
+  const speciesById = new Map(speciesList.map((species) => [species.id, species]));
+  const forageState = state.eforge?.region.forage ?? {};
+
+  const spots: EforgeForageSpotReadout[] = [];
+  for (const spot of spotRules) {
+    const species = speciesById.get(spot.species);
+    if (!species) continue;
+    const unlocked = isForageSpeciesUnlocked(state, species);
+    const lockReason = getForageSpeciesLockReason(state, species);
+    const entry = forageState[spot.id];
+    const regrow = entry ? Math.max(0, Math.floor(entry.regrow)) : 0;
+    const regrowTotal = Math.max(1, Math.floor(species.respawnSteps));
+    const ready = regrow <= 0;
+    const ratio = ready ? 1 : Math.max(0, Math.min(1, 1 - regrow / regrowTotal));
+    spots.push({
+      spotId: spot.id,
+      species: species.id,
+      itemId: species.itemId,
+      name: species.name,
+      group: species.group,
+      x: spot.x,
+      y: spot.y,
+      unlocked,
+      lockReason,
+      ready,
+      regrow,
+      regrowTotal,
+      ratio,
+      yieldQty: species.yield,
+    });
+  }
+
+  const bySpecies: EforgeForageSpeciesReadout[] = speciesList.map((species) => {
+    const own = spots.filter((spot) => spot.species === species.id);
+    let nextRegrow = 0;
+    for (const spot of own) {
+      if (spot.ready) continue;
+      if (nextRegrow === 0 || spot.regrow < nextRegrow) nextRegrow = spot.regrow;
+    }
+    return {
+      speciesId: species.id,
+      itemId: species.itemId,
+      name: species.name,
+      group: species.group,
+      yieldQty: species.yield,
+      respawnSteps: species.respawnSteps,
+      unlocked: isForageSpeciesUnlocked(state, species),
+      lockReason: getForageSpeciesLockReason(state, species),
+      total: own.length,
+      ready: own.filter((spot) => spot.ready).length,
+      nextRegrow,
+    };
+  });
+
+  let ready = 0;
+  let locked = 0;
+  let harvestable = 0;
+  let nextRegrow = 0;
+  for (const spot of spots) {
+    if (!spot.unlocked) locked += 1;
+    if (spot.ready) {
+      ready += 1;
+      if (spot.unlocked) harvestable += 1;
+    } else if (nextRegrow === 0 || spot.regrow < nextRegrow) {
+      nextRegrow = spot.regrow;
+    }
+  }
+  return {
+    spots,
+    bySpecies,
+    totals: {
+      total: spots.length,
+      ready,
+      regrowing: spots.length - ready,
+      locked,
+      harvestable,
+    },
+    nextRegrow,
+  };
+}
+
+/** 「缺料·动物掉落」提示（§7.2）：mock recipe / 简报缺某动物掉落时指向归属聚集区。 */
+export function buildMissingFaunaDropHint(state: GameState, itemId: string): EforgeRegionAlert | null {
+  const rules = getEforgeRegionRules();
+  if (!rules) return null;
+  const zones = rules.creatureZones ?? {};
+  const zone = Object.values(zones).find((candidate) => candidate.table.some((entry) => entry.itemId === itemId));
+  if (!zone) return null;
+  const node = rules.nodes.find((candidate) => candidate.id === zone.nodeId);
+  const zoneName = node?.name ?? zone.nodeId;
+  const name = itemName(itemId);
+  return {
+    code: "missing_fauna_drop",
+    severity: "info",
+    itemId,
+    siteId: zone.nodeId,
+    message: `缺 ${name}：在区域图「${zoneName}」建生物收集器，并拉一条 ${name} 干线`,
+  };
+}
+
+/** 「缺料·植物」提示（§7.2）：缺某野采产物时指向野采点或采种 + 种植线。 */
+export function buildMissingPlantForageHint(state: GameState, itemId: string): EforgeRegionAlert | null {
+  const species = getForageSpecies().find((candidate) => candidate.itemId === itemId);
+  if (!species) return null;
+  const forage = buildForageReadout(state);
+  const readySpots = forage.spots.filter((spot) => spot.itemId === itemId && spot.unlocked && spot.ready).length;
+  return {
+    code: "missing_plant_forage",
+    severity: "info",
+    itemId,
+    message: `缺 ${species.name}：区域图有 ${readySpots} 处野采点已成熟，或建采种 + 种植线量产`,
+  };
+}
+
 export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadModel {
   const rules = getEforgeRegionRules();
   const region = state.eforge?.region;
@@ -141,6 +414,7 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
     supplyFactors: new Map(),
     linkFactors: new Map(),
     demands: new Map(),
+    forage: emptyForageReadout(),
   };
   if (!rules || !region) return empty;
 
@@ -152,6 +426,7 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
   }
   const supplyFactors = computeRegionSiteSupplyFactors(state, linkFactors);
   const alerts: EforgeRegionAlert[] = [];
+  const forage = buildForageReadout(state);
 
   // ── 基地与接入港 ──
   const bases: EforgeRegionBaseReadout[] = getEforgeBaseSlots().map((base) => {
@@ -207,7 +482,13 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
     const unlocked = isRegionNodeUnlocked(state, node);
     const lockReason = getRegionNodeLockReason(state, node);
     const extractorState = region.extractors[node.id];
+    const zone = node.type === "creature" ? getCreatureZone(node.id) : undefined;
+    const siteLogisticsLinks = region.links.filter((link) => link.kind === "logistics" && link.from.kind === "site" && link.from.siteId === node.id);
+    const resolvedByLinkId = new Map<string, ReturnType<typeof resolveLogisticsLink>>();
+    for (const link of siteLogisticsLinks) resolvedByLinkId.set(link.id, resolveLogisticsLink(state, link));
+    const hasValidLogistics = Array.from(resolvedByLinkId.values()).some((resolved) => resolved !== null);
     let extractor: EforgeRegionExtractorReadout | undefined;
+    let creature: EforgeRegionCreatureReadout | undefined;
     if (extractorState) {
       const rule = getRegionExtractorRule(extractorState.buildingId);
       const demandKw = getSiteExtractorDemandKw(state, node.id);
@@ -215,41 +496,93 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
       const supplyFactor = !extractorState.enabled ? 0 : selfPowered ? 1 : (supplyFactors.get(node.id) ?? 0);
       const purity = node.purity === 2 ? 2 : 1;
       const moduleMultiplier = rule?.moduleAllowed && extractorState.moduleOn ? 1.5 : 1;
-      const theoreticalRatePerMin = (rule?.baseRatePerMin ?? 0) * purity * moduleMultiplier;
-      const logisticsLinks = region.links.filter((link) => link.kind === "logistics" && link.from.kind === "site" && link.from.siteId === node.id);
-      const hasValidLogistics = logisticsLinks.some((link) => resolveLogisticsLink(state, link) !== null);
-      const buffer = Math.floor(Math.max(0, extractorState.buffer));
+      const isMulti = Boolean(rule?.multiItem && zone);
+      const theoreticalRatePerMin = isMulti
+        ? (rule?.baseRatePerMin ?? 0) * moduleMultiplier
+        : (rule?.baseRatePerMin ?? 0) * purity * moduleMultiplier;
+
+      let buffer = Math.floor(Math.max(0, extractorState.buffer));
+      let bufferCapacity = EXTRACTOR_BUFFER_CAPACITY;
+      let buffers: Record<string, number> | undefined;
+      let slotIndex: number | undefined;
+      let currentSlotItemId: string | undefined;
+      if (isMulti && zone) {
+        buffers = {};
+        for (const [itemId, raw] of Object.entries(extractorState.buffers ?? {})) {
+          const value = Math.floor(Math.max(0, raw));
+          if (value > 0) buffers[itemId] = Math.min(BIO_BUFFER_PER_ITEM, value);
+        }
+        const table = expandCreatureTable(zone);
+        bufferCapacity = Math.max(1, table.length) * BIO_BUFFER_PER_ITEM;
+        buffer = Object.values(buffers).reduce((sum, value) => sum + value, 0);
+        slotIndex = table.length > 0
+          ? Math.floor(Math.max(0, extractorState.slotIndex ?? 0)) % table.length
+          : 0;
+        currentSlotItemId = table[slotIndex];
+      }
+      const slotFull = Boolean(currentSlotItemId && (buffers?.[currentSlotItemId] ?? 0) >= BIO_BUFFER_PER_ITEM);
+
       let status: EforgeExtractorStatus = "running";
       if (!unlocked) status = "locked";
       else if (!extractorState.enabled) status = "disabled";
       else if (!selfPowered && demandKw > 0 && supplyFactor <= 1e-6) status = "no_power";
       else if (!hasValidLogistics) status = "no_link";
-      else if (buffer >= EXTRACTOR_BUFFER_CAPACITY) status = "buffer_full";
+      else if (isMulti ? slotFull : buffer >= EXTRACTOR_BUFFER_CAPACITY) status = "buffer_full";
       else if (theoreticalRatePerMin <= 1e-6) status = "idle";
       const actualRatePerMin = status === "running" ? theoreticalRatePerMin * supplyFactor : 0;
-      const cycleSeconds = theoreticalRatePerMin > 0 ? 60 / theoreticalRatePerMin : 0;
+      const cycleSeconds = isMulti && zone
+        ? Math.max(1e-6, zone.baseCycleSeconds)
+        : theoreticalRatePerMin > 0 ? 60 / theoreticalRatePerMin : 0;
       extractor = {
         siteId: node.id,
         buildingId: extractorState.buildingId,
         enabled: extractorState.enabled,
         buffer,
-        bufferCapacity: EXTRACTOR_BUFFER_CAPACITY,
+        bufferCapacity,
         progressRatio: cycleSeconds > 0 ? Math.max(0, Math.min(1, extractorState.progress / cycleSeconds)) : 0,
         rule,
         supplyFactor,
         theoreticalRatePerMin,
         actualRatePerMin,
         status,
-        statusLabel: STATUS_LABELS[status],
+        statusLabel: status === "buffer_full" && isMulti && currentSlotItemId
+          ? `堵塞（${itemName(currentSlotItemId)} 已满 ${BIO_BUFFER_PER_ITEM}/${BIO_BUFFER_PER_ITEM}）`
+          : STATUS_LABELS[status],
+        ...(buffers ? { buffers } : {}),
+        ...(slotIndex !== undefined ? { slotIndex } : {}),
+        ...(isMulti ? { moduleOn: Boolean(extractorState.moduleOn) } : {}),
       };
-      if (unlocked && extractorState.enabled && !selfPowered && demandKw > 0 && supplyFactor <= 1e-6) {
+
+      if (!unlocked) {
+        // 未解锁节点不产出，无告警
+      } else if (!extractorState.enabled) {
+        // 已停用：不告警
+      } else if (!selfPowered && demandKw > 0 && supplyFactor <= 1e-6) {
         alerts.push({
           code: "extractor_no_power",
           severity: "warning",
           siteId: node.id,
+          ...(node.type === "creature" ? { itemId: currentSlotItemId } : {}),
           message: `未通电：${node.name} 没有可用电力线或基地电网供电不足。在区域图从基地拉一条电力线到该点。`,
         });
+      } else if (status === "no_link" && node.type === "creature") {
+        alerts.push({
+          code: "fauna_no_link",
+          severity: "warning",
+          siteId: node.id,
+          message: "生物收集器已建好，但没有物流干线：从该聚集区拉一条干线到基地接入港。",
+        });
+      } else if (status === "buffer_full" && node.type === "creature" && currentSlotItemId) {
+        alerts.push({
+          code: "fauna_buffer_full",
+          severity: "warning",
+          siteId: node.id,
+          itemId: currentSlotItemId,
+          message: `生物收集器堵塞：${node.name} 的 ${itemName(currentSlotItemId)} 已满 ${BIO_BUFFER_PER_ITEM}/${BIO_BUFFER_PER_ITEM} —— 建一条 ${itemName(currentSlotItemId)} 干线，或把已有干线升档。`,
+        });
       }
+    } else if (node.type === "creature" && unlocked) {
+      // 未建收集器：不告警（面板给出建站入口）
     }
 
     const powerLinks: EforgeRegionPowerLinkReadout[] = region.links
@@ -267,15 +600,24 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
         };
       });
 
-    const logisticsLinks: EforgeRegionLogisticsLinkReadout[] = region.links
-      .filter((link) => link.kind === "logistics" && link.from.kind === "site" && link.from.siteId === node.id)
+    const logisticsLinks: EforgeRegionLogisticsLinkReadout[] = siteLogisticsLinks
       .slice()
       .sort((a, b) => compareIds(a.id, b.id))
       .map((link) => {
         const tierRule = getRegionLinkTierRule("logistics", link.tier);
-        const resolved = resolveLogisticsLink(state, link);
+        const resolved = resolvedByLinkId.get(link.id) ?? null;
         const capacityPerMin = tierRule?.capacity ?? 0;
-        const sourcePotential = extractor && extractor.enabled ? extractor.theoreticalRatePerMin * extractor.supplyFactor : 0;
+        let sourcePotential = 0;
+        if (extractor && extractor.enabled && extractor.theoreticalRatePerMin > 0) {
+          if (zone && resolved) {
+            // 生物聚集区：单条干线只运一种物品，源潜力 = 该物品期望 /min（满供）
+            const entry = zone.table.find((candidate) => candidate.itemId === resolved.itemId);
+            const slots = entry?.slots ?? 0;
+            sourcePotential = extractor.theoreticalRatePerMin * (slots / CREATURE_SLOT_COUNT) * extractor.supplyFactor;
+          } else if (!zone) {
+            sourcePotential = extractor.theoreticalRatePerMin * extractor.supplyFactor;
+          }
+        }
         const gateFree = resolved ? getGateFreeCapacityForItem(resolved.gate, resolved.itemId) : 0;
         const movedPerMin = resolved && gateFree > 0 ? Math.min(capacityPerMin, sourcePotential) : 0;
         const utilization = capacityPerMin > 0 ? Math.min(1, sourcePotential / capacityPerMin) : 0;
@@ -291,7 +633,92 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
         };
       });
 
-    return { node, unlocked, lockReason, ...(extractor ? { extractor } : {}), powerLinks, logisticsLinks };
+    if (node.type === "creature" && zone) {
+      const moduleOn = Boolean(extractorState?.moduleOn);
+      const rule = extractor ? getRegionExtractorRule(extractor.buildingId) : undefined;
+      const moduleMultiplier = rule?.moduleAllowed && moduleOn ? 1.5 : 1;
+      const effectiveSupply = extractor && extractor.enabled ? extractor.supplyFactor : 0;
+      const expectedRate = getCreatureExpectedRates(zone, moduleMultiplier, effectiveSupply);
+      const bufferMap: Record<string, number> = {};
+      for (const [itemId, value] of Object.entries(extractor?.buffers ?? {})) bufferMap[itemId] = value;
+      const table = expandCreatureTable(zone);
+      const currentSlotIndex = extractor?.slotIndex ?? 0;
+      const currentSlotItemId = table[currentSlotIndex];
+      const capacityByItem: Record<string, number> = {};
+      for (const linkReadout of logisticsLinks) {
+        if (!linkReadout.valid) continue;
+        const resolved = resolvedByLinkId.get(linkReadout.link.id);
+        if (!resolved) continue;
+        capacityByItem[resolved.itemId] = (capacityByItem[resolved.itemId] ?? 0) + linkReadout.capacityPerMin;
+      }
+      const directMax: Record<string, number> = {};
+      for (const entry of zone.table) {
+        const expected = expectedRate[entry.itemId] ?? 0;
+        const capacity = capacityByItem[entry.itemId] ?? 0;
+        directMax[entry.itemId] = Math.min(expected, capacity);
+      }
+      const dropTable: EforgeCreatureDropReadout[] = zone.table.map((entry) => {
+        const buffer = bufferMap[entry.itemId] ?? 0;
+        const fullRatePerMin = zone.baseCycleSeconds > 0
+          ? (60 / zone.baseCycleSeconds) * (entry.slots / CREATURE_SLOT_COUNT) * moduleMultiplier
+          : 0;
+        return {
+          itemId: entry.itemId,
+          name: itemName(entry.itemId),
+          slots: entry.slots,
+          ratio: entry.slots / CREATURE_SLOT_COUNT,
+          expectedRatePerMin: expectedRate[entry.itemId] ?? 0,
+          fullRatePerMin,
+          buffer,
+          bufferCapacity: BIO_BUFFER_PER_ITEM,
+          full: buffer >= BIO_BUFFER_PER_ITEM,
+          isCurrentSlot: Boolean(currentSlotItemId) && entry.itemId === currentSlotItemId,
+        };
+      });
+      creature = {
+        nodeId: node.id,
+        eco: zone.eco,
+        baseCycleSeconds: zone.baseCycleSeconds,
+        table: dropTable,
+        expectedRate,
+        buffers: bufferMap,
+        directMax,
+        ...(currentSlotItemId ? { currentSlotItemId } : {}),
+        ...(extractor && extractorState ? {
+          collector: {
+            buildingId: extractor.buildingId,
+            slotIndex: currentSlotIndex,
+            progress: Math.max(0, extractorState.progress),
+            progressRatio: extractor.progressRatio,
+            moduleOn,
+            supplyFactor: extractor.supplyFactor,
+            ...(extractor.status !== "running" ? { stallReason: extractor.status } : {}),
+            ...(currentSlotItemId && (bufferMap[currentSlotItemId] ?? 0) >= BIO_BUFFER_PER_ITEM
+              ? { stalledItemId: currentSlotItemId }
+              : {}),
+          },
+        } : {}),
+      };
+    }
+
+    if (node.type === "creature" && !unlocked) {
+      alerts.push({
+        code: "fauna_locked",
+        severity: "info",
+        siteId: node.id,
+        message: `该生物聚集区尚未开发：需工业计划「${techName(node)}」`,
+      });
+    }
+
+    return {
+      node,
+      unlocked,
+      lockReason,
+      ...(extractor ? { extractor } : {}),
+      ...(creature ? { creature } : {}),
+      powerLinks,
+      logisticsLinks,
+    };
   });
   const nodeById = new Map(nodes.map((entry) => [entry.node.id, entry]));
 
@@ -320,7 +747,16 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
     const tierRule = getRegionLinkTierRule("logistics", link.tier);
     const siteReadout = siteId ? nodeById.get(siteId) : undefined;
     const extractor = siteReadout?.extractor;
-    const sourcePotential = extractor && extractor.enabled ? extractor.theoreticalRatePerMin * extractor.supplyFactor : 0;
+    const zone = siteNode?.type === "creature" ? getCreatureZone(siteNode.id) : undefined;
+    let sourcePotential = 0;
+    if (extractor && extractor.enabled) {
+      if (zone && resolved) {
+        const entry = zone.table.find((candidate) => candidate.itemId === resolved.itemId);
+        sourcePotential = extractor.theoreticalRatePerMin * ((entry?.slots ?? 0) / CREATURE_SLOT_COUNT) * extractor.supplyFactor;
+      } else if (!zone) {
+        sourcePotential = extractor.theoreticalRatePerMin * extractor.supplyFactor;
+      }
+    }
     if (resolved && tierRule && extractor && extractor.enabled && sourcePotential > tierRule.capacity + 1e-6) {
       alerts.push({
         code: "link_full",
@@ -343,7 +779,16 @@ export function getEforgeRegionReadModel(state: GameState): EforgeRegionReadMode
     }
   }
 
-  return { nodes, bases, alerts, supplyFactors, linkFactors, demands };
+  // ── 野采点告警（非阻塞） ──
+  if (forage.totals.harvestable > 0) {
+    alerts.push({
+      code: "forage_ready",
+      severity: "info",
+      message: `野采点有 ${forage.totals.harvestable} 处已成熟，可在区域图采集。`,
+    });
+  }
+
+  return { nodes, bases, alerts, supplyFactors, linkFactors, demands, forage };
 }
 
 /** 便捷查询：某节点读数（UI 面板用）。 */

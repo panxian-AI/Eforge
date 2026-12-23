@@ -156,18 +156,19 @@ describe("M3 · C10 区域图与资源链接一期（§4.2.9 验收 1–3、5、
 
   /* ────────────────────────── 静态数据与解锁 ────────────────────────── */
 
-  it("区域静态数据：128×80 格、30 节点（3 基地 + 3 据点 + 22 资源点 + 2 地热口）、8 种采集站、Mk.I–III 档位", () => {
+  it("区域静态数据：128×80 格、36 节点（3 基地 + 3 据点 + 22 资源点 + 2 地热口 + 6 生物聚集区）、9 种采集站、Mk.I–III 档位", () => {
     const rules = getEforgeRegionRules()!;
     expect(rules.widthTiles).toBe(128);
     expect(rules.heightTiles).toBe(80);
     const nodes = getRegionNodes();
-    expect(nodes).toHaveLength(30);
+    expect(nodes).toHaveLength(36);
     const count = (type: string) => nodes.filter((node) => node.type === type).length;
     expect(count("base")).toBe(3);
     expect(count("outpost")).toBe(3);
     expect(count("resource")).toBe(22);
     expect(count("geothermal")).toBe(2);
-    expect(rules.extractors).toHaveLength(8);
+    expect(count("creature")).toBe(6);
+    expect(rules.extractors).toHaveLength(9);
     expect(rules.linkTiers.map((tier) => `${tier.kind}-${tier.tier}:${tier.capacity}`)).toEqual([
       "logistics-1:120",
       "logistics-2:240",
@@ -534,7 +535,7 @@ describe("M3 · C10 区域图与资源链接一期（§4.2.9 验收 1–3、5、
     const reversed: RegionLinkRequest = { kind: "logistics", tier: 1, from: { kind: "base", slot: "home", gateId }, to: { kind: "site", siteId: "res_originium_1" } };
     expect(previewRegionLink(state, reversed).ok).toBe(false);
     const toOutpost: RegionLinkRequest = { kind: "logistics", tier: 1, from: { kind: "site", siteId: "outpost_valley" }, to: { kind: "base", slot: "home", gateId } };
-    expect(previewRegionLink(state, toOutpost).reason).toBe("只能在资源点建立物流干线");
+    expect(previewRegionLink(state, toOutpost).reason).toBe("只能在资源点或生物聚集区建立物流干线");
 
     // 正常预览：距离/在途/容量/成本
     const request = logisticsRequest("res_originium_1", gateId);
@@ -795,7 +796,7 @@ describe("M3 · C10 区域图与资源链接一期（§4.2.9 验收 1–3、5、
     const rig = siteRig();
     const before = JSON.stringify(rig.state);
     const model = getEforgeRegionReadModel(rig.state);
-    expect(model.nodes).toHaveLength(30);
+    expect(model.nodes).toHaveLength(36);
     expect(model.bases).toHaveLength(3);
     expect(model.demands.get("home")?.exportLinks).toHaveLength(1);
     expect(model.supplyFactors.get("res_originium_1")).toBe(1);

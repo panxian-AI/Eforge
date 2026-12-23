@@ -43,7 +43,7 @@ export interface EforgeBaseSlotRule {
 
 export interface EforgeRegionNodeRule {
   id: string;
-  type: "base" | "outpost" | "geothermal" | "resource";
+  type: "base" | "outpost" | "geothermal" | "resource" | "creature";
   x: number;
   y: number;
   slot?: "home" | "verdant" | "prairie";
@@ -54,15 +54,21 @@ export interface EforgeRegionNodeRule {
   /** 未解锁提示用的工业计划中文名（科技尚未声明时也能显示）。 */
   requiredTechName?: string;
   name: string;
+  /** 文案 key（生物聚集区等；缺省用 name）。 */
+  nameKey?: string;
 }
 
 export interface EforgeExtractorRule {
   buildingId: string;
   name: string;
   shortName?: string;
-  accepts: { nodeType: "resource" | "geothermal"; resource?: string }[];
+  accepts: { nodeType: "resource" | "geothermal" | "creature"; resource?: string }[];
   powerDemandKw: number;
   baseRatePerMin: number;
+  /** 多物品循环采集（生物收集器）：每槽秒数；产出由 CREATURE_ZONES 掉落表决定。 */
+  baseCycleSeconds?: number;
+  /** 多物品缓冲（buffers[itemId]）标记。 */
+  multiItem?: boolean;
   moduleAllowed?: boolean;
   /** 自供能（不需要电力线）：水驱矿机 / 便携源石矿机。 */
   selfPowered?: boolean;
@@ -70,6 +76,53 @@ export interface EforgeExtractorRule {
   requiredTechName?: string;
   /** 建站成本（从出资基地核心仓库扣料；拆除全额返还）。 */
   cost: Record<string, number>;
+}
+
+export type EforgeEcoId = "fang" | "swarm" | "shoal" | "herd" | "ink" | "aroma";
+export type EforgeForageGroup = "valley" | "wuling" | "wild" | "variant";
+
+/** 生物聚集区掉落表（§4.2.2 / PATCH-01 §1.4）：slots 合计 20，按书写顺序展开为 20 格循环。 */
+export interface EforgeCreatureZoneRule {
+  nodeId: string;
+  eco: EforgeEcoId;
+  baseCycleSeconds: number;
+  table: { itemId: string; slots: number }[];
+  source: EforgeSource;
+  version: EforgeVersion;
+  tier: EforgeTier;
+}
+
+export interface EforgeFaunaDropRule {
+  id: string;
+  wikiSlug: string;
+  name: string;
+  group: EforgeEcoId;
+  tier: EforgeTier;
+  version: EforgeVersion;
+  source: EforgeSource;
+}
+
+/** 零散植物野采点物种（§4.2.10.2）：20 种；野采点不是节点。 */
+export interface EforgeForageSpeciesRule {
+  id: string;
+  name: string;
+  itemId: string;
+  wikiSlug: string;
+  group: EforgeForageGroup;
+  requiredTechId?: string;
+  requiredTechName?: string;
+  yield: number;
+  respawnSteps: number;
+  tier: EforgeTier;
+  version: EforgeVersion;
+  source: EforgeSource;
+}
+
+export interface EforgeForageSpotRule {
+  id: string;
+  species: string;
+  x: number;
+  y: number;
 }
 
 export interface EforgeLinkTierRule {
@@ -102,6 +155,13 @@ export interface EforgeRegionRules {
   linkTiers: EforgeLinkTierRule[];
   gate: EforgeGateRule;
   outposts?: { id: string; nodeId: string; name: string }[];
+  /** 生物聚集区（P1-A）：key = 节点 id（eco_*）。 */
+  creatureZones?: Record<string, EforgeCreatureZoneRule>;
+  faunaDrops?: EforgeFaunaDropRule[];
+  /** 不纳入生物聚集区白名单的 13 项 drop（审计用）。 */
+  nonFaunaDrops?: string[];
+  forageSpecies?: EforgeForageSpeciesRule[];
+  forageSpots?: EforgeForageSpotRule[];
 }
 
 export interface EforgeEnvironmentFactorRule {
@@ -182,8 +242,13 @@ export interface RegionExtractorState {
   buildingId: string;
   enabled: boolean;
   progress: number;
+  /** 单物品采集站（矿/泉/气/地热）的缓冲；生物收集器恒为 0。 */
   buffer: number;
   moduleOn?: boolean;
+  /** 生物收集器（P1-A）：每物品独立缓冲 0..50。 */
+  buffers?: Record<string, number>;
+  /** 生物收集器：当前循环槽位 0..19（缺省 0）。 */
+  slotIndex?: number;
 }
 
 export interface RegionLinkState {
@@ -199,11 +264,18 @@ export interface RegionLinkState {
   acc?: number;
 }
 
+export interface RegionForageSpotState {
+  /** 剩余再生步数（> 0 才落盘；归零删除 = 就绪）。 */
+  regrow: number;
+}
+
 export interface EforgeRegionState {
   unlockedBaseSlots: 1 | 2 | 3;
   extractors: Record<string, RegionExtractorState>;
   links: RegionLinkState[];
   gateBindings?: Record<string, { inLinkId?: string; outLinkId?: string }>;
+  /** 零散植物野采点（P1-C）：key = forage_##，只存再生中的点。 */
+  forage?: Record<string, RegionForageSpotState>;
 }
 
 export interface EforgeOrder {

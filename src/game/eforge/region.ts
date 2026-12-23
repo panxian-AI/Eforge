@@ -1,7 +1,10 @@
 import { ITEMS, getTechnology } from "../content";
 import type { FactoryEntity, GameState, ItemId, PlanetId, TechId } from "../types";
 import type {
+  EforgeCreatureZoneRule,
   EforgeExtractorRule,
+  EforgeForageSpeciesRule,
+  EforgeForageSpotRule,
   EforgeLinkTierRule,
   EforgeRegionNodeRule,
   EforgeRegionRules,
@@ -27,7 +30,13 @@ import { addItemsToGate, getGateFreeCapacityForItem, getGateInLinkId, getGateOut
 
 const EPSILON = 1e-6;
 export const EXTRACTOR_BUFFER_CAPACITY = 50;
+/** 生物收集器：每物品独立缓冲上限与 20 格循环槽位数（P1-A）。 */
+export const BIO_BUFFER_PER_ITEM = 50;
+export const CREATURE_SLOT_COUNT = 20;
 const MAX_POWER_LINKS_PER_SITE = 3;
+const FORAGE_TRAY_LIMIT_MIN = 1_000;
+const FORAGE_TRAY_LIMIT_MAX = 100_000_000;
+const FORAGE_TRAY_LIMIT_DEFAULT = 1_000_000;
 
 function round(value: number, digits = 4): number {
   const scale = 10 ** digits;
@@ -64,6 +73,80 @@ export function getRegionLinkTierRule(kind: "logistics" | "power", tier: 1 | 2 |
   return getEforgeRegionRules()?.linkTiers.find((rule) => rule.kind === kind && rule.tier === tier);
 }
 
+/* ────────────────────────── 生物聚集区 / 野采点静态数据读取 ────────────────────────── */
+
+export function getCreatureZones(): Record<string, EforgeCreatureZoneRule> {
+  return getEforgeRegionRules()?.creatureZones ?? {};
+}
+
+export function getCreatureZone(nodeId: string): EforgeCreatureZoneRule | undefined {
+  return getCreatureZones()[nodeId];
+}
+
+/** 掉落表按书写顺序展开为 20 格循环槽位（slots 合计 20；禁止随机）。 */
+export function expandCreatureTable(zone: EforgeCreatureZoneRule): string[] {
+  const slots: string[] = [];
+  for (const entry of zone.table) {
+    const count = Math.floor(Math.max(0, entry.slots));
+    for (let index = 0; index < count && slots.length < CREATURE_SLOT_COUNT; index++) slots.push(entry.itemId);
+  }
+  return slots;
+}
+
+/** 某聚集区各物品的期望每分钟产量 = 12 × slots/20 × moduleFactor × supplyFactor。 */
+export function getCreatureExpectedRates(
+  zone: EforgeCreatureZoneRule,
+  moduleMultiplier = 1,
+  supplyFactor = 1,
+): Record<string, number> {
+  const perSlotPerMin = 60 / Math.max(1e-6, zone.baseCycleSeconds);
+  const rates: Record<string, number> = {};
+  for (const entry of zone.table) {
+    const rate = perSlotPerMin * (entry.slots / CREATURE_SLOT_COUNT) * moduleMultiplier * supplyFactor;
+    rates[entry.itemId] = (rates[entry.itemId] ?? 0) + rate;
+  }
+  return rates;
+}
+
+export function isMultiItemExtractor(rule: EforgeExtractorRule | undefined): boolean {
+  return Boolean(rule?.multiItem);
+}
+
+export function getForageSpecies(): EforgeForageSpeciesRule[] {
+  return getEforgeRegionRules()?.forageSpecies ?? [];
+}
+
+export function getForageSpeciesRule(speciesId: string): EforgeForageSpeciesRule | undefined {
+  return getForageSpecies().find((species) => species.id === speciesId);
+}
+
+export function getForageSpots(): EforgeForageSpotRule[] {
+  return getEforgeRegionRules()?.forageSpots ?? [];
+}
+
+export function getForageSpot(spotId: string): EforgeForageSpotRule | undefined {
+  return getForageSpots().find((spot) => spot.id === spotId);
+}
+
+export function isForageSpeciesUnlocked(
+  state: Pick<GameState, "research">,
+  species: EforgeForageSpeciesRule,
+): boolean {
+  if (!species.requiredTechId) return true;
+  return state.research.completedTechIds.includes(species.requiredTechId as TechId);
+}
+
+export function getForageSpeciesLockReason(
+  state: Pick<GameState, "research">,
+  species: EforgeForageSpeciesRule,
+): string | null {
+  if (isForageSpeciesUnlocked(state, species)) return null;
+  const techName = species.requiredTechName ??
+    (species.requiredTechId ? getTechnology(species.requiredTechId as TechId)?.name : undefined) ??
+    species.requiredTechId ?? "未知工业计划";
+  return `需工业计划「${techName}」`;
+}
+
 export function getBaseSlotPlanetId(slot: RegionBaseSlot): PlanetId {
   const base = getEforgeBaseSlots().find((entry) => entry.slot === slot);
   return (base?.planetId ?? slot) as PlanetId;
@@ -92,6 +175,7 @@ export function isRegionNodeUnlocked(
 
 export function extractorAcceptsNode(rule: EforgeExtractorRule, node: EforgeRegionNodeRule): boolean {
   if (node.type === "geothermal") return rule.accepts.some((accept) => accept.nodeType === "geothermal");
+  if (node.type === "creature") return rule.accepts.some((accept) => accept.nodeType === "creature");
   if (node.type !== "resource") return false;
   return rule.accepts.some((accept) => accept.nodeType === "resource" && (!accept.resource || accept.resource === node.resource));
 }
@@ -195,10 +279,16 @@ function beginRegionEdit(state: GameState): { next: GameState; region: EforgeReg
   const region = current.region;
   const nextRegion: EforgeRegionState = {
     ...region,
-    extractors: Object.fromEntries(Object.entries(region.extractors).map(([key, value]) => [key, { ...value }])),
+    extractors: Object.fromEntries(Object.entries(region.extractors).map(([key, value]) => [
+      key,
+      { ...value, ...(value.buffers ? { buffers: { ...value.buffers } } : {}) },
+    ])),
     links: region.links.map((link) => ({ ...link, from: { ...link.from }, to: { ...link.to } })),
     ...(region.gateBindings
       ? { gateBindings: Object.fromEntries(Object.entries(region.gateBindings).map(([key, value]) => [key, { ...value }])) }
+      : {}),
+    ...(region.forage
+      ? { forage: Object.fromEntries(Object.entries(region.forage).map(([key, value]) => [key, { ...value }])) }
       : {}),
   };
   const next: GameState = { ...state, eforge: { ...current, region: nextRegion } };
@@ -258,7 +348,7 @@ export function placeExtractor(
   const region = state.eforge?.region;
   if (!rules || !region) return state;
   const node = rules.nodes.find((candidate) => candidate.id === siteId);
-  if (!node || (node.type !== "resource" && node.type !== "geothermal")) return state;
+  if (!node || (node.type !== "resource" && node.type !== "geothermal" && node.type !== "creature")) return state;
   if (!isRegionNodeUnlocked(state, node)) return state;
   if (region.extractors[siteId]) return state;
   const rule = getRegionExtractorRule(buildingId);
@@ -268,7 +358,9 @@ export function placeExtractor(
   const edit = beginRegionEdit(state);
   if (!edit) return state;
   applyBaseTrayDelta(edit.next, fundingSlot, costToDelta(rule.cost, -1));
-  edit.region.extractors[siteId] = { siteId, buildingId, enabled: true, progress: 0, buffer: 0 };
+  edit.region.extractors[siteId] = rule.multiItem
+    ? { siteId, buildingId, enabled: true, progress: 0, buffer: 0, buffers: {}, slotIndex: 0 }
+    : { siteId, buildingId, enabled: true, progress: 0, buffer: 0 };
   return edit.next;
 }
 
@@ -286,6 +378,14 @@ export function removeExtractor(
   const edit = beginRegionEdit(state);
   if (!edit) return state;
   if (rule) applyBaseTrayDelta(edit.next, slot, costToDelta(rule.cost, 1));
+  if (existing.buffers) {
+    const refund: Record<string, number> = {};
+    for (const [itemId, count] of Object.entries(existing.buffers)) {
+      const amount = Math.floor(Math.max(0, count));
+      if (amount > 0) refund[itemId] = (refund[itemId] ?? 0) + amount;
+    }
+    if (Object.keys(refund).length > 0) applyBaseTrayDelta(edit.next, slot, refund);
+  }
   delete edit.region.extractors[siteId];
   return edit.next;
 }
@@ -394,11 +494,22 @@ export function previewRegionLink(
 
   if (request.kind === "logistics") {
     if (request.from.kind !== "site" || request.to.kind !== "base") {
-      return { ...basePreview, reason: "物流干线一期只支持 资源点 → 基地" };
+      return { ...basePreview, reason: "物流干线一期只支持 资源点 / 生物聚集区 → 基地" };
     }
-    if (siteNode.type !== "resource" || !siteNode.resource) return { ...basePreview, reason: "只能在资源点建立物流干线" };
-    const itemId = request.itemId ?? siteNode.resource;
-    if (itemId !== siteNode.resource) return { ...basePreview, reason: `该资源点只能运输${siteNode.name}的产物` };
+    if (siteNode.type === "resource") {
+      if (!siteNode.resource) return { ...basePreview, reason: "只能在资源点建立物流干线" };
+      const itemId = request.itemId ?? siteNode.resource;
+      if (itemId !== siteNode.resource) return { ...basePreview, reason: `该资源点只能运输${siteNode.name}的产物` };
+    } else if (siteNode.type === "creature") {
+      const zone = getCreatureZone(siteNode.id);
+      if (!zone) return { ...basePreview, reason: "该生物聚集区缺少掉落表配置" };
+      if (!request.itemId) return { ...basePreview, reason: "请选择生物聚集区要运输的掉落物品" };
+      if (!zone.table.some((entry) => entry.itemId === request.itemId)) {
+        return { ...basePreview, reason: `该生物聚集区不产出${itemDisplayName(request.itemId)}` };
+      }
+    } else {
+      return { ...basePreview, reason: "只能在资源点或生物聚集区建立物流干线" };
+    }
     const gateId = request.to.gateId;
     if (!gateId) return { ...basePreview, reason: "请选择基地端的空闲接入港" };
     const gate = state.entities.find((entity) => entity.id === gateId);
@@ -638,7 +749,7 @@ export function resolveLogisticsLink(state: GameState, link: RegionLinkState): R
   if (from.kind !== "site" || to.kind !== "base") return null;
   const siteId = from.siteId;
   const siteNode = rules.nodes.find((node) => node.id === siteId);
-  if (!siteNode || siteNode.type !== "resource" || !siteNode.resource) return null;
+  if (!siteNode || (siteNode.type !== "resource" && siteNode.type !== "creature")) return null;
   if (!isRegionNodeUnlocked(state, siteNode)) return null;
   const basePlanetId = getBaseSlotPlanetId(to.slot);
   if (!isEforgeBaseSlotUnlocked(state, basePlanetId)) return null;
@@ -652,7 +763,15 @@ export function resolveLogisticsLink(state: GameState, link: RegionLinkState): R
   const rule = getRegionExtractorRule(extractor.buildingId);
   if (!rule || !extractorAcceptsNode(rule, siteNode) || !isExtractorTechAvailable(state, rule)) return null;
   const itemId = link.itemId;
-  if (!itemId || itemId !== siteNode.resource) return null;
+  if (!itemId) return null;
+  if (siteNode.type === "resource") {
+    if (itemId !== siteNode.resource) return null;
+  } else {
+    // 生物聚集区：单物品干线只能运该区掉落表里的物品（且采集站须为多物品收集器）
+    const zone = getCreatureZone(siteNode.id);
+    if (!zone || !zone.table.some((entry) => entry.itemId === itemId)) return null;
+    if (!rule.multiItem) return null;
+  }
   const tierRule = getRegionLinkTierRule("logistics", link.tier);
   if (!tierRule) return null;
   return { link, siteId, siteNode, extractor, gate, itemId, tierRule };
@@ -679,7 +798,7 @@ export function runRegionPhase(
   const nodes = rules.nodes;
   const supplyFactors = computeRegionSiteSupplyFactors(state, linkFactors);
 
-  // a. 采集站（按 siteId 升序）
+  // a. 采集站与生物收集器（按 siteId 升序）
   for (const siteId of Object.keys(region.extractors).sort(compareIds)) {
     const extractor = region.extractors[siteId];
     const node = nodes.find((candidate) => candidate.id === siteId);
@@ -692,6 +811,15 @@ export function runRegionPhase(
     const demandKw = getSiteExtractorDemandKw(state, siteId);
     const factor = demandKw <= EPSILON ? 1 : (supplyFactors.get(siteId) ?? 0);
     if (factor <= EPSILON) continue;
+
+    if (rule.multiItem) {
+      // 生物收集器：20 格循环槽位表、顺序阻塞（不掷骰子、不跳槽、不欠账）
+      const zone = getCreatureZone(siteId);
+      if (!zone) continue;
+      runBioCollectorStep(zone, extractor, rule, factor, seconds);
+      continue;
+    }
+
     const purity = node.purity === 2 ? 2 : 1;
     const moduleMultiplier = extractor.moduleOn && rule.moduleAllowed ? 1.5 : 1;
     const ratePerMin = rule.baseRatePerMin * purity * moduleMultiplier;
@@ -720,20 +848,190 @@ export function runRegionPhase(
     if (link.kind !== "logistics" || !link.enabled) continue;
     const resolved = resolveLogisticsLink(state, link);
     if (!resolved) continue;
-    const { extractor, gate, itemId, tierRule } = resolved;
+    const { extractor, gate, itemId, tierRule, siteNode } = resolved;
     const added = Math.round(tierRule.capacity * seconds * 1000 / 60);
     let acc = Math.max(0, Math.floor(link.acc ?? 0)) + added;
     const wanted = Math.floor(acc / 1000);
-    const available = Math.floor(Math.max(0, extractor.buffer));
+    const isCreature = siteNode.type === "creature";
+    const available = isCreature
+      ? Math.floor(Math.max(0, extractor.buffers?.[itemId] ?? 0))
+      : Math.floor(Math.max(0, extractor.buffer));
     const free = getGateFreeCapacityForItem(gate, itemId);
     const moved = Math.min(wanted, available, free);
     if (moved > 0) {
-      extractor.buffer = available - moved;
+      if (isCreature) {
+        const buffers = { ...(extractor.buffers ?? {}) };
+        const remaining = Math.max(0, Math.floor(buffers[itemId] ?? 0) - moved);
+        if (remaining <= 0) delete buffers[itemId];
+        else buffers[itemId] = remaining;
+        extractor.buffers = buffers;
+        extractor.buffer = 0;
+      } else {
+        extractor.buffer = available - moved;
+      }
       addItemsToGate(gate, itemId, moved);
       acc -= moved * 1000;
     }
     link.acc = Math.min(acc, 999);
   }
+
+  // d. 野采点再生倒计时（按 FORAGE_SPOTS 顺序；整数步、不欠账、就绪即删 key）
+  runForageCountdown(region, seconds);
+}
+
+/** 生物收集器单步结算（§4.2.2）；停槽时 progress 顶在周期上限，不跳槽。 */
+function runBioCollectorStep(
+  zone: EforgeCreatureZoneRule,
+  extractor: RegionExtractorState,
+  rule: EforgeExtractorRule,
+  factor: number,
+  seconds: number,
+): void {
+  const cycle = Math.max(EPSILON, zone.baseCycleSeconds);
+  const table = expandCreatureTable(zone);
+  if (table.length === 0) return;
+  const speed = factor * (extractor.moduleOn && rule.moduleAllowed ? 1.5 : 1);
+  const buffers: Record<string, number> = { ...(extractor.buffers ?? {}) };
+  for (const key of Object.keys(buffers)) {
+    const value = Math.floor(Math.max(0, buffers[key]));
+    if (value <= 0) delete buffers[key];
+    else buffers[key] = value;
+  }
+  let slotIndex = Math.floor(Math.max(0, extractor.slotIndex ?? 0)) % table.length;
+  let progress = Math.max(0, extractor.progress) + seconds * speed;
+  const maxIterations = Math.max(1, Math.ceil((seconds * speed) / cycle) + 2);
+  let iterations = 0;
+  while (progress >= cycle - 1e-9 && iterations < maxIterations) {
+    progress -= cycle;
+    const item = table[slotIndex];
+    if ((buffers[item] ?? 0) >= BIO_BUFFER_PER_ITEM) {
+      progress = cycle; // 停在本槽
+      break;
+    }
+    buffers[item] = (buffers[item] ?? 0) + 1;
+    slotIndex = (slotIndex + 1) % table.length;
+    iterations += 1;
+  }
+  extractor.buffers = buffers;
+  extractor.slotIndex = slotIndex;
+  extractor.buffer = 0;
+  extractor.progress = Math.max(0, Math.min(progress, cycle));
+}
+
+function runForageCountdown(region: EforgeRegionState, seconds: number): void {
+  if (!region.forage) return;
+  const spots = getForageSpots();
+  if (spots.length === 0) return;
+  const steps = Math.max(1, Math.floor(seconds + 1e-9));
+  let changed = false;
+  const forage = { ...region.forage };
+  for (const spot of spots) {
+    const entry = forage[spot.id];
+    if (!entry) continue;
+    const next = Math.floor(entry.regrow) - steps;
+    if (next <= 0) {
+      delete forage[spot.id];
+      changed = true;
+    } else if (next !== entry.regrow) {
+      forage[spot.id] = { regrow: next };
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  if (Object.keys(forage).length === 0) delete region.forage;
+  else region.forage = forage;
+}
+
+/* ────────────────────────── 野采点采集动作（P1-C，§4.2.10.5） ────────────────────────── */
+
+export type HarvestFailReason = "unknown_spot" | "locked" | "not_ready" | "base_locked" | "warehouse_full";
+
+export interface HarvestOk {
+  ok: true;
+  spotId: string;
+  itemId: string;
+  qty: number;
+  baseSlot: RegionBaseSlot;
+  /** 采集后的新状态（原 state 不被修改）。 */
+  state: GameState;
+}
+
+export interface HarvestFail {
+  ok: false;
+  spotId: string;
+  reason: HarvestFailReason;
+}
+
+export type HarvestResult = HarvestOk | HarvestFail;
+
+export interface HarvestAllResult {
+  state: GameState;
+  harvested: HarvestOk[];
+  skipped: { spotId: string; reason: HarvestFailReason }[];
+}
+
+function getTrayFreeCapacityForSlot(state: GameState, slot: RegionBaseSlot, itemId: string): number {
+  const planetId = getBaseSlotPlanetId(slot);
+  const tray = getBaseTray(state, slot);
+  const raw = state.planetTrayItemLimits?.[planetId];
+  const limit = Number.isFinite(raw)
+    ? Math.max(FORAGE_TRAY_LIMIT_MIN, Math.min(FORAGE_TRAY_LIMIT_MAX, Math.floor(Number(raw))))
+    : FORAGE_TRAY_LIMIT_DEFAULT;
+  return Math.max(0, limit - Math.floor(Math.max(0, tray[itemId] ?? 0)));
+}
+
+/**
+ * 采集单个野采点（原子：校验全部通过才改状态）。
+ * 校验顺序：unknown_spot → locked（未解锁科技）→ not_ready（再生中）→ base_locked → warehouse_full。
+ */
+export function harvestForageSpot(
+  state: GameState,
+  spotId: string,
+  baseSlot: RegionBaseSlot = "home",
+): HarvestResult {
+  const spot = getForageSpot(spotId);
+  if (!spot) return { ok: false, spotId, reason: "unknown_spot" };
+  const species = getForageSpeciesRule(spot.species);
+  if (!species) return { ok: false, spotId, reason: "unknown_spot" };
+  if (!isForageSpeciesUnlocked(state, species)) return { ok: false, spotId, reason: "locked" };
+  if (state.eforge?.region.forage?.[spotId]) return { ok: false, spotId, reason: "not_ready" };
+  if (!isEforgeBaseSlotUnlocked(state, getBaseSlotPlanetId(baseSlot))) return { ok: false, spotId, reason: "base_locked" };
+  if (getTrayFreeCapacityForSlot(state, baseSlot, species.itemId) < species.yield) {
+    return { ok: false, spotId, reason: "warehouse_full" };
+  }
+  const edit = beginRegionEdit(state);
+  if (!edit) return { ok: false, spotId, reason: "unknown_spot" };
+  applyBaseTrayDelta(edit.next, baseSlot, { [species.itemId]: species.yield });
+  edit.region.forage = { ...(edit.region.forage ?? {}), [spotId]: { regrow: species.respawnSteps } };
+  return {
+    ok: true,
+    spotId,
+    itemId: species.itemId,
+    qty: species.yield,
+    baseSlot,
+    state: edit.next,
+  };
+}
+
+/** 一键采集全部就绪野采点（按 FORAGE_SPOTS 的 id 升序；单个失败记入 skipped 并继续）。 */
+export function harvestAllReadyForage(
+  state: GameState,
+  baseSlot: RegionBaseSlot = "home",
+): HarvestAllResult {
+  const harvested: HarvestOk[] = [];
+  const skipped: { spotId: string; reason: HarvestFailReason }[] = [];
+  let next = state;
+  const spots = getForageSpots().slice().sort((a, b) => compareIds(a.id, b.id));
+  for (const spot of spots) {
+    const result = harvestForageSpot(next, spot.id, baseSlot);
+    if (result.ok) {
+      harvested.push(result);
+      next = result.state;
+    } else {
+      skipped.push({ spotId: spot.id, reason: result.reason });
+    }
+  }
+  return { state: next, harvested, skipped };
 }
 
 export type { RegionEndpoint };

@@ -1,0 +1,1893 @@
+{
+ "meta": {
+  "title": "终末地 物品页『简易制作』配方（食品/饮品，warfarin.wiki 抓取）",
+  "source": "https://warfarin.wiki/cn/items/<slug>（物品页『简易制作』表）",
+  "fetchedAt": "2026-12-23",
+  "note": "社区 wiki 数据；wiki 的简易制作表无设备、无耗时（seconds: null）；本作由混天合成器 ef_huntian 以 2s/批生产（见 docs/PATCH-01.md）。itemId 规则 ef_food_ + 产物 slug 去掉 item_。",
+  "rows": 56,
+  "foodRows": 50,
+  "powderRows": 6
+ },
+ "recipes": [
+  {
+   "id": "wf_food_01",
+   "itemId": "ef_food_agfly_1_agmelee_1_moss_2_1",
+   "wikiSlug": "item_agfly_1_agmelee_1_moss_2_1",
+   "group": "food",
+   "recipe": "星融果冻",
+   "inputs": [
+    {
+     "name": "中空异香石",
+     "slug": "item_drop_agfly_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "坚硬异香石",
+     "slug": "item_drop_agmelee_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "星融果冻",
+     "slug": "item_agfly_1_agmelee_1_moss_2_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_agfly_1_agmelee_1_moss_2_1"
+  },
+  {
+   "id": "wf_food_02",
+   "itemId": "ef_food_agmelee_1_moss_1_lbmob_1_1",
+   "wikiSlug": "item_agmelee_1_moss_1_lbmob_1_1",
+   "group": "food",
+   "recipe": "仿荤烩荞花",
+   "inputs": [
+    {
+     "name": "坚硬异香石",
+     "slug": "item_drop_agmelee_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "荞花",
+     "slug": "item_plant_moss_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "草籽干粉",
+     "slug": "item_drop_lbmob_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "仿荤烩荞花",
+     "slug": "item_agmelee_1_moss_1_lbmob_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_agmelee_1_moss_1_lbmob_1_1"
+  },
+  {
+   "id": "wf_food_03",
+   "itemId": "ef_food_agmelee_1_sp_2_slimeml_1_1",
+   "wikiSlug": "item_agmelee_1_sp_2_slimeml_1_1",
+   "group": "food",
+   "recipe": "爆辣焗烤源石虫",
+   "inputs": [
+    {
+     "name": "坚硬异香石",
+     "slug": "item_drop_agmelee_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "虫肉",
+     "slug": "item_drop_slimeml_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "苦叶椒",
+     "slug": "item_plant_sp_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "爆辣焗烤源石虫",
+     "slug": "item_agmelee_1_sp_2_slimeml_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_agmelee_1_sp_2_slimeml_1_1"
+  },
+  {
+   "id": "wf_food_04",
+   "itemId": "ef_food_agrange_1_erhound_1_sp_1_1",
+   "wikiSlug": "item_agrange_1_erhound_1_sp_1_1",
+   "group": "food",
+   "recipe": "雅各布的遗产",
+   "inputs": [
+    {
+     "name": "高能异香石",
+     "slug": "item_drop_agrange_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "刺鼻干肉",
+     "slug": "item_drop_erhound_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "灰芦麦",
+     "slug": "item_plant_sp_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "雅各布的遗产",
+     "slug": "item_agrange_1_erhound_1_sp_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_agrange_1_erhound_1_sp_1_1"
+  },
+  {
+   "id": "wf_food_05",
+   "itemId": "ef_food_agrange_1_lbshamman_bottled_1",
+   "wikiSlug": "item_agrange_1_lbshamman_bottled_1",
+   "group": "food",
+   "recipe": "简易镇痛药膏",
+   "inputs": [
+    {
+     "name": "高能异香石",
+     "slug": "item_drop_agrange_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "软骨碎屑",
+     "slug": "item_drop_lbshamman_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "紫晶质瓶",
+     "slug": "item_glass_bottle",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "简易镇痛药膏",
+     "slug": "item_agrange_1_lbshamman_bottled_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_agrange_1_lbshamman_bottled_1"
+  },
+  {
+   "id": "wf_food_06",
+   "itemId": "ef_food_agrange_1_moss_2_lbmob_1_1",
+   "wikiSlug": "item_agrange_1_moss_2_lbmob_1_1",
+   "group": "food",
+   "recipe": "手工怪味酸糖",
+   "inputs": [
+    {
+     "name": "高能异香石",
+     "slug": "item_drop_agrange_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "草籽干粉",
+     "slug": "item_drop_lbmob_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "手工怪味酸糖",
+     "slug": "item_agrange_1_moss_2_lbmob_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_agrange_1_moss_2_lbmob_1_1"
+  },
+  {
+   "id": "wf_food_07",
+   "itemId": "ef_food_bottled_food_1",
+   "wikiSlug": "item_bottled_food_1",
+   "group": "food",
+   "recipe": "柑实罐头",
+   "inputs": [
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 5,
+     "rate": null
+    },
+    {
+     "name": "紫晶质瓶",
+     "slug": "item_glass_bottle",
+     "qty": 5,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "柑实罐头",
+     "slug": "item_bottled_food_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_bottled_food_1"
+  },
+  {
+   "id": "wf_food_08",
+   "itemId": "ef_food_bottled_food_2",
+   "wikiSlug": "item_bottled_food_2",
+   "group": "food",
+   "recipe": "优质柑实罐头",
+   "inputs": [
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 10,
+     "rate": null
+    },
+    {
+     "name": "蓝铁瓶",
+     "slug": "item_iron_bottle",
+     "qty": 10,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "优质柑实罐头",
+     "slug": "item_bottled_food_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_bottled_food_2"
+  },
+  {
+   "id": "wf_food_09",
+   "itemId": "ef_food_bottled_moss_2_animal_1",
+   "wikiSlug": "item_bottled_moss_2_animal_1",
+   "group": "food",
+   "recipe": "怪味肉酱",
+   "inputs": [
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 2,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 2,
+     "rate": null
+    },
+    {
+     "name": "紫晶质瓶",
+     "slug": "item_glass_bottle",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "怪味肉酱",
+     "slug": "item_bottled_moss_2_animal_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_bottled_moss_2_animal_1"
+  },
+  {
+   "id": "wf_food_10",
+   "itemId": "ef_food_bottled_rec_hp_1",
+   "wikiSlug": "item_bottled_rec_hp_1",
+   "group": "food",
+   "recipe": "荞愈胶囊",
+   "inputs": [
+    {
+     "name": "荞花粉末",
+     "slug": "item_plant_moss_powder_1",
+     "qty": 5,
+     "rate": null
+    },
+    {
+     "name": "紫晶质瓶",
+     "slug": "item_glass_bottle",
+     "qty": 5,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "荞愈胶囊",
+     "slug": "item_bottled_rec_hp_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_bottled_rec_hp_1"
+  },
+  {
+   "id": "wf_food_11",
+   "itemId": "ef_food_bottled_rec_hp_2",
+   "wikiSlug": "item_bottled_rec_hp_2",
+   "group": "food",
+   "recipe": "优质荞愈胶囊",
+   "inputs": [
+    {
+     "name": "荞花粉末",
+     "slug": "item_plant_moss_powder_1",
+     "qty": 10,
+     "rate": null
+    },
+    {
+     "name": "蓝铁瓶",
+     "slug": "item_iron_bottle",
+     "qty": 10,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "优质荞愈胶囊",
+     "slug": "item_bottled_rec_hp_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_bottled_rec_hp_2"
+  },
+  {
+   "id": "wf_food_12",
+   "itemId": "ef_food_corp1_animal_1",
+   "wikiSlug": "item_corp1_animal_1",
+   "group": "food",
+   "recipe": "谷地馅饼",
+   "inputs": [
+    {
+     "name": "灰芦麦",
+     "slug": "item_plant_sp_1",
+     "qty": 8,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 4,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "谷地馅饼",
+     "slug": "item_corp1_animal_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_corp1_animal_1"
+  },
+  {
+   "id": "wf_food_13",
+   "itemId": "ef_food_corp2_animal_1",
+   "wikiSlug": "item_corp2_animal_1",
+   "group": "food",
+   "recipe": "辣炒肉丁",
+   "inputs": [
+    {
+     "name": "苦叶椒",
+     "slug": "item_plant_sp_2",
+     "qty": 8,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 4,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "辣炒肉丁",
+     "slug": "item_corp2_animal_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_corp2_animal_1"
+  },
+  {
+   "id": "wf_food_14",
+   "itemId": "ef_food_corp3_animal_1",
+   "wikiSlug": "item_corp3_animal_1",
+   "group": "food",
+   "recipe": "清炖兽排参须汤",
+   "inputs": [
+    {
+     "name": "琼叶参",
+     "slug": "item_plant_sp_3",
+     "qty": 8,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 4,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "清炖兽排参须汤",
+     "slug": "item_corp3_animal_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_corp3_animal_1"
+  },
+  {
+   "id": "wf_food_15",
+   "itemId": "ef_food_corp3_grass1_1",
+   "wikiSlug": "item_corp3_grass1_1",
+   "group": "food",
+   "recipe": "正本补元汤剂",
+   "inputs": [
+    {
+     "name": "琼叶参",
+     "slug": "item_plant_sp_3",
+     "qty": 8,
+     "rate": null
+    },
+    {
+     "name": "锦草粉末",
+     "slug": "item_plant_grass_powder_1",
+     "qty": 8,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "正本补元汤剂",
+     "slug": "item_corp3_grass1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_corp3_grass1_1"
+  },
+  {
+   "id": "wf_food_16",
+   "itemId": "ef_food_corp4_animal_1",
+   "wikiSlug": "item_corp4_animal_1",
+   "group": "food",
+   "recipe": "武陵炒饭",
+   "inputs": [
+    {
+     "name": "金石稻",
+     "slug": "item_plant_sp_4",
+     "qty": 8,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 4,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "武陵炒饭",
+     "slug": "item_corp4_animal_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_corp4_animal_1"
+  },
+  {
+   "id": "wf_food_17",
+   "itemId": "ef_food_corp4_grass2_1",
+   "wikiSlug": "item_corp4_grass2_1",
+   "group": "food",
+   "recipe": "锦素炒饭",
+   "inputs": [
+    {
+     "name": "金石稻",
+     "slug": "item_plant_sp_4",
+     "qty": 8,
+     "rate": null
+    },
+    {
+     "name": "芽针粉末",
+     "slug": "item_plant_grass_powder_2",
+     "qty": 8,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "锦素炒饭",
+     "slug": "item_corp4_grass2_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_corp4_grass2_1"
+  },
+  {
+   "id": "wf_food_18",
+   "itemId": "ef_food_corp4_spc",
+   "wikiSlug": "item_corp4_spc",
+   "group": "food",
+   "recipe": "罗德岛特制口粮",
+   "inputs": [
+    {
+     "name": "坚韧的水",
+     "slug": "item_drop_wgslime_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "金石稻",
+     "slug": "item_plant_sp_4",
+     "qty": 2,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "罗德岛特制口粮",
+     "slug": "item_corp4_spc",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_corp4_spc"
+  },
+  {
+   "id": "wf_food_19",
+   "itemId": "ef_food_dog_1_slimeml_1_1",
+   "wikiSlug": "item_dog_1_slimeml_1_1",
+   "group": "food",
+   "recipe": "炖肉会议",
+   "inputs": [
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "虫肉",
+     "slug": "item_drop_slimeml_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "炖肉会议",
+     "slug": "item_dog_1_slimeml_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_dog_1_slimeml_1_1"
+  },
+  {
+   "id": "wf_food_20",
+   "itemId": "ef_food_dog_hsmob_corp_1",
+   "wikiSlug": "item_dog_hsmob_corp_1",
+   "group": "food",
+   "recipe": "田家特色烂肉面",
+   "inputs": [
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 2,
+     "rate": null
+    },
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 2,
+     "rate": null
+    },
+    {
+     "name": "灰芦麦",
+     "slug": "item_plant_sp_1",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "田家特色烂肉面",
+     "slug": "item_dog_hsmob_corp_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_dog_hsmob_corp_1"
+  },
+  {
+   "id": "wf_food_21",
+   "itemId": "ef_food_erhound_1_agmelee_1_moss_1_1",
+   "wikiSlug": "item_erhound_1_agmelee_1_moss_1_1",
+   "group": "food",
+   "recipe": "雾火之花",
+   "inputs": [
+    {
+     "name": "刺鼻干肉",
+     "slug": "item_drop_erhound_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "坚硬异香石",
+     "slug": "item_drop_agmelee_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "荞花粉末",
+     "slug": "item_plant_moss_powder_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "雾火之花",
+     "slug": "item_erhound_1_agmelee_1_moss_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_erhound_1_agmelee_1_moss_1_1"
+  },
+  {
+   "id": "wf_food_22",
+   "itemId": "ef_food_ethillu_1_wgslime_1_wgthorns_1_1",
+   "wikiSlug": "item_ethillu_1_wgslime_1_wgthorns_1_1",
+   "group": "food",
+   "recipe": "回响秘剂",
+   "inputs": [
+    {
+     "name": "回响尘埃",
+     "slug": "item_drop_ethillu_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "坚韧的水",
+     "slug": "item_drop_wgslime_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "天然气泡水",
+     "slug": "item_drop_wgthorns_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "回响秘剂",
+     "slug": "item_ethillu_1_wgslime_1_wgthorns_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_ethillu_1_wgslime_1_wgthorns_1_1"
+  },
+  {
+   "id": "wf_food_23",
+   "itemId": "ef_food_firebat_1_agrange_1_1",
+   "wikiSlug": "item_firebat_1_agrange_1_1",
+   "group": "food",
+   "recipe": "可食用巢雕",
+   "inputs": [
+    {
+     "name": "异色油脂",
+     "slug": "item_drop_firebat_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "高能异香石",
+     "slug": "item_drop_agrange_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "可食用巢雕",
+     "slug": "item_firebat_1_agrange_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_firebat_1_agrange_1_1"
+  },
+  {
+   "id": "wf_food_24",
+   "itemId": "ef_food_hscrane_1_hsmob_1_grass_1_1",
+   "wikiSlug": "item_hscrane_1_hsmob_1_grass_1_1",
+   "group": "food",
+   "recipe": "潘师傅蛋羹",
+   "inputs": [
+    {
+     "name": "竹林虫蛹",
+     "slug": "item_drop_hscrane_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "锦草粉末",
+     "slug": "item_plant_grass_powder_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "潘师傅蛋羹",
+     "slug": "item_hscrane_1_hsmob_1_grass_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_hscrane_1_hsmob_1_grass_1_1"
+  },
+  {
+   "id": "wf_food_25",
+   "itemId": "ef_food_hsfly_1_slimeml_1_hsmob_1_1",
+   "wikiSlug": "item_hsfly_1_slimeml_1_hsmob_1_1",
+   "group": "food",
+   "recipe": "清炖息壤球",
+   "inputs": [
+    {
+     "name": "水灯虫的灯坠",
+     "slug": "item_drop_hsfly_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "虫肉",
+     "slug": "item_drop_slimeml_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "清炖息壤球",
+     "slug": "item_hsfly_1_slimeml_1_hsmob_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_hsfly_1_slimeml_1_hsmob_1_1"
+  },
+  {
+   "id": "wf_food_26",
+   "itemId": "ef_food_hshog_1_hsmob_1_slimeml_1_1",
+   "wikiSlug": "item_hshog_1_hsmob_1_slimeml_1_1",
+   "group": "food",
+   "recipe": "武陵乱炒",
+   "inputs": [
+    {
+     "name": "球刺兽的肝脏",
+     "slug": "item_drop_hshog_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "金石稻",
+     "slug": "item_plant_sp_4",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "武陵乱炒",
+     "slug": "item_hshog_1_hsmob_1_slimeml_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_hshog_1_hsmob_1_slimeml_1_1"
+  },
+  {
+   "id": "wf_food_27",
+   "itemId": "ef_food_hsmob_1_dog_1_1",
+   "wikiSlug": "item_hsmob_1_dog_1_1",
+   "group": "food",
+   "recipe": "竹笋炒肉",
+   "inputs": [
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "琼叶参",
+     "slug": "item_plant_sp_3",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "竹笋炒肉",
+     "slug": "item_hsmob_1_dog_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_hsmob_1_dog_1_1"
+  },
+  {
+   "id": "wf_food_28",
+   "itemId": "ef_food_hsmob_1_grass_2_1",
+   "wikiSlug": "item_hsmob_1_grass_2_1",
+   "group": "food",
+   "recipe": "炝炒时蔬",
+   "inputs": [
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "芽针粉末",
+     "slug": "item_plant_grass_powder_2",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "琼叶参",
+     "slug": "item_plant_sp_3",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "炝炒时蔬",
+     "slug": "item_hsmob_1_grass_2_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_hsmob_1_grass_2_1"
+  },
+  {
+   "id": "wf_food_29",
+   "itemId": "ef_food_inkbiter_1_wgshoal_1_1",
+   "wikiSlug": "item_inkbiter_1_wgshoal_1_1",
+   "group": "food",
+   "recipe": "草本清凉饮",
+   "inputs": [
+    {
+     "name": "小墨团",
+     "slug": "item_drop_inkbiter_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "甜腻黑水",
+     "slug": "item_drop_wgshoal_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "草本清凉饮",
+     "slug": "item_inkbiter_1_wgshoal_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_inkbiter_1_wgshoal_1_1"
+  },
+  {
+   "id": "wf_food_30",
+   "itemId": "ef_food_inkkirin_1_hscrane_1_1",
+   "wikiSlug": "item_inkkirin_1_hscrane_1_1",
+   "group": "food",
+   "recipe": "酥麻炸虫蛹",
+   "inputs": [
+    {
+     "name": "降劫雨露",
+     "slug": "item_drop_inkkirin_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "竹林虫蛹",
+     "slug": "item_drop_hscrane_1",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "酥麻炸虫蛹",
+     "slug": "item_inkkirin_1_hscrane_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_inkkirin_1_hscrane_1_1"
+  },
+  {
+   "id": "wf_food_31",
+   "itemId": "ef_food_jzmonk_1_hsmob_1_1",
+   "wikiSlug": "item_jzmonk_1_hsmob_1_1",
+   "group": "food",
+   "recipe": "陈皮拌笋",
+   "inputs": [
+    {
+     "name": "百年陈皮",
+     "slug": "item_drop_jzmonk_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "陈皮拌笋",
+     "slug": "item_jzmonk_1_hsmob_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_jzmonk_1_hsmob_1_1"
+  },
+  {
+   "id": "wf_food_32",
+   "itemId": "ef_food_jzmonk_1_mushbug_spmushroom1_1",
+   "wikiSlug": "item_jzmonk_1_mushbug_spmushroom1_1",
+   "group": "food",
+   "recipe": "僭越的蜜饼",
+   "inputs": [
+    {
+     "name": "百年陈皮",
+     "slug": "item_drop_jzmonk_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "菌王之尘",
+     "slug": "item_drop_mushbug_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "健谈的蘑菇",
+     "slug": "item_plant_grass_spmushroom_1",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "僭越的蜜饼",
+     "slug": "item_jzmonk_1_mushbug_spmushroom1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_jzmonk_1_mushbug_spmushroom1_1"
+  },
+  {
+   "id": "wf_food_33",
+   "itemId": "ef_food_klbuds_1_hsfly_1_1",
+   "wikiSlug": "item_klbuds_1_hsfly_1_1",
+   "group": "food",
+   "recipe": "洗灾秘剂",
+   "inputs": [
+    {
+     "name": "残影露滴",
+     "slug": "item_drop_klbuds_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "水灯虫的灯坠",
+     "slug": "item_drop_hsfly_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "洗灾秘剂",
+     "slug": "item_klbuds_1_hsfly_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_klbuds_1_hsfly_1_1"
+  },
+  {
+   "id": "wf_food_34",
+   "itemId": "ef_food_klcreatures_1_wgthorns_1_1",
+   "wikiSlug": "item_klcreatures_1_wgthorns_1_1",
+   "group": "food",
+   "recipe": "蓄石秘剂",
+   "inputs": [
+    {
+     "name": "影兽衔石",
+     "slug": "item_drop_klcreatures_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "天然气泡水",
+     "slug": "item_drop_wgthorns_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "蓄石秘剂",
+     "slug": "item_klcreatures_1_wgthorns_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_klcreatures_1_wgthorns_1_1"
+  },
+  {
+   "id": "wf_food_35",
+   "itemId": "ef_food_lbmob_1_dog_1_moss_1_1",
+   "wikiSlug": "item_lbmob_1_dog_1_moss_1_1",
+   "group": "food",
+   "recipe": "塞什卡风肉排",
+   "inputs": [
+    {
+     "name": "草籽干粉",
+     "slug": "item_drop_lbmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "荞花粉末",
+     "slug": "item_plant_moss_powder_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "塞什卡风肉排",
+     "slug": "item_lbmob_1_dog_1_moss_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_lbmob_1_dog_1_moss_1_1"
+  },
+  {
+   "id": "wf_food_36",
+   "itemId": "ef_food_lbmob_1_lbshamman_1_sp_1_1",
+   "wikiSlug": "item_lbmob_1_lbshamman_1_sp_1_1",
+   "group": "food",
+   "recipe": "软骨饼干",
+   "inputs": [
+    {
+     "name": "草籽干粉",
+     "slug": "item_drop_lbmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "软骨碎屑",
+     "slug": "item_drop_lbshamman_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "灰芦麦",
+     "slug": "item_plant_sp_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "软骨饼干",
+     "slug": "item_lbmob_1_lbshamman_1_sp_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_lbmob_1_lbshamman_1_sp_1_1"
+  },
+  {
+   "id": "wf_food_37",
+   "itemId": "ef_food_lbmob_1_moss_2_bottled_1",
+   "wikiSlug": "item_lbmob_1_moss_2_bottled_1",
+   "group": "food",
+   "recipe": "秘方醒神茶",
+   "inputs": [
+    {
+     "name": "草籽干粉",
+     "slug": "item_drop_lbmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "紫晶质瓶",
+     "slug": "item_glass_bottle",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "秘方醒神茶",
+     "slug": "item_lbmob_1_moss_2_bottled_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_lbmob_1_moss_2_bottled_1"
+  },
+  {
+   "id": "wf_food_38",
+   "itemId": "ef_food_lbshamman_1_agmelee_1_1",
+   "wikiSlug": "item_lbshamman_1_agmelee_1_1",
+   "group": "food",
+   "recipe": "速食骨汤",
+   "inputs": [
+    {
+     "name": "软骨碎屑",
+     "slug": "item_drop_lbshamman_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "坚硬异香石",
+     "slug": "item_drop_agmelee_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "速食骨汤",
+     "slug": "item_lbshamman_1_agmelee_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_lbshamman_1_agmelee_1_1"
+  },
+  {
+   "id": "wf_food_39",
+   "itemId": "ef_food_lbshield_1_slimeml_1_dog_1_1",
+   "wikiSlug": "item_lbshield_1_slimeml_1_dog_1_1",
+   "group": "food",
+   "recipe": "约翰老爹汉堡",
+   "inputs": [
+    {
+     "name": "苦涩麦粉",
+     "slug": "item_drop_lbshield_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "虫肉",
+     "slug": "item_drop_slimeml_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "兽肉",
+     "slug": "item_drop_dog_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "约翰老爹汉堡",
+     "slug": "item_lbshield_1_slimeml_1_dog_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_lbshield_1_slimeml_1_dog_1_1"
+  },
+  {
+   "id": "wf_food_40",
+   "itemId": "ef_food_mimicw_1_moss_1_moss_2_1",
+   "wikiSlug": "item_mimicw_1_moss_1_moss_2_1",
+   "group": "food",
+   "recipe": "开工日肉汤",
+   "inputs": [
+    {
+     "name": "虬兽的须",
+     "slug": "item_drop_mimicw_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "荞花粉末",
+     "slug": "item_plant_moss_powder_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "开工日肉汤",
+     "slug": "item_mimicw_1_moss_1_moss_2_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_mimicw_1_moss_1_moss_2_1"
+  },
+  {
+   "id": "wf_food_41",
+   "itemId": "ef_food_slimeml_1_agrange_1_moss_2_1",
+   "wikiSlug": "item_slimeml_1_agrange_1_moss_2_1",
+   "group": "food",
+   "recipe": "小蜜虫布丁",
+   "inputs": [
+    {
+     "name": "虫肉",
+     "slug": "item_drop_slimeml_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "高能异香石",
+     "slug": "item_drop_agrange_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "小蜜虫布丁",
+     "slug": "item_slimeml_1_agrange_1_moss_2_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_moss_powder_2"
+  },
+  {
+   "id": "wf_food_42",
+   "itemId": "ef_food_slimeml_1_erhound_1_agfly_1_1",
+   "wikiSlug": "item_slimeml_1_erhound_1_agfly_1_1",
+   "group": "food",
+   "recipe": "手撕虫肉",
+   "inputs": [
+    {
+     "name": "虫肉",
+     "slug": "item_drop_slimeml_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "刺鼻干肉",
+     "slug": "item_drop_erhound_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "中空异香石",
+     "slug": "item_drop_agfly_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "手撕虫肉",
+     "slug": "item_slimeml_1_erhound_1_agfly_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_slimeml_1_erhound_1_agfly_1_1"
+  },
+  {
+   "id": "wf_food_43",
+   "itemId": "ef_food_slwood_1_hshog_1_1",
+   "wikiSlug": "item_slwood_1_hshog_1_1",
+   "group": "food",
+   "recipe": "香焗兽肝",
+   "inputs": [
+    {
+     "name": "虫角嫩枝",
+     "slug": "item_drop_slwood_1",
+     "qty": 2,
+     "rate": null
+    },
+    {
+     "name": "球刺兽的肝脏",
+     "slug": "item_drop_hshog_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "香焗兽肝",
+     "slug": "item_slwood_1_hshog_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_slwood_1_hshog_1_1"
+  },
+  {
+   "id": "wf_food_44",
+   "itemId": "ef_food_sp_1_moss_1_agmelee_1_1",
+   "wikiSlug": "item_sp_1_moss_1_agmelee_1_1",
+   "group": "food",
+   "recipe": "枢纽区应急餐",
+   "inputs": [
+    {
+     "name": "荞花粉末",
+     "slug": "item_plant_moss_powder_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "坚硬异香石",
+     "slug": "item_drop_agmelee_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "灰芦麦",
+     "slug": "item_plant_sp_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "枢纽区应急餐",
+     "slug": "item_sp_1_moss_1_agmelee_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_moss_powder_1"
+  },
+  {
+   "id": "wf_food_45",
+   "itemId": "ef_food_sp_2_moss_2_agrange_1_1",
+   "wikiSlug": "item_sp_2_moss_2_agrange_1_1",
+   "group": "food",
+   "recipe": "爆辣腌渍水果",
+   "inputs": [
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "高能异香石",
+     "slug": "item_drop_agrange_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "苦叶椒",
+     "slug": "item_plant_sp_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "爆辣腌渍水果",
+     "slug": "item_sp_2_moss_2_agrange_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_moss_powder_2"
+  },
+  {
+   "id": "wf_food_46",
+   "itemId": "ef_food_wgshoal_1_grass_1_grass_2_1",
+   "wikiSlug": "item_wgshoal_1_grass_1_grass_2_1",
+   "group": "food",
+   "recipe": "小糖画",
+   "inputs": [
+    {
+     "name": "甜腻黑水",
+     "slug": "item_drop_wgshoal_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "锦草粉末",
+     "slug": "item_plant_grass_powder_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "芽针粉末",
+     "slug": "item_plant_grass_powder_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "小糖画",
+     "slug": "item_wgshoal_1_grass_1_grass_2_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_grass_powder_1"
+  },
+  {
+   "id": "wf_food_47",
+   "itemId": "ef_food_wgslime_1_hsmob_1_grass_2_1",
+   "wikiSlug": "item_wgslime_1_hsmob_1_grass_2_1",
+   "group": "food",
+   "recipe": "龙泡泡蔬菜冻",
+   "inputs": [
+    {
+     "name": "坚韧的水",
+     "slug": "item_drop_wgslime_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "芽针粉末",
+     "slug": "item_plant_grass_powder_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "龙泡泡蔬菜冻",
+     "slug": "item_wgslime_1_hsmob_1_grass_2_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_grass_powder_2"
+  },
+  {
+   "id": "wf_food_48",
+   "itemId": "ef_food_wgslime_1_wgthorns_1_1",
+   "wikiSlug": "item_wgslime_1_wgthorns_1_1",
+   "group": "food",
+   "recipe": "神秘气泡饮料",
+   "inputs": [
+    {
+     "name": "坚韧的水",
+     "slug": "item_drop_wgslime_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "天然气泡水",
+     "slug": "item_drop_wgthorns_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "神秘气泡饮料",
+     "slug": "item_wgslime_1_wgthorns_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_wgslime_1_wgthorns_1_1"
+  },
+  {
+   "id": "wf_food_49",
+   "itemId": "ef_food_wgthorns_1_hshog_1_hsmob_1_1",
+   "wikiSlug": "item_wgthorns_1_hshog_1_hsmob_1_1",
+   "group": "food",
+   "recipe": "油爆“双脆”",
+   "inputs": [
+    {
+     "name": "天然气泡水",
+     "slug": "item_drop_wgthorns_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "球刺兽的肝脏",
+     "slug": "item_drop_hshog_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "新笋",
+     "slug": "item_drop_hsmob_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "油爆“双脆”",
+     "slug": "item_wgthorns_1_hshog_1_hsmob_1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_wgthorns_1_hshog_1_hsmob_1_1"
+  },
+  {
+   "id": "wf_food_50",
+   "itemId": "ef_food_wgthorns_1_mushbug_spmushroom1_1",
+   "wikiSlug": "item_wgthorns_1_mushbug_spmushroom1_1",
+   "group": "food",
+   "recipe": "菌王之血",
+   "inputs": [
+    {
+     "name": "天然气泡水",
+     "slug": "item_drop_wgthorns_1",
+     "qty": 1,
+     "rate": null
+    },
+    {
+     "name": "菌王之尘",
+     "slug": "item_drop_mushbug_1",
+     "qty": 2,
+     "rate": null
+    },
+    {
+     "name": "健谈的蘑菇",
+     "slug": "item_plant_grass_spmushroom_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "菌王之血",
+     "slug": "item_wgthorns_1_mushbug_spmushroom1_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_wgthorns_1_mushbug_spmushroom1_1"
+  },
+  {
+   "id": "wf_powder_01",
+   "itemId": "ef_plant_grass_powder_1",
+   "wikiSlug": "item_plant_grass_powder_1",
+   "group": "powder",
+   "recipe": "锦草粉末",
+   "inputs": [
+    {
+     "name": "锦草",
+     "slug": "item_plant_grass_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "锦草粉末",
+     "slug": "item_plant_grass_powder_1",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_grass_powder_1"
+  },
+  {
+   "id": "wf_powder_02",
+   "itemId": "ef_plant_grass_powder_2",
+   "wikiSlug": "item_plant_grass_powder_2",
+   "group": "powder",
+   "recipe": "芽针粉末",
+   "inputs": [
+    {
+     "name": "芽针",
+     "slug": "item_plant_grass_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "芽针粉末",
+     "slug": "item_plant_grass_powder_2",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_grass_powder_2"
+  },
+  {
+   "id": "wf_powder_03",
+   "itemId": "ef_plant_grass_spc_powder_1",
+   "wikiSlug": "item_plant_grass_spc_powder_1",
+   "group": "powder",
+   "recipe": "蓬茸锦草粉末",
+   "inputs": [
+    {
+     "name": "蓬茸锦草",
+     "slug": "item_plant_grass_spc_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "蓬茸锦草粉末",
+     "slug": "item_plant_grass_spc_powder_1",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_grass_spc_powder_1"
+  },
+  {
+   "id": "wf_powder_04",
+   "itemId": "ef_plant_grass_spc_powder_2",
+   "wikiSlug": "item_plant_grass_spc_powder_2",
+   "group": "powder",
+   "recipe": "荆刺芽针粉末",
+   "inputs": [
+    {
+     "name": "荆刺芽针",
+     "slug": "item_plant_grass_spc_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "荆刺芽针粉末",
+     "slug": "item_plant_grass_spc_powder_2",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_grass_spc_powder_2"
+  },
+  {
+   "id": "wf_powder_05",
+   "itemId": "ef_plant_moss_powder_1",
+   "wikiSlug": "item_plant_moss_powder_1",
+   "group": "powder",
+   "recipe": "荞花粉末",
+   "inputs": [
+    {
+     "name": "荞花",
+     "slug": "item_plant_moss_1",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "荞花粉末",
+     "slug": "item_plant_moss_powder_1",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_moss_powder_1"
+  },
+  {
+   "id": "wf_powder_06",
+   "itemId": "ef_plant_moss_powder_2",
+   "wikiSlug": "item_plant_moss_powder_2",
+   "group": "powder",
+   "recipe": "柑实粉末",
+   "inputs": [
+    {
+     "name": "柑实",
+     "slug": "item_plant_moss_2",
+     "qty": 1,
+     "rate": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "柑实粉末",
+     "slug": "item_plant_moss_powder_2",
+     "qty": 2,
+     "rate": null
+    }
+   ],
+   "seconds": null,
+   "page": "item_plant_moss_powder_2"
+  }
+ ]
+}

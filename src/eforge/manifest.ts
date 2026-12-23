@@ -7,7 +7,7 @@ import { EFORGE_TECHNOLOGIES } from "./content/technologies";
 import { EFORGE_REGION_RULES } from "./content/region";
 
 export const EFORGE_PACK_ID = "eforge.core";
-export const EFORGE_PACK_VERSION = "0.3.0";
+export const EFORGE_PACK_VERSION = "0.4.0";
 export const EFORGE_FORMAT_VERSION = 6;
 
 /** 三个基地槽位（D9：复用上游 PlanetId 槽位，不新增 PlanetId）。 */
@@ -24,6 +24,10 @@ const ITEM_CATEGORY_IDS: Record<string, string> = {
   零件: "part",
   电池: "battery",
   液体: "fluid",
+  生物野获: "fauna",
+  野采原生植物: "forage",
+  种植作物: "crop",
+  作物变种: "crop_variant",
 };
 
 /** 电力节点规则（§4.4 / §4.7 表 C）：半径单位=格，运行时按 tileSize 折算。 */
@@ -83,6 +87,10 @@ export function buildEforgeManifest(): ContentPackManifest {
       { id: "part", name: "零件" },
       { id: "battery", name: "电池" },
       { id: "fluid", name: "液体" },
+      { id: "fauna", name: "生物野获" },
+      { id: "forage", name: "野采原生植物" },
+      { id: "crop", name: "种植作物" },
+      { id: "crop_variant", name: "作物变种" },
     ],
     items: EFORGE_ITEMS.map((item) => ({
       id: item.id,
