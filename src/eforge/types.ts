@@ -1,4 +1,4 @@
-import type { BuildingId, ItemId, PlanetId } from "../game/types";
+import type { PlanetId } from "../game/types";
 
 /** 内容分级：P0 首个可玩版本必须；P1 完整体验应有；P2 延后/占位。 */
 export type EforgeTier = "P0" | "P1" | "P2";
@@ -48,15 +48,15 @@ export interface EforgeRegionNodeRule {
   y: number;
   slot?: "home" | "verdant" | "prairie";
   outpostId?: string;
-  resource?: ItemId;
+  resource?: string;
   purity?: 1 | 2;
   requiredTechId?: string;
   name: string;
 }
 
 export interface EforgeExtractorRule {
-  buildingId: BuildingId;
-  accepts: { nodeType: "resource" | "geothermal"; resource?: ItemId }[];
+  buildingId: string;
+  accepts: { nodeType: "resource" | "geothermal"; resource?: string }[];
   powerDemandKw: number;
   baseRatePerMin: number;
   moduleAllowed?: boolean;
@@ -74,7 +74,7 @@ export interface EforgeLinkTierRule {
 }
 
 export interface EforgeGateRule {
-  buildingId: BuildingId;
+  buildingId: string;
   outputPorts: number;
   inputPorts: number;
   inputBufferSlots: number;
@@ -104,7 +104,7 @@ export interface EforgeEnvironmentFactorRule {
 }
 
 export interface EforgeEnvironmentEmitterRule {
-  buildingId: BuildingId;
+  buildingId: string;
   factor: string;
   radius: number;
   strength: number;
@@ -117,14 +117,19 @@ export interface EforgeEnvironmentRules {
 }
 
 export interface EforgePowerNodeRule {
-  buildingId: BuildingId;
+  buildingId: string;
+  /** 与其它节点自动连线的半径（格）。 */
   linkRadius: number;
+  /** 无线覆盖半径（格）；0 = 不覆盖。 */
   coverRadius: number;
+  /** 恒定发电 kW（协议核心 200 / 次级核心 100）。 */
   generateKw?: number;
+  /** 燃料发电建筑（热能池）：出力由燃料表与电网需求决定。 */
+  fuelGenerator?: boolean;
 }
 
 export interface EforgePowerFuelRule {
-  itemId: ItemId;
+  itemId: string;
   energyMj: number;
   maxOutputKw: number;
 }

@@ -7,6 +7,11 @@ import { getEforgeBaseSlots, isEforgeRules } from "../game/eforge/flags";
 import { BUILDINGS, CONSTRUCTION, ITEMS, RECIPES, TECHNOLOGIES, TECHNOLOGY_LIST, getBeltSpeed } from "../game/content";
 import { createInitialState } from "../game/engine";
 import { exportGame, importGame, loadGame, migrateGame, saveGame } from "../game/storage";
+import { EFORGE_BUILDINGS } from "./content/buildings";
+import { EFORGE_ITEMS } from "./content/items";
+import { EFORGE_RECIPES } from "./content/recipes";
+import { EFORGE_TECHNOLOGIES } from "./content/technologies";
+import { EFORGE_PACK_VERSION } from "./manifest";
 
 describe("M1 · Eforge 内容替换层与新开局壳", () => {
   let legacyState: ReturnType<typeof createInitialState>;
@@ -24,13 +29,17 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     expect(report.blockedPackIds).toEqual([]);
     expect(isEforgeRules()).toBe(true);
 
-    expect(Object.keys(ITEMS).sort()).toEqual(["ef_test_ore", "ef_test_part", "ef_test_powder"]);
-    expect(Object.keys(BUILDINGS)).toEqual(["ef_test_smelter"]);
-    expect(Object.keys(RECIPES)).toEqual(["ef_test_smelt"]);
-    expect(TECHNOLOGY_LIST.map((tech) => tech.id)).toEqual(["ef_t_basic"]);
-    expect(Object.keys(TECHNOLOGIES)).toEqual(["ef_t_basic"]);
+    expect(Object.keys(ITEMS).sort()).toEqual(EFORGE_ITEMS.map((item) => item.id).sort());
+    expect(Object.keys(BUILDINGS).sort()).toEqual(EFORGE_BUILDINGS.map((building) => building.id).sort());
+    expect(Object.keys(RECIPES).sort()).toEqual(EFORGE_RECIPES.map((recipe) => recipe.id).sort());
+    expect(TECHNOLOGY_LIST.map((tech) => tech.id).sort()).toEqual(EFORGE_TECHNOLOGIES.map((tech) => tech.id).sort());
+    expect(Object.keys(TECHNOLOGIES).sort()).toEqual(EFORGE_TECHNOLOGIES.map((tech) => tech.id).sort());
     // 传送带：只保留 Mk.I / Mk.II，速度覆写为 30/min、60/min（0.5、1 件/秒）
-    expect(CONSTRUCTION.map((entry) => String(entry.buildingId)).sort()).toEqual(["conveyor_belt_mk1", "conveyor_belt_mk2", "ef_test_smelter"]);
+    expect(CONSTRUCTION.map((entry) => String(entry.buildingId)).sort()).toEqual([
+      "conveyor_belt_mk1",
+      "conveyor_belt_mk2",
+      ...EFORGE_BUILDINGS.map((building) => building.id),
+    ].sort());
     expect(getBeltSpeed(1)).toBeCloseTo(0.5);
     expect(getBeltSpeed(2)).toBeCloseTo(1);
     expect(() => getBeltSpeed(3)).not.toThrow();
@@ -45,11 +54,15 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     expect(getVisibleConstructionIds()).toEqual([]);
 
     bootstrapEforgeContent();
-    expect(getVisibleItemIds().sort()).toEqual(["ef_test_ore", "ef_test_part", "ef_test_powder"]);
-    expect(getVisibleBuildingIds()).toEqual(["ef_test_smelter"]);
-    expect(getVisibleRecipeIds()).toEqual(["ef_test_smelt"]);
-    expect(getVisibleTechnologyIds()).toEqual(["ef_t_basic"]);
-    expect(getVisibleConstructionIds().sort()).toEqual(["conveyor_belt_mk1", "conveyor_belt_mk2", "ef_test_smelter"]);
+    expect(getVisibleItemIds().sort()).toEqual(EFORGE_ITEMS.map((item) => item.id).sort());
+    expect(getVisibleBuildingIds().sort()).toEqual(EFORGE_BUILDINGS.map((building) => building.id).sort());
+    expect(getVisibleRecipeIds().sort()).toEqual(EFORGE_RECIPES.map((recipe) => recipe.id).sort());
+    expect(getVisibleTechnologyIds().sort()).toEqual(EFORGE_TECHNOLOGIES.map((tech) => tech.id).sort());
+    expect(getVisibleConstructionIds().sort()).toEqual([
+      "conveyor_belt_mk1",
+      "conveyor_belt_mk2",
+      ...EFORGE_BUILDINGS.map((building) => building.id),
+    ].sort());
     const all = JSON.stringify([ITEMS, BUILDINGS, RECIPES, TECHNOLOGIES, CONSTRUCTION]);
     for (const legacyId of ["iron_ore", "iron_ingot", "arc_smelter", "matrix_lab", "universe_matrix", "conveyor_belt_mk3"]) {
       expect(all.includes(`"${legacyId}"`), `legacy id leaked: ${legacyId}`).toBe(false);
@@ -60,7 +73,7 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     const first = bootstrapEforgeContent();
     const second = bootstrapEforgeContent();
     expect(second).toBe(first);
-    expect(getVisibleItemIds()).toHaveLength(3);
+    expect(getVisibleItemIds()).toHaveLength(EFORGE_ITEMS.length);
   });
 
   it("eforge 新局：v48、无矿点实体、region 空态、只有 3 个基地槽位", () => {
@@ -74,13 +87,15 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     expect(state.eforge!.regionLevel).toBe(1);
     expect(state.eforge!.tokens).toBe(0);
     expect(state.research.completedTechIds).toEqual(["ef_t_basic"]);
-    expect(state.tray).toEqual({ ef_test_ore: 60 });
-    expect(state.planetTrays.home).toEqual({ ef_test_ore: 60 });
+    expect(state.tray).toEqual({ ef_originium_ore: 120, ef_amethyst_ore: 60, ef_blueiron_ore: 40 });
+    expect(state.planetTrays.home).toEqual({ ef_originium_ore: 120, ef_amethyst_ore: 60, ef_blueiron_ore: 40 });
     expect(state.planetTrays.verdant).toEqual({});
     expect(state.planetTrays.prairie).toEqual({});
-    expect(state.contentPacks).toEqual([{ id: "eforge.core", version: "0.1.0" }]);
-    expect(state.construction.ef_test_smelter).toBe(2);
-    expect(state.construction.conveyor_belt_mk1).toBe(10);
+    expect(state.contentPacks).toEqual([{ id: "eforge.core", version: EFORGE_PACK_VERSION }]);
+    expect(state.construction.ef_core).toBe(1);
+    expect(state.construction.ef_heatpool).toBe(1);
+    expect(state.construction.ef_smelter).toBe(2);
+    expect(state.construction.conveyor_belt_mk1).toBe(20);
     // 基地槽位：只用 home / verdant / prairie 三个已有 PlanetId 槽位
     expect(getEforgeBaseSlots().map((slot) => slot.planetId)).toEqual(["home", "verdant", "prairie"]);
     expect(getEforgeBaseSlots().map((slot) => slot.slot)).toEqual(["home", "verdant", "prairie"]);
@@ -97,7 +112,7 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     const migrated = migrateGame(JSON.parse(JSON.stringify(state)));
     expect(migrated?.version).toBe(48);
     expect(migrated?.eforge?.region.unlockedBaseSlots).toBe(1);
-    expect(migrated?.contentPacks).toEqual([{ id: "eforge.core", version: "0.1.0" }]);
+    expect(migrated?.contentPacks).toEqual([{ id: "eforge.core", version: EFORGE_PACK_VERSION }]);
   });
 
   it("eforge 存档写出/读回往返保留 eforge 段", () => {
@@ -105,13 +120,13 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     const state = createEforgeInitialState();
     state.eforge!.tokens = 42;
     state.eforge!.region.extractors.res_originium_1 = { siteId: "res_originium_1", buildingId: "ef_miner", enabled: true, progress: 0.25, buffer: 3 };
-    state.eforge!.region.links.push({ id: "link_1", kind: "logistics", tier: 1, enabled: true, from: { kind: "site", siteId: "res_originium_1" }, to: { kind: "base", slot: "home", gateId: "gate_1" }, itemId: "ef_test_ore", acc: 12345 });
+    state.eforge!.region.links.push({ id: "link_1", kind: "logistics", tier: 1, enabled: true, from: { kind: "site", siteId: "res_originium_1" }, to: { kind: "base", slot: "home", gateId: "gate_1" }, itemId: "ef_originium_ore", acc: 12345 });
     const result = saveGame(state);
     expect(result.success).toBe(true);
     const loaded = loadGame();
     expect(loaded?.state.version).toBe(48);
     expect(loaded?.state.eforge?.tokens).toBe(42);
-    expect(loaded?.state.eforge?.region.links[0]).toMatchObject({ id: "link_1", itemId: "ef_test_ore", acc: 12345 });
+    expect(loaded?.state.eforge?.region.links[0]).toMatchObject({ id: "link_1", itemId: "ef_originium_ore", acc: 12345 });
     expect(loaded?.state.eforge?.region.extractors.res_originium_1.buffer).toBe(3);
     const roundtrip = importGame(exportGame(state));
     expect(roundtrip?.version).toBe(48);

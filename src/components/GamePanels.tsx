@@ -2859,22 +2859,29 @@ export function CargoCursor({ cargo, x, y }: { cargo: CargoStack | null; x: numb
   );
 }
 
-export function BuildingPlacementCursor({ buildingId, count, x, y }: {
+export function BuildingPlacementCursor({ buildingId, count, x, y, blocked = false, blockedLabel }: {
   buildingId: BuildingId | null;
   count: PlacementCount;
   x: number;
   y: number;
+  blocked?: boolean;
+  blockedLabel?: string;
 }) {
   if (!buildingId) return null;
   const building = getBuilding(buildingId);
   const previewTiles = Array.from({ length: count }, (_, index) => index);
   return (
-    <div className="building-placement-cursor" style={{ transform: `translate3d(${x + 16}px, ${y + 16}px, 0)` }}>
-      <div className="building-placement-array" aria-hidden="true">
+    <div
+      className={`building-placement-cursor${blocked ? " building-placement-cursor--blocked" : ""}`}
+      data-placement-blocked={blocked ? "true" : "false"}
+      style={{ transform: `translate3d(${x + 16}px, ${y + 16}px, 0)`, ...(blocked ? { outline: "2px solid #e0574a", borderRadius: 8, background: "rgba(224, 87, 74, 0.18)" } : {}) }}
+    >
+      <div className="building-placement-array" aria-hidden="true" style={blocked ? { filter: "sepia(1) saturate(6) hue-rotate(-38deg)", opacity: 0.9 } : undefined}>
         {previewTiles.map((index) => <i key={index}>{constructionBuildIcon(buildingId)}</i>)}
       </div>
-      <span>{building.name}</span>
-      <strong>阵列 ×{count}</strong>
+      <span style={blocked ? { color: "#ff9b8f" } : undefined}>{building.name}</span>
+      <strong>{blocked ? "不可放置" : `阵列 ×${count}`}</strong>
+      {blocked && blockedLabel ? <em className="building-placement-blocked-label" style={{ fontStyle: "normal", color: "#ffb3a8", maxWidth: 260, whiteSpace: "normal" }}>{blockedLabel}</em> : null}
     </div>
   );
 }

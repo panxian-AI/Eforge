@@ -43,6 +43,10 @@ import { CanvasBeltLayer, type CanvasBeltLayerHandle } from "./components/Canvas
 import { CanvasMiniMap, type CanvasMiniMapHandle } from "./components/CanvasMiniMap";
 import { BlueprintWorkspace, CanvasRegionEditor, CanvasRegionLayer, CanvasSelectionTools, PendingBlueprintLayer, SelectionToolbar, type CanvasRegionRectangle, type CanvasRegionResizeHandle } from "./components/BlueprintWorkspace";
 import { CanvasInteractionOverlay, type CanvasClickConnectionPreview, type CanvasConnectionPreviewTone } from "./components/CanvasInteractionOverlay";
+import { EforgeHud } from "./components/eforge/EforgeHud";
+import { EforgeZoneLayer } from "./components/eforge/EforgeZoneLayer";
+import { isEforgeRules } from "./game/eforge/flags";
+import { isBuildableWithExtraCores, isEforgeCoreBuilding } from "./game/eforge/zone";
 import { GAME_DIALOG_CLOSED_EVENT, useGameDialog } from "./components/GameDialogProvider";
 import type {
   StarMapBatchActionResult,
@@ -223,6 +227,7 @@ import {
   setEnergyMode,
   setEntitiesInteractionLocked,
   setEntityGenerationPriority,
+  setEntityEnabled,
   setEntityPowerGrid,
   setEntityPowerPriority,
   setRecipeFocus,
@@ -18380,6 +18385,16 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
     return true;
   }, [getFactoryConnectionReadState, isValidConnection]);
 
+  const eforgePlacementGuard = useCallback((client: { x: number; y: number }) => {
+    if (!isEforgeRules() || !placement) return null;
+    const flow = screenToFlowPosition({ x: client.x, y: client.y });
+    const position = { x: Math.round(flow.x / FLOW_GRID) * FLOW_GRID, y: Math.round(flow.y / FLOW_GRID) * FLOW_GRID };
+    const current = gameRef.current;
+    const extraCores = isEforgeCoreBuilding(placement) ? [{ x: position.x, y: position.y }] : [];
+    if (isBuildableWithExtraCores(current, current.activePlanetId, position.x, position.y, extraCores)) return null;
+    return { blocked: true, label: "需在集成核心区域内建造（可放置次级核心扩展辖区）" };
+  }, [placement, screenToFlowPosition]);
+
   const handleCanvasPointerPosition = useCallback((point: { x: number; y: number }) => {
     pointerRef.current = point;
     const preview = clickConnectionPreviewRef.current;
@@ -22587,6 +22602,13 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         onOpenStarMap={() => { if (starMapOpen) closeAllWorkspaces(); else openCommandWorkspace("star-map"); setNotice(null); }}
       />
       </RuntimeRenderProfile>
+      {isEforgeRules() ? <EforgeHud
+        state={game}
+        onSwitchBase={(planetId) => { onPlanetChange(planetId); }}
+        onLockedBaseClick={(_planetId, reason) => setNotice(reason)}
+        selectedEntityId={selectedEntityIds.length === 1 ? selectedEntityIds[0] : null}
+        onToggleEntity={(entityId, enabled) => { commitGame((current) => setEntityEnabled(current, entityId, enabled)); }}
+      /> : null}
       {nativePlayerAuthorityOwnsRuntime ? <NativeMobileGameShell
         enabled={nextMobileShell}
         layout={compactLayout}
@@ -23348,6 +23370,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
                 onSelect={(regionId) => { setSelectedRegionId(regionId); setRegionMode(false); }}
                 onResizeStart={onRegionResizeStart}
               />
+              {isEforgeRules() ? <EforgeZoneLayer state={game} planetId={factoryCanvasPlanetId} /> : null}
               {alignmentGuides.x != null ? <i className="alignment-guide alignment-guide--vertical" style={{ left: alignmentGuides.x }} /> : null}
               {alignmentGuides.y != null ? <i className="alignment-guide alignment-guide--horizontal" style={{ top: alignmentGuides.y }} /> : null}
             </ViewportPortal>
@@ -25078,6 +25101,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         clickConnectionTone={clickConnectionTone}
         clickConnectionSnapPoint={clickConnectionSnapPoint}
         connectionHint={connectionHint}
+        placementGuard={isEforgeRules() ? eforgePlacementGuard : null}
         onPointerPosition={handleCanvasPointerPosition}
       />
       {!nativePlayerAuthorityOwnsRuntime ? <SpeedrunStatusPanel game={game} /> : null}

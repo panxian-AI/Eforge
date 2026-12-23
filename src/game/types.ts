@@ -977,6 +977,8 @@ export interface FactoryEntity {
   energyMode?: EnergyMode;
   powerGridId?: PowerGridId;
   powerPriority?: PowerPriority;
+  /** Eforge：设备开关（undefined = 开启；false = 关闭，不耗电、不运转）。 */
+  eforgeEnabled?: boolean;
   generationPriority?: PowerPriority;
   resourceRemaining?: number;
   resourceCapacity?: number;

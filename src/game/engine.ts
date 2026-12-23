@@ -1,4 +1,14 @@
 import { addContentPackResources, getTechnologyMultiplier, isRecipeTechnologyAvailable } from "./contentRules";
+import { isEforgeBaseSlot, isEforgeBaseSlotUnlocked, isEforgeRules } from "./eforge/flags";
+import { isEforgeEntityCovered, isEforgePowerNode, runEforgePowerStep } from "./eforge/power";
+import { preparePowerDemands, runRegionPhase, type EforgeRegionPowerDemand } from "./eforge/region";
+import {
+  canMoveEntitiesWithinZones,
+  getCorePlacementBlockReason,
+  getCoreRemovalBlockReason,
+  isBuildableWithExtraCores,
+  isEforgeCoreBuilding,
+} from "./eforge/zone";
 import {
   BUILDINGS,
   CONSTRUCTION,
@@ -278,6 +288,7 @@ function copyState(state: GameState, records?: { entities: FactoryEntity[]; belt
   ])) as GameState["planetTrays"];
   return {
     ...state,
+    ...(state.eforge ? { eforge: structuredClone(state.eforge) } : {}),
     entities: records?.entities ?? state.entities.map(cloneFactoryEntity),
     belts: records?.belts ?? state.belts.map((belt) => ({ ...belt })),
     canvasBookmarks: state.canvasBookmarks.map((bookmark) => ({ ...bookmark, viewport: { ...bookmark.viewport } })),
@@ -1442,6 +1453,14 @@ export function getEntityPowerFactor(state: GameState, entity: FactoryEntity, lo
   // made otherwise healthy interstellar routes alternate between no-power
   // and all-vessels-busy diagnostics.
   if (entity.buildingId === "orbital_collector") return 1;
+  if (isEforgeRules()) {
+    if (isEforgePowerNode(entity)) return 1;
+    if (!isEntityInPowerCoverage(state, entity, lookup)) return 0;
+    if (typeof entity.powerFactor === "number" && Number.isFinite(entity.powerFactor)) {
+      return Math.max(0, Math.min(1, entity.powerFactor));
+    }
+    return getPowerGridMetrics(state, entity.planetId, getEntityPowerGridId(entity)).powerFactor;
+  }
   if (!isEntityInPowerCoverage(state, entity, lookup)) return 0;
   if (typeof entity.powerFactor === "number" && Number.isFinite(entity.powerFactor)) {
     return Math.max(0, Math.min(1, entity.powerFactor));
@@ -4025,6 +4044,10 @@ function powerCoverageLabel(state: GameState, entity: FactoryEntity, lookup?: En
 }
 
 export function isEntityInPowerCoverage(state: GameState, entity: FactoryEntity, lookup?: EntityStatusLookup): boolean {
+  if (isEforgeRules()) {
+    if (isEforgePowerNode(entity)) return true;
+    return isEforgeEntityCovered(state, entity);
+  }
   if (entity.kind === "power" || (entity.buildingId === "ray_receiver" && entity.recipeId === "ray_power")) return true;
   return gridHasPowerSource(state, entity, lookup);
 }
@@ -5619,6 +5642,13 @@ function runMachines(
     entity.powerFactor = allocatedPowerFactor === undefined
       ? undefined
       : round(allocatedPowerFactor, 4);
+    if (isEforgeRules() && entity.eforgeEnabled === false) {
+      // Eforge 设备开关：关闭时不运转、不耗电（进度冻结）。
+      entity.powerFactor = 0;
+      entity.utilization = 0;
+      entity.productionRate = 0;
+      continue;
+    }
     if (recipe.id === "matrix_research" && !hasActiveResearch(state)) {
       entity.progress = 0;
       entity.utilization = 0;
@@ -7322,12 +7352,23 @@ export function runPlanetSimulationPhase(
   batchPowerStorage = true,
   batchConstructionAutomation = true,
   contractExperiment?: SimulationContractExperiment,
+  eforgeRegionPower?: EforgeRegionPowerDemand,
 ): SimulationPlanetPhaseResult {
   const phaseLookup = lookup ?? createSimulationLookupContext(state, profiler);
   if (!lookup) ensureDynamicRouteLookup(state, phaseLookup);
   const baselineProduced = { ...state.totalProduced };
   let subsystemStartedAt = profiler ? profileNow() : 0;
-  const gridPlans = POWER_GRID_IDS.map((gridId) => calculatePower(state, seconds, planetId, gridId, reception, phaseLookup, profiler));
+  const eforgeMode = isEforgeRules();
+  const planetPhaseEntities = phaseLookup.entitiesByPlanet.get(planetId) ?? [];
+  let gridPlans: PowerPlan[] = [];
+  let power: PowerPlan;
+  if (eforgeMode) {
+    // C2：eforge 模式跳过上游星球电网汇总，改用 Eforge 电力子系统（节点/覆盖/热能池/优先级）。
+    power = runEforgePowerStep(state, planetId, seconds, planetPhaseEntities, eforgeRegionPower);
+  } else {
+    gridPlans = POWER_GRID_IDS.map((gridId) => calculatePower(state, seconds, planetId, gridId, reception, phaseLookup, profiler));
+    power = combinePowerPlans(gridPlans);
+  }
   const isolatedConstructionPowerByGrid = new Map<PowerGridId, IsolatedConstructionPowerSample>();
   if (contractExperiment?.isolateConstructionAutomation) {
     for (const gridPlan of gridPlans) {
@@ -7337,7 +7378,6 @@ export function runPlanetSimulationPhase(
       );
     }
   }
-  const power = combinePowerPlans(gridPlans);
   // Grid inventory is reported before facilities run. A tap may mutate the
   // state between grids, so keep its live readers and the independent oracle.
   const gridInventory = batchPowerStorage && !contractExperiment?.onPowerPlan
@@ -7393,7 +7433,21 @@ export function runPlanetSimulationPhase(
       coverageRadius: POWER_SUPPLY_RADIUS,
     };
   }
-  runPowerFacilities(
+  if (eforgeMode) {
+    const gridId: PowerGridId = "grid-a";
+    state.powerGridMetrics[planetId][gridId] = {
+      ...emptyPowerGridMetrics(gridId),
+      gridId,
+      generationKw: round(power.generationKw, 2),
+      demandKw: round(power.demandKw, 2),
+      powerFactor: round(power.factor, 4),
+      thermalGenerationKw: round(power.thermalGenerationKw, 2),
+      connectedEntities: power.connectedEntities,
+      disconnectedEntities: power.disconnectedEntities,
+      generatorCount: power.generatorCount,
+    };
+  }
+  if (!eforgeMode) runPowerFacilities(
     state,
     seconds,
     power,
@@ -7840,6 +7894,9 @@ function simulateStep(
   subsystemStartedAt = profiler ? profileNow() : 0;
   const reception = calculateDysonReception(state);
   if (profiler) profiler.dysonMs += profileNow() - subsystemStartedAt;
+  const eforgeMode = isEforgeRules();
+  // 固定顺序：preparePowerDemands → 各基地 step → runRegionPhase（§4.2；M2 区域相位为空）。
+  const regionPowerDemands = eforgeMode ? preparePowerDemands(state) : undefined;
   const powerByPlanet = new Map<PlanetId, PowerPlan>();
   for (const planet of PLANET_LIST) {
     const result = runPlanetSimulationPhase(
@@ -7853,9 +7910,11 @@ function simulateStep(
       batchPowerStorage,
       batchConstructionAutomation,
       contractExperiment,
+      regionPowerDemands?.get(planet.id),
     );
     powerByPlanet.set(planet.id, result.powerPlan);
   }
+  if (eforgeMode) runRegionPhase(state, seconds);
   if (state.mode === "normal" && state.orbitalStation.status !== "locked") {
     settleOrbitalCargoTerminals(state, seconds, lookup?.orbitalCargoTerminals);
   }
@@ -9121,7 +9180,11 @@ export function colonizePlanet(state: GameState, planetId: PlanetId): GameState 
 
 export function setActivePlanet(state: GameState, planetId: PlanetId): GameState {
   const planet = PLANET_LIST.find((candidate) => candidate.id === planetId);
-  if (!planet || !isStarSystemUnlocked(state, planet.systemId) || !isPlanetColonized(state, planetId) || state.activePlanetId === planetId) return state;
+  if (!planet || state.activePlanetId === planetId) return state;
+  if (isEforgeRules()) {
+    // Eforge：可切换的槽位只有 3 个基地；前哨槽位需 `unlockedBaseSlots` 解锁（M2 仅主基地）。
+    if (!isEforgeBaseSlot(planetId) || !isEforgeBaseSlotUnlocked(state, planetId)) return state;
+  } else if (!isStarSystemUnlocked(state, planet.systemId) || !isPlanetColonized(state, planetId)) return state;
   const next = copyState(state);
   next.planetTrays[next.activePlanetId] = { ...next.tray };
   next.activePlanetId = planetId;
@@ -9577,6 +9640,18 @@ function createBlueprintDeploymentPlan(
   const compatible = (blueprint.entities.length > 0 || matches.resolved.length > 0) &&
     !hasInternalExactOverlap &&
     blueprint.entities.every((entity) => canPlaceBuildingOnPlanet(entity.buildingId, planetId, state)) &&
+    (!isEforgeRules() || (() => {
+      // C5：蓝图内所有实体须落在既有核心辖区或本次新放置核心的辖区内。
+      const newCorePositions = blueprint.entities.filter((entity) => isEforgeCoreBuilding(entity.buildingId)).map((entity) => {
+        const offset = transformBlueprintOffset(entity.offset, rotation, mirror);
+        return { x: position.x + offset.x, y: position.y + offset.y };
+      });
+      return blueprint.entities.every((entity) => {
+        if (isEforgeCoreBuilding(entity.buildingId)) return true;
+        const offset = transformBlueprintOffset(entity.offset, rotation, mirror);
+        return isBuildableWithExtraCores(state, planetId, position.x + offset.x, position.y + offset.y, newCorePositions);
+      });
+    })()) &&
     blueprint.entities.filter((entity) => entity.buildingId === "space_station_construction_launcher").length <= 1 &&
     !(blueprint.entities.some((entity) => entity.buildingId === "space_station_construction_launcher") &&
       state.entities.some((entity) => entity.planetId === planetId && entity.buildingId === "space_station_construction_launcher")) &&
@@ -9616,6 +9691,17 @@ export function getBlueprintPlacementPreview(
   const blockedReason = !plan.compatible && geothermalCount > 0 &&
     getPlanetIndustrialProfile(state, plan.planetId).geothermalMultiplier <= 0
     ? `地热发电站只能部署在有地热资源的行星；当前${getPlanet(plan.planetId).name}不兼容`
+    : !plan.compatible && isEforgeRules() && (() => {
+      const newCores = plan.blueprint.entities.filter((entity) => isEforgeCoreBuilding(entity.buildingId)).map((entity) => {
+        const offset = transformBlueprintOffset(entity.offset, plan.rotation, plan.mirror);
+        return { x: position.x + offset.x, y: position.y + offset.y };
+      });
+      return plan.blueprint.entities.some((entity) => {
+        if (isEforgeCoreBuilding(entity.buildingId)) return false;
+        const offset = transformBlueprintOffset(entity.offset, plan.rotation, plan.mirror);
+        return !isBuildableWithExtraCores(state, plan.planetId, position.x + offset.x, position.y + offset.y, newCores);
+      });
+    })() ? "需在集成核心区域内建造（可放置次级核心扩展辖区）"
     : !plan.compatible ? "放置位置、行星或资源锚点已不兼容" : undefined;
   return {
     matchedResourceAnchors: plan.matches.resolved.length,
@@ -10043,6 +10129,8 @@ export function hasExactEntityPositionOverlap(
     if (occupied.has(key)) return true;
     occupied.add(key);
   }
+  // C5：eforge 模式下拖拽/批量移动同样受核心辖区约束（移动核心会带着辖区一起移动）。
+  if (isEforgeRules() && !canMoveEntitiesWithinZones(state, state.activePlanetId, positions)) return true;
   return false;
 }
 
@@ -10376,6 +10464,12 @@ export function canPlaceBuildingOnPlanet(buildingId: BuildingId, planetId: Plane
 
 export function placeBuilding(state: GameState, buildingId: BuildingId, position: { x: number; y: number }, count = 1): GameState {
   const building = getBuilding(buildingId);
+  if (isEforgeRules()) {
+    // C5：放置必须落在集成核心区域（核心辖区并集）内；核心自身落点即建辖区。画布无边界。
+    const extraCores = isEforgeCoreBuilding(buildingId) ? [{ x: position.x, y: position.y }] : [];
+    if (!isBuildableWithExtraCores(state, state.activePlanetId, position.x, position.y, extraCores)) return state;
+    if (getCorePlacementBlockReason(state, state.activePlanetId, buildingId)) return state;
+  }
   const singleEntityMegastructure = buildingId === "micro_black_hole_connector" || buildingId === "time_warp_device" || buildingId === "orbital_cargo_terminal";
   const requested = singleEntityMegastructure ? 1 : count;
   const stackCheck = getBuildingStackAdditionCheck(0, requested, building.name);
@@ -15174,6 +15268,24 @@ export function setEntityPowerPriority(state: GameState, entityId: string, prior
   };
 }
 
+/** Eforge：设备开关（enabled=false 时需求为 0、不运转）。 */
+export function setEntityEnabled(state: GameState, entityId: string, enabled: boolean): GameState {
+  const target = state.entities.find((entity) => entity.id === entityId);
+  if (!target || target.interactionLocked) return state;
+  if ((target.eforgeEnabled ?? true) === enabled) return state;
+  return {
+    ...state,
+    entities: state.entities.map((entity) => {
+      if (entity.id !== entityId) return entity;
+      if (enabled) {
+        const { eforgeEnabled: _removed, ...rest } = entity;
+        return rest;
+      }
+      return { ...entity, eforgeEnabled: false };
+    }),
+  };
+}
+
 export function setEntityGenerationPriority(state: GameState, entityId: string, priority: PowerPriority): GameState {
   const target = state.entities.find((entity) => entity.id === entityId);
   if (![1, 2, 3].includes(priority) || !target || target.interactionLocked || (target.kind !== "power" && target.buildingId !== "ray_receiver")) return state;
@@ -15194,6 +15306,7 @@ export function setSplitterMode(state: GameState, entityId: string, mode: "balan
 export function removeEntity(state: GameState, entityId: string, count?: number): GameState {
   const entity = state.entities.find((item) => item.id === entityId);
   if (!entity || entity.interactionLocked) return state;
+  if (isEforgeRules() && isEforgeCoreBuilding(entity.buildingId) && getCoreRemovalBlockReason(state, entityId)) return state;
   if (entity.kind === "vein") {
     if (!entity.resourceId || entity.minerCount < 1) return state;
     const requested = count === undefined ? entity.minerCount : Math.max(1, Math.floor(count));

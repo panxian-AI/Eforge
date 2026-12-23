@@ -24,6 +24,8 @@ interface CanvasInteractionOverlayProps {
   clickConnectionTone: CanvasConnectionPreviewTone;
   clickConnectionSnapPoint: { x: number; y: number } | null;
   connectionHint: CanvasConnectionHint | null;
+  /** Eforge：放置位置校验（辖区外返回 blocked + 提示文案）。 */
+  placementGuard?: ((client: { x: number; y: number }) => { blocked: boolean; label?: string } | null) | null;
   onPointerPosition?: (point: { x: number; y: number }) => void;
 }
 
@@ -63,6 +65,7 @@ export const CanvasInteractionOverlay = memo(function CanvasInteractionOverlay({
   clickConnectionTone,
   clickConnectionSnapPoint,
   connectionHint,
+  placementGuard = null,
   onPointerPosition,
 }: CanvasInteractionOverlayProps) {
   const [pointer, setPointer] = useState(() => ({
@@ -88,9 +91,11 @@ export const CanvasInteractionOverlay = memo(function CanvasInteractionOverlay({
 
   if (!active) return null;
   const previewPointer = clickConnectionSnapPoint ?? pointer;
+  const placementCheck = placement && placementGuard ? placementGuard(pointer) : null;
+  const placementBlocked = placementCheck?.blocked === true;
   return <>
     {clickConnectionPreview ? <ClickConnectionPreview preview={clickConnectionPreview} pointer={previewPointer} tone={clickConnectionTone} /> : null}
-    <BuildingPlacementCursor buildingId={cargo ? null : placement} count={placementCount} x={pointer.x} y={pointer.y} />
+    <BuildingPlacementCursor buildingId={cargo ? null : placement} count={placementCount} x={pointer.x} y={pointer.y} blocked={placementBlocked} blockedLabel={placementCheck?.label} />
     {!cargo && !placement && nativePlacementLabel ? <div
       className="building-placement-cursor"
       data-native-placement-cursor="true"

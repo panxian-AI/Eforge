@@ -16,7 +16,10 @@ export interface EforgeTechDef {
 /** 工业计划分组（科技页按此折叠）。 */
 export const EFORGE_TECH_GROUPS = ["基础工业", "武陵工业", "拓展"] as const;
 
-/** M1：仅初始已完成的「基础工业·一期」。M4 起按 §4.9 扩充到 19 节点。 */
+/**
+ * M2：基础工业一期（初始已完成）+ 电力二期（次级核心前置）。
+ * M4 起按 §4.9 扩充到 19 节点；成本均为占位，研究数据物品在 M4 加入。
+ */
 export const EFORGE_TECHNOLOGIES: EforgeTechDef[] = [
   {
     id: "ef_t_basic",
@@ -26,7 +29,44 @@ export const EFORGE_TECHNOLOGIES: EforgeTechDef[] = [
     tier: 0,
     prerequisites: [],
     costs: [],
+    unlocks: ["ef_core", "ef_heatpool", "ef_relay", "ef_pole", "ef_smelter", "ef_crusher", "ef_smelt_blueiron_ingot", "ef_smelt_amethyst_fiber", "ef_smelt_crystal_shell", "ef_crush_originium_powder", "ef_crush_amethyst_powder", "ef_crush_blueiron_powder"],
     version: "base",
     source: "verified",
+  },
+  {
+    id: "ef_t_parts",
+    name: "零件加工",
+    group: "基础工业",
+    summary: "配件机、塑形机、四种零件/瓶。",
+    tier: 1,
+    prerequisites: ["ef_t_basic"],
+    costs: [],
+    unlocks: ["ef_parts", "ef_parts_amethyst", "ef_parts_iron"],
+    version: "base",
+    source: "placeholder",
+  },
+  {
+    id: "ef_t_pack",
+    name: "封装工艺",
+    group: "基础工业",
+    summary: "封装机、低/中/高容谷地电池、工业爆炸物。",
+    tier: 1,
+    prerequisites: ["ef_t_basic"],
+    costs: [],
+    unlocks: ["ef_packager", "ef_pack_low_battery", "ef_pack_mid_battery"],
+    version: "base",
+    source: "placeholder",
+  },
+  {
+    id: "ef_t_power2",
+    name: "电力·二期",
+    group: "基础工业",
+    summary: "电力线 Mk.II、地热发电站、次级核心。",
+    tier: 1,
+    prerequisites: ["ef_t_basic"],
+    costs: [],
+    unlocks: ["ef_secondary_core"],
+    version: "base",
+    source: "placeholder",
   },
 ];

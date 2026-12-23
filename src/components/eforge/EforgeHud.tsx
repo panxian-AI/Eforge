@@ -1,0 +1,79 @@
+import type { CSSProperties } from "react";
+import type { GameState, PlanetId } from "../../game/types";
+import { getBuilding } from "../../game/content";
+import { getEforgeBaseSlotByPlanetId } from "../../game/eforge/flags";
+import { getEforgePowerReadModel, isEforgePowerNode } from "../../game/eforge/power";
+import { BaseSwitcher } from "./BaseSwitcher";
+
+export interface EforgeHudProps {
+  state: GameState;
+  onSwitchBase: (planetId: PlanetId) => void;
+  onLockedBaseClick?: (planetId: PlanetId, reason: string) => void;
+  selectedEntityId?: string | null;
+  onToggleEntity?: (entityId: string, enabled: boolean) => void;
+}
+
+/**
+ * Eforge 顶部 HUD（M2）：基地切换 + 当前基地电网读数（overlay 读数）+ 选中设备开关。
+ * 仅展示派生读数（不落盘）。
+ */
+export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity }: EforgeHudProps) {
+  const base = getEforgeBaseSlotByPlanetId(state.activePlanetId);
+  const readModel = getEforgePowerReadModel(state, state.activePlanetId);
+  const { plan } = readModel;
+  const percent = Math.round(Math.max(0, Math.min(1, plan.factor)) * 100);
+  const selected = selectedEntityId ? state.entities.find((entity) => entity.id === selectedEntityId) : undefined;
+  const selectedBuilding = selected?.buildingId ? getBuilding(selected.buildingId) : undefined;
+  const canToggle = Boolean(selected && selected.kind === "machine" && onToggleEntity);
+  const enabled = selected?.eforgeEnabled !== false;
+  return (
+    <div
+      className="eforge-hud nodrag nopan"
+      data-eforge-hud="true"
+      style={{ position: "fixed", top: 64, left: 12, zIndex: 40, display: "flex", flexDirection: "column", gap: 6, maxWidth: 420, pointerEvents: "auto" } as CSSProperties}
+    >
+      <div style={{ display: "flex", gap: 6, alignItems: "center", background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 8px", color: "#d8efea", fontSize: 12 }}>
+        <span style={{ fontWeight: 700, color: "#8fd6c8" }}>{base?.name ?? "主基地"}</span>
+        <BaseSwitcher state={state} onSwitch={onSwitchBase} onLockedClick={onLockedBaseClick} />
+      </div>
+      <div
+        className="eforge-power-readout"
+        data-eforge-power-readout="true"
+        data-power-factor={percent}
+        style={{ background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 10px", color: "#d8efea", fontSize: 12, display: "flex", flexWrap: "wrap", gap: "4px 12px" }}
+      >
+        <span>电网 <strong>{plan.networks.length}</strong> 张</span>
+        <span>发电 <strong>{plan.generationKw.toFixed(1)}</strong> kW</span>
+        <span>需求 <strong>{plan.demandKw.toFixed(1)}</strong> kW</span>
+        <span style={{ color: percent >= 100 ? "#8fd6c8" : "#f0b35a" }}>供电 <strong>{percent}%</strong></span>
+        {plan.disconnectedEntities > 0 ? <span style={{ color: "#f07a6a" }}>未接入 <strong>{plan.disconnectedEntities}</strong> 台</span> : null}
+        {plan.networks.length === 0 && state.entities.some((entity) => entity.planetId === state.activePlanetId) ? <span style={{ color: "#f07a6a" }}>未放置协议核心：全部设备未接入电网</span> : null}
+      </div>
+      {selected && selectedBuilding ? (
+        <div
+          className="eforge-selected-readout"
+          data-eforge-selected-readout="true"
+          style={{ background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 10px", color: "#d8efea", fontSize: 12, display: "flex", alignItems: "center", gap: 10 }}
+        >
+          <span>{selectedBuilding.name}</span>
+          {isEforgePowerNode(selected) ? (
+            <span>电力节点 · 出力 {Math.round(readModel.plan.powerOutputByEntity.get(selected.id) ?? selected.powerOutputKw ?? 0)} kW</span>
+          ) : (
+            <span>供电 {Math.round((readModel.plan.factorByEntity.get(selected.id) ?? selected.powerFactor ?? 0) * 100)}% · 优先级 {selected.powerPriority ?? 2}</span>
+          )}
+          {canToggle ? (
+            <button
+              type="button"
+              className="eforge-entity-toggle"
+              data-eforge-entity-toggle="true"
+              style={{ marginLeft: "auto", padding: "2px 8px", borderRadius: 6, border: "1px solid rgba(120, 200, 190, 0.5)", background: enabled ? "rgba(60, 130, 120, 0.35)" : "rgba(150, 70, 60, 0.4)", color: "#eaf7f4", cursor: "pointer", fontSize: 12 }}
+              onClick={() => onToggleEntity?.(selected.id, !enabled)}
+            >
+              {enabled ? "关闭设备" : "开启设备"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

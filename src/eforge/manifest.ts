@@ -6,7 +6,7 @@ import { EFORGE_RECIPES } from "./content/recipes";
 import { EFORGE_TECHNOLOGIES } from "./content/technologies";
 
 export const EFORGE_PACK_ID = "eforge.core";
-export const EFORGE_PACK_VERSION = "0.1.0";
+export const EFORGE_PACK_VERSION = "0.2.0";
 export const EFORGE_FORMAT_VERSION = 6;
 
 /** 三个基地槽位（D9：复用上游 PlanetId 槽位，不新增 PlanetId）。 */
@@ -16,12 +16,44 @@ export const EFORGE_BASES: EforgeRules["bases"] = [
   { slot: "prairie", planetId: "prairie", name: "前哨二号", shortName: "前哨二号", requiredTechId: "ef_t_outpost" },
 ];
 
+const ITEM_CATEGORY_IDS: Record<string, string> = {
+  矿物原料: "ore",
+  粉末: "powder",
+  精炼与中间体: "refined",
+  零件: "part",
+  电池: "battery",
+};
+
+/** 电力节点规则（§4.4 / §4.7 表 C）：半径单位=格，运行时按 tileSize 折算。 */
+const EFORGE_POWER_RULES: NonNullable<EforgeRules["power"]> = {
+  nodes: [
+    { buildingId: "ef_core", linkRadius: 100, coverRadius: 24, generateKw: 200 },
+    { buildingId: "ef_secondary_core", linkRadius: 100, coverRadius: 24, generateKw: 100 },
+    // 热能池不是「无线节点」，但需并入电网：连线半径 100 格、不提供无线覆盖，出力由燃料决定。
+    { buildingId: "ef_heatpool", linkRadius: 100, coverRadius: 0, fuelGenerator: true },
+    { buildingId: "ef_relay", linkRadius: 100, coverRadius: 0 },
+    { buildingId: "ef_pole", linkRadius: 50, coverRadius: 12 },
+  ],
+  // §4.7 表 11 热能池燃料（效率 100%）：热值 = kW × 60 ÷ 每分钟消耗。
+  fuels: [
+    { itemId: "ef_originium_ore", energyMj: 0.4, maxOutputKw: 50 },
+    { itemId: "ef_low_battery", energyMj: 8.8, maxOutputKw: 220 },
+    { itemId: "ef_mid_battery", energyMj: 16.8, maxOutputKw: 420 },
+    { itemId: "ef_high_battery", energyMj: 44, maxOutputKw: 1100 },
+    { itemId: "ef_wuling_low_battery", energyMj: 64, maxOutputKw: 1600 },
+    { itemId: "ef_wuling_mid_battery", energyMj: 88, maxOutputKw: 2200 },
+    { itemId: "ef_wuling_high_battery", energyMj: 120, maxOutputKw: 3000 },
+  ],
+  defaultPriority: 2,
+};
+
 function buildEforgeRules(): EforgeRules {
   return {
     exclusive: true,
     bases: EFORGE_BASES,
     belts: ["conveyor_belt_mk1", "conveyor_belt_mk2"],
     zone: { tileSize: 64, coreHalfExtentTiles: 35, maxSecondaryCores: 2 },
+    power: EFORGE_POWER_RULES,
   };
 }
 
@@ -42,7 +74,11 @@ export function buildEforgeManifest(): ContentPackManifest {
     exclusive: true,
     eforge: rules,
     categories: [
-      { id: "test", name: "测试" },
+      { id: "ore", name: "矿物原料" },
+      { id: "powder", name: "粉末" },
+      { id: "refined", name: "精炼与中间体" },
+      { id: "part", name: "零件" },
+      { id: "battery", name: "电池" },
     ],
     items: EFORGE_ITEMS.map((item) => ({
       id: item.id,
@@ -52,7 +88,7 @@ export function buildEforgeManifest(): ContentPackManifest {
       ...(item.symbol ? { symbol: item.symbol } : {}),
       ...(item.color ? { color: item.color } : {}),
       ...(item.description ? { description: item.description } : {}),
-      categoryId: "test",
+      categoryId: ITEM_CATEGORY_IDS[item.category] ?? "ore",
       tier: item.tier,
       version: item.version,
       source: item.source,
@@ -108,8 +144,8 @@ export function buildEforgeManifest(): ContentPackManifest {
     belts: [],
     beltOverrides: [
       // 上游传送带 mk1 = 6 件/秒（360/min）。Eforge 口径：Mk.I 30/min、Mk.II 60/min（§1.2 / §4.5）。
-      { id: "conveyor_belt_mk1", name: "传送带 Mk.I", speed: 0.5, costs: [{ itemId: "ef_test_part", amount: 5 }], requiredTechId: "ef_t_basic" },
-      { id: "conveyor_belt_mk2", name: "高速传送带 Mk.II", speed: 1, costs: [{ itemId: "ef_test_part", amount: 10 }], requiredTechId: "ef_t_basic" },
+      { id: "conveyor_belt_mk1", name: "传送带 Mk.I", speed: 0.5, costs: [{ itemId: "ef_iron_part", amount: 5 }], requiredTechId: "ef_t_basic" },
+      { id: "conveyor_belt_mk2", name: "高速传送带 Mk.II", speed: 1, costs: [{ itemId: "ef_iron_part", amount: 10 }], requiredTechId: "ef_t_basic" },
     ],
   };
   return manifest;
