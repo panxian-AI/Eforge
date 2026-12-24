@@ -84,6 +84,39 @@ export const EFORGE_ALL_ITEMS = [
 /** 120+ 条工业配方 + 73 条 misc 混天配方。 */
 export const EFORGE_ALL_RECIPES = [...EFORGE_RECIPES, ...EFORGE_HUNTIAN_RECIPES];
 
+/** M5 · 基地内物流与仓储规则（§4.5）：管道 120/min、限流 6..60 步长 6、暗管 ≤300 格。 */
+const EFORGE_LOGISTICS_RULES: NonNullable<EforgeRules["logistics"]> = {
+  pipe: {
+    baseRatePerMin: 120,
+    rateLimitMin: 6,
+    rateLimitMax: 60,
+    rateLimitStep: 6,
+    tunnelMaxDistanceTiles: 300,
+    tunnelInBuildingIds: ["ef_udpipe_in", "ef_udpipe_in2"],
+    tunnelOutBuildingIds: ["ef_udpipe_out", "ef_udpipe_out2"],
+    tunnelInMultiBuildingIds: ["ef_udpipe_in2"],
+    tunnelOutMultiBuildingIds: ["ef_udpipe_out2"],
+  },
+  storage: {
+    loaderBuildingIds: ["ef_loader"],
+    unloaderBuildingIds: ["ef_unloader"],
+    protocolBoxBuildingIds: ["ef_protocol_box"],
+    loaderRatePerMin: 30,
+    unloaderRatePerMin: 30,
+    protocolBoxRatePerMin: 30,
+  },
+  bus: {
+    sourceBuildingId: "ef_bus_src",
+    segmentBuildingId: "ef_bus_seg",
+    maxSourcesPerBase: 1,
+    attachRangeTiles: 2,
+  },
+  splitter: {
+    itemBuildingId: "ef_splitter",
+    pipeBuildingId: "ef_pipe_splitter",
+  },
+};
+
 function buildEforgeRules(): EforgeRules {
   return {
     exclusive: true,
@@ -93,6 +126,7 @@ function buildEforgeRules(): EforgeRules {
     power: EFORGE_POWER_RULES,
     region: EFORGE_REGION_RULES,
     researchItems: EFORGE_RESEARCH_ITEMS,
+    logistics: EFORGE_LOGISTICS_RULES,
   };
 }
 

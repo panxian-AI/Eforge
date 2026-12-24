@@ -433,7 +433,7 @@ describe("M3 追加 · P1-C 零散植物野采点（§4.2.10.9 W1–W8）", () =
 
     const first = runScript();
     const second = runScript();
-    expect(normalizedHash(first.state)).toBe("d3f43334");
+    expect(normalizedHash(first.state)).toBe("9b2dcfc7");
     expect(normalizedHash(first.state)).toBe(normalizedHash(second.state));
     // 脚本 600 步：最终 26 个点全部在再生中（无就绪），30 个锁定点仍就绪
     const finalReadout = buildForageReadout(first.state);

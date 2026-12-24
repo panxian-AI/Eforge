@@ -105,6 +105,7 @@ import {
   canEntityAcceptBeltItem,
   getBeltConnectionCheck,
   getBatchBeltConnectionCheck,
+  getBatchRemovalBlockReasons,
   createBatchBeltConnectionDraft,
   connectBeltToBatchDraft,
   connectBeltsAtomically,
@@ -13588,6 +13589,13 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
       } else if (!editing && !commandKey && key === "m" && isEforgeRules() && !document.querySelector('[role="dialog"]')) {
         event.preventDefault();
         setRegionViewOpen(true);
+      } else if (!editing && !commandKey && key === "x" && isEforgeRules() && !document.querySelector('[role="dialog"]')) {
+        event.preventDefault();
+        const next = !selectionModeRef.current;
+        setSelectionMode(next);
+        setRegionMode(false);
+        setRegionDraft(null);
+        setNotice(next ? "批量模式：在画布拖拽框选设备（再按 X 退出）" : "已退出批量模式");
       } else if (gameRef.current.timeWarp.enabled) {
         // The idle overlay owns the interaction surface. Do not let global
         // shortcuts mutate the hidden factory while it is active.
@@ -13603,6 +13611,12 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         if (entityIds.length > 0 || beltIds.length > 0) {
           event.preventDefault();
           const current = gameRef.current;
+          const blockReasons = isEforgeRules() ? getBatchRemovalBlockReasons(current, entityIds) : [];
+          if (blockReasons.length > 0) {
+            setNotice(`回收未执行：${blockReasons.join("；")}`);
+            playTone("alert");
+            return;
+          }
           const next = beltIds.reduce((candidate, beltId) => removeBelt(candidate, beltId), removeEntities(current, entityIds));
           if (next === current) {
             setNotice("回收未执行：目标可能已锁定，或返还数量超出安全整数范围，请先导出备份");

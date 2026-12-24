@@ -39,6 +39,12 @@ const requiredFiles = [
   "src/game/eforge/region.ts",
   "src/game/eforge/regionReadModel.ts",
   "src/components/eforge/ForagePanel.tsx",
+  "src/eforge/blueprintShare.ts",
+  "src/eforge/content/systemBlueprints.ts",
+  "src/game/eforge/pipes.test.ts",
+  "src/game/eforge/blueprintShare.test.ts",
+  "src/game/eforge/batch.ts",
+  "src/game/eforge/batch.test.ts",
 ];
 for (const file of requiredFiles) if (!existsSync(join(root, file))) fail(`缺少必需文件：${file}`);
 

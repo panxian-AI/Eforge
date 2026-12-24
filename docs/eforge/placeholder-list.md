@@ -11,6 +11,7 @@
 - 全部设备 `costs`、物流干线档位容量（120/240/480）与成本、电力线档位（100/300/600 kW）、接入港缓冲（4 槽 ×50）、`ef_geothermal` 300 kW、次级核心数值、环境半径 10 格与叠加上限 3、链接在途延迟仅 UI 估算。
 - 科技树 20 节点成本（3 档研究数据）、研发站生产配比（6s/8s/10s）、研究数据 3 种物品 —— 本作原创占位（用于替代终末地「工业点数」）。
 - 研发站「研究模式」配方 `matrix_research`（3s/批，沿用上游科研流程按选中科技 `costs` 消耗研究数据）—— 耗时占位。
+- **M5 新增 13 台物流设备**（`source: "placeholder"`，数值 ⚠️）：`ef_splitter` / `ef_pipe_splitter` 分流器、`ef_loader` / `ef_unloader` 仓库存货口/取货口、`ef_protocol_box` 协议储存箱、`ef_tank` / `ef_gas_tank` 储液罐/储气罐、`ef_udpipe_in` / `ef_udpipe_out` / `ef_udpipe_in2` / `ef_udpipe_out2` 暗管入口/出口/多口、`ef_bus_src` / `ef_bus_seg` 存取线源桩/基段；管道基础 120/min、限流档 6..60（步长 6）、暗管 ≤300 格、仓储口 30/min、贴靠 2 格、源桩 1 座/基地均见 `manifest.ts` `EFORGE_LOGISTICS_RULES`。
 
 ## 2. 待校对配方
 

@@ -40,4 +40,10 @@
 - **混天 73 条 misc 配方**：由 `scripts/gen-huntian.mts` 从 `docs/data/recipes.json` 的 `simpleRecipes`(17) / `simpleFoodRecipes`(50) / `simplePowderRecipes`(6) 自动生成，统一 2s/批 ⚠️，逐条保留 `wikiId` 供审计 A2 反查。
 - **本作原创占位**：研究数据 3 档、混天合成器、科技成本、全部 `costs` 与链接成本、区域图野采点坐标与再生步数、生物聚集区掉落表 `slots`、13 条含待补原料的食品。
 
+## 5. M5 追加（物流扩展与蓝图，未改上方 M4 实测表）
+
+- 新增 13 台物流设备（`source: "placeholder"`，`docs/eforge/placeholder-list.md` §1 登记）：`ef_splitter` / `ef_pipe_splitter`、`ef_loader` / `ef_unloader`、`ef_protocol_box`、`ef_tank` / `ef_gas_tank`、`ef_udpipe_in` / `ef_udpipe_out` / `ef_udpipe_in2` / `ef_udpipe_out2`、`ef_bus_src` / `ef_bus_seg`。
+- 蓝图分享码 `EFB1.`（纯 JS zstd Raw 帧 + base64url + CRC32 4 字节校验）、系统蓝图 2 张（`系统·基础电池模块`、`系统·接入港卸货模块`，随 `ef_t_logistics` 赠送）、批量事务（移动/旋转/复制/删除/收纳，含已绑定接入港删除拦截）。
+- 3 条演示由确定性单测覆盖（`pipes.test.ts` 管道灌装、`blueprintShare.test.ts` 接入港卸货模块粘贴、`batch.test.ts` 8 台精炼炉批量复制）；UI 分享码导入导出与管道连线交互顺延后续里程碑。
+
 > 详细待校对项见 `docs/eforge/placeholder-list.md`；官方只公布「新增了什么」，具体数值以社区 wiki 为准并标 `source`。

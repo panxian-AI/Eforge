@@ -216,6 +216,61 @@ export interface EforgeZoneRules {
   maxSecondaryCores: number;
 }
 
+/** M5 · 管道（PipeConnection）规则。 */
+export interface EforgePipeRules {
+  /** 单条管道基础速率（件/分钟，§4.5：120）。 */
+  baseRatePerMin: number;
+  /** 限流阀档位：最小值、最大值、步长（6 / 60 / 6）。 */
+  rateLimitMin: number;
+  rateLimitMax: number;
+  rateLimitStep: number;
+  /** 暗管成对直线上限（格；§4.5 ⚠️ 300）。 */
+  tunnelMaxDistanceTiles: number;
+  /** 暗管入口/出口建筑 ID（成对校验用）。 */
+  tunnelInBuildingIds: string[];
+  tunnelOutBuildingIds: string[];
+  /** 多口暗管入口/出口建筑 ID（一进多出 / 多进一出）。 */
+  tunnelInMultiBuildingIds: string[];
+  tunnelOutMultiBuildingIds: string[];
+}
+
+/** M5 · 仓储设备（读写基地核心仓库）。 */
+export interface EforgeStoragePortRules {
+  /** 仓库存货口（带 → 核心仓库）。 */
+  loaderBuildingIds: string[];
+  /** 仓库取货口（核心仓库 → 带）。 */
+  unloaderBuildingIds: string[];
+  /** 协议储存箱（双向、可跨距离）。 */
+  protocolBoxBuildingIds: string[];
+  loaderRatePerMin: number;
+  unloaderRatePerMin: number;
+  protocolBoxRatePerMin: number;
+}
+
+/** M5 · 仓库存取线（源桩 + 基段；只做贴靠校验，不建独立网络）。 */
+export interface EforgeBusRules {
+  sourceBuildingId: string;
+  segmentBuildingId: string;
+  /** 每个基地允许的源桩数量（§4.5：1 座/基地）。 */
+  maxSourcesPerBase: number;
+  /** 存货口/取货口必须贴靠源桩或基段的最大格距（含自身占格）。 */
+  attachRangeTiles: number;
+}
+
+/** M5 · 分流器（物品 / 管道）。 */
+export interface EforgeSplitterRules {
+  itemBuildingId: string;
+  pipeBuildingId: string;
+}
+
+/** M5 · 基地内物流与仓储规则段。 */
+export interface EforgeLogisticsRules {
+  pipe: EforgePipeRules;
+  storage: EforgeStoragePortRules;
+  bus: EforgeBusRules;
+  splitter: EforgeSplitterRules;
+}
+
 /** eforge.core 内容包的规则段（rules.eforge）。 */
 export interface EforgeRules {
   exclusive: true;
@@ -227,6 +282,8 @@ export interface EforgeRules {
   power?: EforgePowerRules;
   zone?: EforgeZoneRules;
   researchItems?: string[];
+  /** M5：管道 / 仓储口 / 存取线 / 分流器。 */
+  logistics?: EforgeLogisticsRules;
 }
 
 /* ────────────────────────── 存档段（v48 eforge） ────────────────────────── */

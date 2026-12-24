@@ -323,3 +323,46 @@
 - 首轮全量复跑曾 1 failed / 3 passed：`m3-region-flow` 第 135 行拖带未生成 `.react-flow__edge`。隔离复跑同样失败 → 用临时调试 spec 打印手柄 boundingBox、`elementFromPoint` 与节点矩形，确认精炼炉输入手柄 `(643, 701)` 被底部施工托盘覆盖（命中 `BUTTON.construction-item`），并非引擎/规则回归；上移测试节点摆放坐标后单跑 `ok 1 … (9.7s)` / `1 passed (12.6s)`，再全量复跑 4 passed（上节原文）。调试 spec 已删除。
 
 **下一步**：M5 物流扩展、蓝图与批量（C3 管道 120/min / 限流阀 / `ef_loader`·`ef_unloader`·协议储存箱·储罐·暗管 + C8 分享码 `EFB1.` / 系统蓝图 2 张 / 批量工具栏事务）。
+
+**测试环境修复（M5 期间，vitest.config.ts）**
+- 现象：所有测试（含仅 import `vitest` 的最小探针与上游 core）在加载阶段报 `TypeError: Cannot read properties of undefined (reading 'config')`，报在各测试文件 `describe(...)` 行，0 个用例执行。
+- 根因（插桩 `@vitest/runner` 实例 ID 确认）：Vite 8.1.5 的 `moduleRunnerTransform` 使默认 forks/threads 池把 `@vitest/runner/dist/chunk-artifact.js` 在测试模块图里重复求值成第二份实例，其模块级 `runner` 从未被 `clearCollectorContext` 初始化 → `describe()` 内 `runner.config` 报空。清缓存、清 `NODE_OPTIONS`、字符串/正则 `server.deps.external` 均无效（`matchPattern` 在 Windows 反斜杠路径下失效、`vitest` 入口被 inline）。
+- 修复：`vitest.config.ts` 设 `pool: "vmThreads"`（vm 环境用原生 import 共享 worker 单一 runner 实例）+ `testTimeout: 15000`（vm 上下文使 `engine.test.ts` 长建造测试 ~5.1s 略超默认 5s）。未改任何测试断言。
+- 复验：`npm run check:eforge` → 15 文件 / 109 测试全绿（含新增 `pipes.test.ts` 4 项）+ `check-eforge.mjs` 全绿；`npm run test:upstream:core` → 8 文件 / 371 测试全绿。
+
+---
+
+## M5 · 物流扩展、蓝图与批量（已完成）
+
+按计划书 §9 M5 卡片实施 C3 + C8，一次一里程碑，每步 `npm run check:eforge` 全绿；未改上游测试断言。
+
+**C3 管道 / 限流 / 仓储设备**
+- `src/eforge/manifest.ts` `EFORGE_LOGISTICS_RULES`：管道基础 120/min、限流档 6..60（步长 6）、暗管 ≤300 格、入/出口与多口暗管 ID、仓储口 30/min、存取线源桩 1 座/基地 + 贴靠 2 格、分流器 ID；13 台新设备入 `buildings.ts`（`source: "placeholder"`）。
+- `src/game/eforge/pipes.ts`：`PipeConnection` 流体边、限流阀、`advancePipePhase`（先累积额度后搬运，1 秒步长 120/min = 2 件/步、6/min = 0.1 件/步；`changed` 含 progress 变化保证限流档能落盘）；`pipeSourceProduces`/`pipeTargetConsumes` 覆盖机器配方、仓储口方向、暗管双向与多口；`checkTunnelPairing`、`getPipeConnectionCheck`、`runEforgeStoragePortPhase`（读写核心仓库 planetTrays）、贴靠/源桩上限校验。
+- `src/game/engine.ts` 最小接线：`logisticsBufferEntities` 与 `transferLogisticsBuffers` 排除仓储口、`sourceProduces`/`logisticsAccepts` 仓储口分支、`getBeltCapacity` 经 `getEffectiveBeltCapacity`、`advanceSimulation` 在 `runRegionPhase` 后推进仓储口与管道、`placeBuilding` 贴靠/源桩拦截、`connectPipe`/`connectTunnel`/`setPipeRateLimit`/`setBeltRateLimit`/`removePipe`、蓝图捕获/克隆/粘贴含 pipes。
+- `src/game/storage.ts`：`normalizePipeRateLimit` / `normalizePipes`（仅 eforge、校验 id/端点/物品/rateLimit/tunnel）、存读档 roundtrip（非法 rateLimit 丢弃）。
+
+**C8 分享码 / 系统蓝图 / 批量**
+- `src/eforge/blueprintShare.ts`：`EFB1.` = `EFB1.` + base64url(zstd(JSON 最小字段)) + 4 字节 CRC32（8 位 hex）；纯 JS zstd Raw/RLE 帧（magic `28 b5 2f fd` + FHD `00 58` + 3 字节块头），测试与 Node `zlib.zstdDecompressSync` 交叉验证；校验 ≤256KB、节点 ≤2048、ID 合法、跨模式拒绝。
+- `src/eforge/content/systemBlueprints.ts`：2 张系统蓝图（`系统·基础电池模块`、`系统·接入港卸货模块`，`system: true`），`completeTechnology` 在 `ef_t_logistics` 完成时赠送并写 `claimedBlueprintIds`（幂等）；`renameBlueprint`/`removeBlueprint` 拒绝系统蓝图。
+- `src/game/eforge/batch.ts`：批量事务 `batchMoveEntities` / `batchRotateEntities` / `batchDuplicateEntities` / `batchDeleteEntities` / `batchStoreEntities`（辖区、施工库存、托盘容量、已绑定接入港校验，整批原子提交）；`removeEntities` 入口接 `getBatchRemovalBlockReasons` 修复「跳过 gate 却删掉同批其它设备」的部分提交问题；`App.tsx` 快捷键 `X` 切换框选、Delete 列出需解绑链接。
+- 含 gate 蓝图粘贴生成的 `ef_gate` 不绑定区域链接；绑定后批量删除拦截并列出链接名，解绑后可删。
+
+**验收对照（§9 M5 卡片）**
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 管道 120/min 与 6/min 档限流实测 | 通过 | `pipes.test.ts` 60 秒精确 120 / 6 件；`setPipeRateLimit(0)` 清除、非法档拒绝 |
+| 分享码往返 + 校验 | 通过 | `blueprintShare.test.ts` 7 项：实体/配方/传送带/管道逐字段一致、zlib 交叉验证、校验/体积/节点/非法 ID/跨模式拒绝 |
+| 批量复制/旋转/删除/收纳原子提交 | 通过 | `batch.test.ts` 4 项 + 8 台精炼炉批量复制演示 |
+| 批量删除含已绑定 gate 拦截并列出链接 | 通过 | `batch.test.ts` + `blueprintShare.test.ts` + `gates.test.ts` |
+| 3 条演示 | 通过（单测） | 管道清水→灌装机满瓶、接入港卸货模块粘贴、8 台精炼炉批量复制 |
+| `test:upstream:core` | 通过 | 8 文件 / 371 测试 |
+
+**与计划书的偏差**
+- 分流器以新增 `ef_splitter` / `ef_pipe_splitter` 实现（非复用上游 `splitter_4way` 改名）：manifest 仅允许 `ef_` 前缀、运行目录裁剪只保留 `manifest.buildings ∪ belts`。
+- `pipes` 懒初始化（未设 = 空），保持开局 `hashGameState` 与 M4 一致；M5 未改开局内容，故 `fauna.test.ts` `3c142406` / `forage.test.ts` `9b2dcfc7` 哈希不变。
+- 系统蓝图落 2 张（M5 卡片要求）；§4.10 的「采种循环」「酸气供料模块」「武陵赤铜模块」顺延至 M6/M8 内容齐备时补入。
+- 演示由确定性单测覆盖；分享码导入导出面板、管道连线的画布交互与 M5 专属 E2E spec 顺延后续里程碑（UI 最小接线：快捷键 `X` + Delete 链接提示，复用上游框选/蓝图库/选区工具栏）。
+- `getBusAttachBlockReason` / `getBusSourceBlockReason` 在 `placeBuilding` 内静默拒绝（无 UI 提示）；暗管 300 格远超核心辖区 35 格，实际放置受辖区限制。
+
+**下一步**：M6 · 环境系统与武陵二期（C4 + 赤铜线，酸气链演示所需，含 `系统·酸气供料模块` 与 `系统·武陵赤铜模块`）。

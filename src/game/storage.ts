@@ -105,7 +105,7 @@ import {
 } from "./simulationRuntimeProtocol";
 import { isWorkerBinaryPayload, workerBinaryPayloadByteLength, type WorkerBinaryPayload } from "./workerBinaryPayload";
 import { LocalSaveConflictError, LocalSaveReadOnlyError } from "./localSaveCoordination";
-import type { ActivityMaterialId, BeltConnection, BeltInputPortIndex, BeltRouteMode, BeltTier, BlueprintDefinition, BlueprintMirror, BlueprintRotation, BuildingId, CanvasRegion, CargoStackSize, ConstructionAutomationTargetId, ConstructionId, DysonEngineeringState, DysonLayerState, DysonLaunchMode, DysonLaunchThrottle, DysonSpherePlanState, DysonSwarmOrbitState, EnergyMode, EndgameState, FactoryEntity, GalacticDispatchThrottle, GalacticExportProjectId, GameState, InfiniteResearchId, InterstellarRoutePolicy, ItemId, LogisticsPriority, MaterialDeliverySlot, PlanetId, PortableFleetItemId, PowerGridId, PowerPriority, ProliferatorMode, ProliferatorTier, RecipeId, SaveMode, SorterTier, StarSystemId, StationLogisticsMode, StationMinimumLoad, StationRoute, StationSlot, TechId, SystemSpaceStationState, GalacticHubNetworkState } from "./types";
+import type { ActivityMaterialId, BeltConnection, BeltInputPortIndex, BeltRouteMode, BeltTier, BlueprintDefinition, BlueprintMirror, BlueprintRotation, BuildingId, CanvasRegion, CargoStackSize, ConstructionAutomationTargetId, ConstructionId, DysonEngineeringState, DysonLayerState, DysonLaunchMode, DysonLaunchThrottle, DysonSpherePlanState, DysonSwarmOrbitState, EnergyMode, EndgameState, FactoryEntity, GalacticDispatchThrottle, GalacticExportProjectId, GameState, InfiniteResearchId, InterstellarRoutePolicy, ItemId, LogisticsPriority, MaterialDeliverySlot, PlanetId, PipeConnection, PortableFleetItemId, PowerGridId, PowerPriority, ProliferatorMode, ProliferatorTier, RecipeId, SaveMode, SorterTier, StarSystemId, StationLogisticsMode, StationMinimumLoad, StationRoute, StationSlot, TechId, SystemSpaceStationState, GalacticHubNetworkState } from "./types";
 import type { OfflineApproximationReport } from "./offlineApproximation";
 import type { OfflineComplexityReport } from "./offlineComplexityTypes";
 import type { OfflineSettlementFailureKind } from "./offlineSettlementStrategy";
@@ -1467,6 +1467,49 @@ function* migrateGameSteps(value: unknown, contentPackRegistry: ContentPackRegis
     }
     if (++indexedEntities % 4_096 === 0) yield;
   }
+  // M5：管道归一化（§4.5）。仅 eforge 存档保留；只接受合法的流体/气体物品与端点。
+  const normalizePipeRate = (value: unknown): number | undefined => {
+    if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+    const rounded = Math.round(value);
+    return rounded >= 6 && rounded <= 60 && rounded % 6 === 0 ? rounded : undefined;
+  };
+  const normalizePipes = (raw: unknown): PipeConnection[] => {
+    if (!isEforgeRules() || !Array.isArray(raw)) return [];
+    const pipes: PipeConnection[] = [];
+    const seen = new Set<string>();
+    for (const entry of raw.slice(0, 20_000)) {
+      if (!entry || typeof entry !== "object") continue;
+      const pipe = entry as Record<string, any>;
+      if (typeof pipe.id !== "string" || !pipe.id || seen.has(pipe.id)) continue;
+      const source = entityById.get(pipe.source);
+      const target = entityById.get(pipe.target);
+      if (!source || !target || source.planetId !== target.planetId) continue;
+      const itemId = pipe.itemId;
+      if (typeof itemId !== "string" || !(itemId in (ITEMS as Record<string, unknown>))) continue;
+      seen.add(pipe.id);
+      const normalized: PipeConnection = {
+        id: pipe.id,
+        planetId: source.planetId,
+        source: pipe.source,
+        target: pipe.target,
+        itemId: itemId as ItemId,
+        tier: validBeltTier(pipe.tier) ? pipe.tier : 1,
+        progress: typeof pipe.progress === "number" && Number.isFinite(pipe.progress) ? Math.min(100_000_000, Math.max(0, pipe.progress)) : 0,
+        priority: validPriority(pipe.priority) ? pipe.priority : 1,
+        totalTransferred: nonNegativeInteger(pipe.totalTransferred),
+      };
+      const rate = normalizePipeRate(pipe.rateLimitPerMin);
+      if (rate) normalized.rateLimitPerMin = rate;
+      if (pipe.tunnel === true) {
+        normalized.tunnel = true;
+        if (typeof pipe.tunnelPeerId === "string" && pipe.tunnelPeerId) normalized.tunnelPeerId = pipe.tunnelPeerId;
+      }
+      pipes.push(normalized);
+    }
+    return pipes;
+  };
+  const pipes = normalizePipes(saved.pipes);
+
   const normalizeBelt = (belt: Record<string, any>): BeltConnection => {
     const source = entityById.get(belt.source);
     const target = entityById.get(belt.target);
@@ -2543,7 +2586,7 @@ function* migrateGameSteps(value: unknown, contentPackRegistry: ContentPackRegis
     orbitalStation,
     timeWarp,
     endgame,
-    ...(eforgeMode ? { eforge: normalizeEforgeState(saved.eforge) } : {}),
+    ...(eforgeMode ? { eforge: normalizeEforgeState(saved.eforge), ...(pipes.length > 0 ? { pipes } : {}) } : {}),
   } as GameState;
   // Repair a v46 save that crossed a finite research boundary without the
   // corresponding engine event.  The helper is idempotent and only clamps

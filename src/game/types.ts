@@ -1069,6 +1069,31 @@ export interface BeltConnection {
   rateLimitPerMin?: number;
 }
 
+/**
+ * Eforge M5 · 管道边（§4.5）：与传送带同构的流体专用边。
+ * - 只允许 `item.kind === "fluid"`（气体在运行时已映射为 fluid，`eforgeKind === "gas"` 保留语义）。
+ * - 基础速率 120/min；`rateLimitPerMin` 可选 6..60 且为 6 的倍数。
+ * - 暗管（`tunnel: true`）为入口 ↔ 出口的配对记录，直线 ≤300 格；移动端点不断线。
+ */
+export interface PipeConnection {
+  id: string;
+  planetId: PlanetId;
+  source: string;
+  target: string;
+  itemId: ItemId;
+  tier: number;
+  progress: number;
+  priority: LogisticsPriority;
+  /** 每步完成搬运累计（观测用，不参与判定）。 */
+  totalTransferred?: number;
+  /** 限流阀：每分钟件数；未设 = 不限（默认已受 120/min 基础速率约束）。 */
+  rateLimitPerMin?: number;
+  /** 暗管配对：入口 side 为 true，出口 side 为 false。 */
+  tunnel?: boolean;
+  /** 暗管对端实体 ID（入口 ↔ 出口）。 */
+  tunnelPeerId?: string;
+}
+
 export interface StationSlot {
   itemId?: ItemId;
   localMode: StationLogisticsMode;
@@ -1517,6 +1542,8 @@ export interface BlueprintBeltTemplate {
   routeOffsetY?: number;
   targetPortIndex?: BeltInputPortIndex;
   elevatorOutputIndex?: SpaceStationOutputPortIndex;
+  /** Eforge M5：物品准入口限速（蓝图保留，粘贴时透传）。 */
+  rateLimitPerMin?: number;
 }
 
 /**
@@ -1543,6 +1570,18 @@ export interface BlueprintExternalPort {
   offset: XYPosition;
 }
 
+/** Eforge M5：蓝图内的流体管道模板（§4.10；仅 eforge 模式捕获/粘贴）。 */
+export interface BlueprintPipeTemplate {
+  key: string;
+  sourceKey: string;
+  targetKey: string;
+  itemId: ItemId;
+  tier: number;
+  priority: LogisticsPriority;
+  rateLimitPerMin?: number;
+  tunnel?: boolean;
+}
+
 export interface BlueprintDefinition {
   id: string;
   name: string;
@@ -1551,10 +1590,14 @@ export interface BlueprintDefinition {
   entities: BlueprintEntityTemplate[];
   resourceAnchors?: BlueprintResourceAnchor[];
   belts: BlueprintBeltTemplate[];
+  /** Eforge M5：蓝图内管道（可选；legacy 模式恒不写出）。 */
+  pipes?: BlueprintPipeTemplate[];
   externalPorts?: BlueprintExternalPort[];
   rotation?: BlueprintRotation;
   mirror?: BlueprintMirror;
   recipeOverrides?: Partial<Record<RecipeId, RecipeId>>;
+  /** 系统蓝图标记（随科技赠送；不可被玩家改名删除，认领记录见 eforge.claimedBlueprintIds）。 */
+  system?: boolean;
 }
 
 export interface BlueprintVersionSnapshot {
@@ -1782,6 +1825,8 @@ export interface GameState {
   paused: boolean;
   /** v48（Eforge）专属段：区域图 / 据点 / 地区建设。仅 eforge 模式写入。 */
   eforge?: EforgeState;
+  /** Eforge M5：流体管道边（§4.5）。仅 eforge 模式使用；未设 = 空。 */
+  pipes?: PipeConnection[];
 }
 
 export interface SimulationResult {

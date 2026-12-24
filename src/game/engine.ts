@@ -1,7 +1,9 @@
 import { addContentPackResources, getContentRulesRef, getTechnologyMultiplier, isRecipeTechnologyAvailable } from "./contentRules";
-import { isEforgeBaseSlot, isEforgeBaseSlotUnlocked, isEforgeRules } from "./eforge/flags";
+import { getEforgeRules, isEforgeBaseSlot, isEforgeBaseSlotUnlocked, isEforgeRules } from "./eforge/flags";
+import { advancePipePhase, advancePipePhaseInPlace, getBusAttachBlockReason, getBusSourceBlockReason, getEffectiveBeltCapacity, getEforgeLogisticsRules, getPipeConnectionCheck, checkTunnelPairing, normalizePipeRateLimit, removePipesForEntity, runEforgeStoragePortPhase, isValidPipeRateLimit, isEforgeStoragePortEntity, isPipeItem } from "./eforge/pipes";
 import { getGateBuffer, getGateFreeCapacityForItem, getGateRemovalBlockReason, isEforgeGate } from "./eforge/gates";
 import { isEforgeEntityCovered, isEforgePowerNode, runEforgePowerStep } from "./eforge/power";
+import { grantSystemBlueprintsForTechnology } from "../eforge/content/systemBlueprints";
 import { preparePowerDemands, runRegionPhase, type EforgeRegionPowerDemand } from "./eforge/region";
 import {
   canMoveEntitiesWithinZones,
@@ -112,6 +114,7 @@ import type {
   StationSlot,
   StationSlotTemplate,
   TechId,
+  PipeConnection,
 } from "./types";
 import { syncCampaignProgress } from "./campaign";
 import { getDifficultyDefinition } from "./difficulty";
@@ -2323,7 +2326,7 @@ function buildSimulationLookupContext(
     }
     if (entity.kind === "station") context.stations.push(entity);
     if (entity.buildingId === "orbital_collector") context.orbitalCollectors.push(entity);
-    if ((entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") && entity.buildingId !== "material_delivery_hub" && !isElevatorStation(entity)) {
+    if ((entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") && entity.buildingId !== "material_delivery_hub" && !isElevatorStation(entity) && !(isEforgeRules() && isEforgeStoragePortEntity(entity))) {
       context.logisticsBufferEntities.push(entity);
     }
     if (entity.buildingId === "material_delivery_hub") context.materialDeliveryHubs.push(entity);
@@ -4681,6 +4684,8 @@ function transferLogisticsBuffers(state: GameState, lookup?: SimulationLookupCon
     if ((entity.kind !== "storage" && entity.kind !== "splitter" && entity.kind !== "station") || !entity.buildingId) continue;
     if (entity.buildingId === "material_delivery_hub") continue;
     if (isElevatorStation(entity)) continue;
+    // M5：eforge 仓储口（存货口/取货口/协议箱）由 runEforgeStoragePortPhase 读写核心仓库，不走通用 inputs→outputs。
+    if (isEforgeRules() && isEforgeStoragePortEntity(entity)) continue;
     const slots = entity.kind === "station" && entity.buildingId !== "orbital_collector"
       ? ensureStationSlots(entity).filter((slot): slot is StationSlot & { itemId: ItemId } => Boolean(slot.itemId))
       : entity.storedItemId ? [{ ...emptyStationSlot(), itemId: entity.storedItemId }] : [];
@@ -7932,6 +7937,10 @@ function simulateStep(
       }
     }
     runRegionPhase(state, seconds, linkFactors);
+    // M5：仓储口（读写核心仓库）→ 管道推进 → 暗管端点搬运；均挂在区域相位之后、带子同层。
+    // advanceSimulation 的 state 是可变工作副本（session.state），管道推进就地更新 pipes 数组。
+    runEforgeStoragePortPhase(state, seconds);
+    advancePipePhaseInPlace(state, seconds);
   }
   if (state.mode === "normal" && state.orbitalStation.status !== "locked") {
     settleOrbitalCargoTerminals(state, seconds, lookup?.orbitalCargoTerminals);
@@ -9405,8 +9414,23 @@ export function createBlueprint(state: GameState, entityIds: string[], name?: st
           routeOffsetY: belt.routeOffsetY,
           targetPortIndex: belt.targetPortIndex,
           elevatorOutputIndex: belt.elevatorOutputIndex ?? (inferredElevatorIndex !== undefined && inferredElevatorIndex >= 0 ? inferredElevatorIndex as 0 | 1 | 2 | 3 | 4 : undefined),
+          ...(belt.rateLimitPerMin ? { rateLimitPerMin: belt.rateLimitPerMin } : {}),
         };
       }),
+    ...(state.pipes && state.pipes.length > 0 ? {
+      pipes: state.pipes
+        .filter((pipe) => keyById.has(pipe.source) && keyById.has(pipe.target))
+        .map((pipe, index) => ({
+          key: `pipe_${index + 1}`,
+          sourceKey: keyById.get(pipe.source)!,
+          targetKey: keyById.get(pipe.target)!,
+          itemId: pipe.itemId,
+          tier: pipe.tier,
+          priority: pipe.priority,
+          ...(pipe.rateLimitPerMin ? { rateLimitPerMin: pipe.rateLimitPerMin } : {}),
+          ...(pipe.tunnel ? { tunnel: true } : {}),
+        })),
+    } : {}),
     externalPorts: state.belts
       .filter((belt) => keyById.has(belt.source) !== keyById.has(belt.target))
       .map((belt, index) => {
@@ -9437,7 +9461,8 @@ export function createBlueprint(state: GameState, entityIds: string[], name?: st
 
 export function renameBlueprint(state: GameState, blueprintId: string, name: string): GameState {
   const normalized = name.trim().slice(0, 32);
-  if (!normalized || !state.blueprints.some((blueprint) => blueprint.id === blueprintId)) return state;
+  const target = state.blueprints.find((blueprint) => blueprint.id === blueprintId);
+  if (!normalized || !target || (isEforgeRules() && target.system)) return state;
   return recordGameStateEditLineage({
     ...state,
     blueprints: state.blueprints.map((blueprint) => blueprint.id === blueprintId ? { ...blueprint, name: normalized, revision: Math.max(1, blueprint.revision ?? 1) + 1 } : blueprint),
@@ -9447,6 +9472,7 @@ export function renameBlueprint(state: GameState, blueprintId: string, name: str
 function cloneBlueprintDefinition(blueprint: BlueprintDefinition): BlueprintDefinition {
   return {
     ...blueprint,
+    ...(blueprint.pipes ? { pipes: blueprint.pipes.map((pipe) => ({ ...pipe })) } : {}),
     entities: blueprint.entities.map((entity) => ({
       ...entity,
       offset: { ...entity.offset },
@@ -9462,7 +9488,8 @@ function cloneBlueprintDefinition(blueprint: BlueprintDefinition): BlueprintDefi
 }
 
 export function removeBlueprint(state: GameState, blueprintId: string): GameState {
-  if (!state.blueprints.some((blueprint) => blueprint.id === blueprintId)) return state;
+  const target = state.blueprints.find((blueprint) => blueprint.id === blueprintId);
+  if (!target || (isEforgeRules() && target.system)) return state;
   return recordGameStateEditLineage({
     ...state,
     blueprints: state.blueprints.filter((blueprint) => blueprint.id !== blueprintId),
@@ -10021,10 +10048,35 @@ export function placeBlueprint(
       totalTransferred: 0,
       congestion: 0,
       lastFlow: 0,
+      ...(template.rateLimitPerMin ? { rateLimitPerMin: template.rateLimitPerMin } : {}),
     });
     changedBeltIds.push(beltId);
     next.nextId += 1;
   }
+  // M5：蓝图内的流体管道（模板只建非暗管边；暗管配对需两端语义，由 eforge 校验后单独 connectTunnel）。
+  for (const template of blueprint.pipes ?? []) {
+    const source = entityIdByKey.get(template.sourceKey);
+    const target = entityIdByKey.get(template.targetKey);
+    if (!source || !target) continue;
+    if (!isPipeItem(template.itemId)) return state;
+    const pipeId = `pipe_${next.nextId}`;
+    const normalizedLimit = normalizePipeRateLimit(template.rateLimitPerMin);
+    next.pipes = [...(next.pipes ?? []), {
+      id: pipeId,
+      planetId,
+      source,
+      target,
+      itemId: template.itemId,
+      tier: template.tier,
+      progress: 0,
+      priority: template.priority,
+      totalTransferred: 0,
+      ...(normalizedLimit ? { rateLimitPerMin: normalizedLimit } : {}),
+      ...(template.tunnel ? { tunnel: true, tunnelPeerId: target } : {}),
+    }];
+    next.nextId += 1;
+  }
+  if (next.pipes === undefined) delete (next as { pipes?: unknown }).pipes;
   return recordGameStateEditLineage(next, state, {
     entityIds: [...changedEntityIds],
     beltIds: changedBeltIds,
@@ -10499,6 +10551,13 @@ export function placeBuilding(state: GameState, buildingId: BuildingId, position
   if (!stackCheck.ok) return state;
   const amount = stackCheck.amount;
   if (buildingId === "space_station_construction_launcher" && state.entities.some((entity) => entity.planetId === state.activePlanetId && entity.buildingId === buildingId)) return state;
+  // M5：存取线源桩每基地 1 座；仓库存货口/取货口只能贴在源桩/基段旁。
+  if (isEforgeRules()) {
+    const attachReason = getBusAttachBlockReason(state, String(buildingId), position, state.activePlanetId);
+    if (attachReason) return state;
+    if (buildingId === (getEforgeRules()?.logistics?.bus.sourceBuildingId ?? "ef_bus_src") &&
+      getBusSourceBlockReason(state, state.activePlanetId)) return state;
+  }
   if (buildingId === "orbital_cargo_terminal" && state.entities.some((entity) => entity.planetId === state.activePlanetId && entity.buildingId === buildingId)) return state;
   if (building.kind === "miner" || !canPlaceBuildingOnPlanet(buildingId, state.activePlanetId, state) ||
     (state.construction[buildingId] ?? 0) < amount) return state;
@@ -10947,6 +11006,15 @@ function refundBelts(state: GameState, belts: BeltConnection[]): void {
 
 function logisticsAccepts(state: GameState, entity: FactoryEntity, itemId: ItemId, targetPortIndex?: BeltInputPortIndex): boolean {
   if ((entity.kind !== "storage" && entity.kind !== "splitter" && entity.kind !== "station") || !entity.buildingId) return false;
+  // M5 仓储口：取货口只出货不收货；存货口/协议箱接收带/管道来货（配置物品匹配）。
+  if (isEforgeRules() && isEforgeStoragePortEntity(entity)) {
+    const storageRules = getEforgeLogisticsRules()?.storage;
+    if (storageRules?.unloaderBuildingIds.includes(entity.buildingId)) return false;
+    const accepts = getBuilding(entity.buildingId).accepts ?? "any";
+    const itemKind = ITEMS[itemId].kind;
+    if (!(accepts === "any" || accepts === itemKind)) return false;
+    return !entity.storedItemId || entity.storedItemId === itemId;
+  }
   if (entity.buildingId === "orbital_collector") {
     return (getPlanetOrbitalYields(state, entity.planetId)[itemId] ?? 0) > 0 && (!entity.storedItemId || entity.storedItemId === itemId);
   }
@@ -14140,6 +14208,12 @@ function sourceProduces(entity: FactoryEntity, itemId: ItemId): boolean {
   }
   // 接入港入港缓冲 = 实体的 outputs（4 槽×50，由 gates.ts 管容量）；任何物品都可从港口拉出。
   if (isEforgeRules() && isEforgeGate(entity)) return true;
+  // M5 仓储口：存货口不对外输出；取货口/协议箱按配置物品从 outputs 输出。
+  if (isEforgeRules() && isEforgeStoragePortEntity(entity) && entity.buildingId) {
+    const storageRules = getEforgeLogisticsRules()?.storage;
+    if (storageRules?.loaderBuildingIds.includes(entity.buildingId)) return false;
+    return entity.storedItemId === itemId;
+  }
   if (entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") return entity.storedItemId === itemId;
   return getRecipe(entity.recipeId)?.outputs.some((output) => output.itemId === itemId) ?? false;
 }
@@ -14236,7 +14310,7 @@ export interface ConnectBeltResult {
  * This helper is deliberately private to the command wrappers below so the
  * persisted state can never be mutated by an ordinary caller.
  */
-function connectBeltOnDraft(state: GameState, sourceId: string, targetId: string, itemId: ItemId, tier: BeltTier, targetPortIndex: BeltInputPortIndex | undefined, lanes: number): ConnectBeltResult {
+function connectBeltOnDraft(state: GameState, sourceId: string, targetId: string, itemId: ItemId, tier: BeltTier, targetPortIndex: BeltInputPortIndex | undefined, lanes: number, rateLimitPerMin?: number): ConnectBeltResult {
   const constructionId = getBeltConstructionId(tier);
   const source = state.entities.find((entity) => entity.id === sourceId);
   const target = state.entities.find((entity) => entity.id === targetId);
@@ -14287,6 +14361,7 @@ function connectBeltOnDraft(state: GameState, sourceId: string, targetId: string
       lastFlow: 0,
       routeMode: state.settings.defaultBeltRouteMode,
       targetPortIndex: resolvedTargetPortIndex,
+      ...(rateLimitPerMin ? { rateLimitPerMin } : {}),
       elevatorOutputIndex: resolvedElevatorOutputIndex !== undefined && resolvedElevatorOutputIndex >= 0
         ? resolvedElevatorOutputIndex as 0 | 1 | 2 | 3 | 4
         : undefined,
@@ -14298,7 +14373,7 @@ function connectBeltOnDraft(state: GameState, sourceId: string, targetId: string
   return { state, beltId, created };
 }
 
-export function connectBeltWithResult(state: GameState, sourceId: string, targetId: string, itemId: ItemId, tier: BeltTier = 1, targetPortIndex?: BeltInputPortIndex, lanes = 1): ConnectBeltResult {
+export function connectBeltWithResult(state: GameState, sourceId: string, targetId: string, itemId: ItemId, tier: BeltTier = 1, targetPortIndex?: BeltInputPortIndex, lanes = 1, rateLimitPerMin?: number): ConnectBeltResult {
   if (!canConnectBelt(state, sourceId, targetId, itemId, tier, targetPortIndex, lanes)) return { state, beltId: null, created: false };
   const targetIndex = state.entities.findIndex((entity) => entity.id === targetId);
   if (targetIndex < 0) return { state, beltId: null, created: false };
@@ -14314,7 +14389,16 @@ export function connectBeltWithResult(state: GameState, sourceId: string, target
     belts,
     construction: { ...state.construction },
   };
-  const result = connectBeltOnDraft(next, sourceId, targetId, itemId, tier, targetPortIndex, lanes);
+  const result = connectBeltOnDraft(next, sourceId, targetId, itemId, tier, targetPortIndex, lanes, rateLimitPerMin);
+  if (result.beltId && rateLimitPerMin !== undefined && isValidPipeRateLimit(rateLimitPerMin)) {
+    const normalizedLimit = rateLimitPerMin > 0 ? rateLimitPerMin : undefined;
+    const created = result.state.belts.find((belt) => belt.id === result.beltId);
+    if (created && created.rateLimitPerMin !== normalizedLimit) {
+      result.state.belts = result.state.belts.map((belt) => belt.id === result.beltId
+        ? { ...belt, rateLimitPerMin: normalizedLimit }
+        : belt);
+    }
+  }
   if (result.beltId) recordGameStateEditLineage(result.state, state, {
     entityIds: [targetId],
     beltIds: [result.beltId],
@@ -14322,8 +14406,123 @@ export function connectBeltWithResult(state: GameState, sourceId: string, target
   return result;
 }
 
-export function connectBelt(state: GameState, sourceId: string, targetId: string, itemId: ItemId, tier: BeltTier = 1, targetPortIndex?: BeltInputPortIndex, lanes = 1): GameState {
-  return connectBeltWithResult(state, sourceId, targetId, itemId, tier, targetPortIndex, lanes).state;
+export function connectBelt(state: GameState, sourceId: string, targetId: string, itemId: ItemId, tier: BeltTier = 1, targetPortIndex?: BeltInputPortIndex, lanes = 1, rateLimitPerMin?: number): GameState {
+  return connectBeltWithResult(state, sourceId, targetId, itemId, tier, targetPortIndex, lanes, rateLimitPerMin).state;
+}
+
+/* ────────────────────────── M5 · 管道命令（§4.5） ────────────────────────── */
+
+export interface ConnectPipeResult {
+  state: GameState;
+  pipeId: string | null;
+  created: boolean;
+  check: ReturnType<typeof getPipeConnectionCheck>;
+}
+
+/** 建立流体管道（非暗管）。失败返回原 state 与校验原因。 */
+export function connectPipe(state: GameState, sourceId: string, targetId: string, itemId: ItemId, rateLimitPerMin?: number): ConnectPipeResult {
+  const check = getPipeConnectionCheck(state, sourceId, targetId, itemId, rateLimitPerMin);
+  if (!check.ok) return { state, pipeId: null, created: false, check };
+  const source = state.entities.find((entity) => entity.id === sourceId);
+  if (!source) return { state, pipeId: null, created: false, check: { ok: false, code: "missing-node", label: "管道端点不存在" } };
+  const existing = (state.pipes ?? []).find((pipe) => !pipe.tunnel && pipe.source === sourceId && pipe.target === targetId && pipe.itemId === itemId);
+  if (existing) {
+    const limit = rateLimitPerMin && isValidPipeRateLimit(rateLimitPerMin) ? rateLimitPerMin : existing.rateLimitPerMin;
+    const pipes = (state.pipes ?? []).map((pipe) => pipe.id === existing.id ? { ...pipe, rateLimitPerMin: limit } : pipe);
+    return { state: { ...state, pipes }, pipeId: existing.id, created: false, check };
+  }
+  const pipeId = `pipe_${state.nextId}`;
+  const limit = rateLimitPerMin && rateLimitPerMin > 0 && isValidPipeRateLimit(rateLimitPerMin) ? rateLimitPerMin : undefined;
+  const pipe: PipeConnection = {
+    id: pipeId,
+    planetId: source.planetId,
+    source: sourceId,
+    target: targetId,
+    itemId,
+    tier: 1,
+    progress: 0,
+    priority: 1,
+    totalTransferred: 0,
+    ...(limit ? { rateLimitPerMin: limit } : {}),
+  };
+  const next: GameState = { ...state, pipes: [...(state.pipes ?? []), pipe], nextId: state.nextId + 1 };
+  return {
+    state: recordGameStateEditLineage(next, state, { entityIds: [targetId], beltIds: [] }),
+    pipeId,
+    created: true,
+    check,
+  };
+}
+
+/** 建立暗管配对（入口 ↔ 出口）。 */
+export function connectTunnel(state: GameState, inEntityId: string, outEntityId: string, itemId?: ItemId): ConnectPipeResult {
+  const check = checkTunnelPairing(state, inEntityId, outEntityId);
+  if (!check.ok) return { state, pipeId: null, created: false, check: check as ReturnType<typeof getPipeConnectionCheck> };
+  const inEntity = state.entities.find((entity) => entity.id === inEntityId)!;
+  const resolvedItem = itemId
+    ?? (inEntity.storedItemId as ItemId | undefined)
+    ?? (Object.keys(ITEMS).find((id) => ITEMS[id as ItemId].eforgeKind === "gas") as ItemId | undefined)
+    ?? "ef_water" as ItemId;
+  const pipeId = `pipe_${state.nextId}`;
+  const pipe: PipeConnection = {
+    id: pipeId,
+    planetId: inEntity.planetId,
+    source: inEntityId,
+    target: outEntityId,
+    itemId: resolvedItem,
+    tier: 1,
+    progress: 0,
+    priority: 1,
+    totalTransferred: 0,
+    tunnel: true,
+    tunnelPeerId: outEntityId,
+  };
+  const next: GameState = { ...state, pipes: [...(state.pipes ?? []), pipe], nextId: state.nextId + 1 };
+  return { state: recordGameStateEditLineage(next, state, { entityIds: [outEntityId], beltIds: [] }), pipeId, created: true, check };
+}
+
+/** 设置/清除管道限流阀（0 = 清除）。 */
+export function setPipeRateLimit(state: GameState, pipeId: string, rateLimitPerMin: number): GameState {
+  const pipe = (state.pipes ?? []).find((candidate) => candidate.id === pipeId);
+  if (!pipe) return state;
+  if (!isValidPipeRateLimit(rateLimitPerMin)) return state;
+  const normalized = rateLimitPerMin > 0 ? normalizePipeRateLimit(rateLimitPerMin) : undefined;
+  if ((pipe.rateLimitPerMin ?? undefined) === normalized) return state;
+  return { ...state, pipes: (state.pipes ?? []).map((candidate) => candidate.id === pipeId ? { ...candidate, rateLimitPerMin: normalized } : candidate) };
+}
+
+/** 设置/清除传送带限流阀（0 = 清除；6 的倍数且 ≤ 60）。 */
+export function setBeltRateLimit(state: GameState, beltId: string, rateLimitPerMin: number): GameState {
+  const belt = state.belts.find((candidate) => candidate.id === beltId);
+  if (!belt) return state;
+  if (!isValidPipeRateLimit(rateLimitPerMin)) return state;
+  const normalized = rateLimitPerMin > 0 ? normalizePipeRateLimit(rateLimitPerMin) : undefined;
+  if ((belt.rateLimitPerMin ?? undefined) === normalized) return state;
+  return { ...state, belts: state.belts.map((candidate) => candidate.id === beltId ? { ...candidate, rateLimitPerMin: normalized } : candidate) };
+}
+
+export function removePipe(state: GameState, pipeId: string): GameState {
+  const pipes = state.pipes ?? [];
+  if (!pipes.some((pipe) => pipe.id === pipeId)) return state;
+  const remaining = pipes.filter((pipe) => pipe.id !== pipeId);
+  const next: GameState = { ...state };
+  if (remaining.length > 0) next.pipes = remaining;
+  else delete (next as { pipes?: unknown }).pipes;
+  return recordGameStateEditLineage(next, state, { beltIds: [] });
+}
+
+/**
+ * 批量删除前置校验（M5）：列出因接入港仍绑定区域物流干线而不可删除的实体。
+ * UI 在 removeEntities 之前调用，把文案拼进确认对话框。
+ */
+export function getBatchRemovalBlockReasons(state: GameState, entityIds: readonly string[]): string[] {
+  if (!isEforgeRules()) return [];
+  const reasons: string[] = [];
+  for (const entityId of entityIds) {
+    const reason = getGateRemovalBlockReason(state, entityId);
+    if (reason) reasons.push(reason);
+  }
+  return reasons;
 }
 
 export interface BatchBeltConnectionRequest {
@@ -15400,14 +15599,17 @@ export function removeEntity(state: GameState, entityId: string, count?: number)
   if (simpleRemoval && entity.buildingId) {
     const returned = safeInventoryAdd(state.construction[entity.buildingId], entity.machineCount);
     if (returned === null) return state;
+    // M5：连同该实体的流体管道（含暗管配对）一起清理。
+    const withPipes = removePipesForEntity(state, entityId);
     const next: GameState = {
-      ...state,
+      ...withPipes,
       construction: { ...state.construction, [entity.buildingId]: returned },
       entities: state.entities.filter((item) => item.id !== entityId),
       constructionQueue: state.constructionQueue.filter((entry) =>
         (entry.status ?? "pending-materials") !== "waiting-fleet" ||
         !Object.values(entry.placedEntityIdsByKey ?? {}).includes(entityId)),
     };
+    if (withPipes.pipes === undefined) delete (next as { pipes?: unknown }).pipes;
     return recordGameStateEditLineage(pruneBlueprintVersions(next), state, { entityIds: [entityId] });
   }
   const next = copyState(state);
@@ -15442,6 +15644,11 @@ export function removeEntity(state: GameState, entityId: string, count?: number)
   refundBelts(next, removedBelts);
   next.entities = next.entities.filter((item) => item.id !== entityId);
   next.belts = next.belts.filter((belt) => belt.source !== entityId && belt.target !== entityId);
+  if (next.pipes) {
+    const survivingPipes = next.pipes.filter((pipe) => pipe.source !== entityId && pipe.target !== entityId);
+    next.pipes = survivingPipes.length > 0 ? survivingPipes : undefined;
+    if (next.pipes === undefined) delete (next as { pipes?: unknown }).pipes;
+  }
   next.constructionQueue = next.constructionQueue.filter((entry) =>
     (entry.status ?? "pending-materials") !== "waiting-fleet" ||
     !Object.values(entry.placedEntityIdsByKey ?? {}).includes(entityId));
@@ -15456,6 +15663,8 @@ export function removeEntity(state: GameState, entityId: string, count?: number)
 }
 
 export function removeEntities(state: GameState, entityIds: string[]): GameState {
+  // M5 C8：批量删除含已绑定接入港时整批拦截（列出需解绑链接），避免只跳过 gate 却删掉同批其它设备。
+  if (isEforgeRules() && getBatchRemovalBlockReasons(state, entityIds).length > 0) return state;
   if (!getEntityRemovalPreview(state, entityIds).refundSafe) return state;
   let next = state;
   for (const entityId of [...new Set(entityIds)]) next = removeEntity(next, entityId);
@@ -15657,7 +15866,10 @@ export function getSorterCapacity(belt: BeltConnection): number {
 }
 
 export function getBeltCapacity(belt: BeltConnection): number {
-  return getBeltSpeed(belt.tier) * belt.lanes * (belt.stackSize ?? 1);
+  const base = getBeltSpeed(belt.tier) * belt.lanes * (belt.stackSize ?? 1);
+  // Eforge M5：物品准入口限速（§4.5）按有效容量与基础速率取小（未设 = 不限）。
+  const limit = getEffectiveBeltCapacity(belt, base);
+  return limit;
 }
 
 export function canSetBeltStackSize(state: GameState, stackSize: CargoStackSize): boolean {
@@ -16126,6 +16338,7 @@ function completeTechnology(state: GameState, techId: TechId): void {
       if (!state.exploration.colonizedPlanetIds.includes(planetId)) state.exploration.colonizedPlanetIds.push(planetId);
     }
   }
+  if (isEforgeRules()) grantSystemBlueprintsForTechnology(state, techId);
 }
 
 /**
