@@ -2,6 +2,13 @@ import { getRecipeMissingTechnology, isRecipeTechnologyAvailable } from "../game
 import { isEforgeRules } from "../game/eforge/flags";
 import { buildMissingFaunaDropHint, buildMissingPlantForageHint, type EforgeRegionAlert } from "../game/eforge/regionReadModel";
 import {
+  buildStaticEnvironmentRuntime,
+  formatEnvironmentMissing,
+  getEntityEnvironmentPoint,
+  getEnvironmentRules,
+  recipeEnvironmentStatus,
+} from "../game/eforge/environment";
+import {
   Atom,
   AlertTriangle,
   ArrowUp,
@@ -1893,7 +1900,36 @@ function EntityInspector({
               .filter((input) => (entity.inputs?.[input.itemId] ?? 0) <= 0)
               .map((input) => buildMissingFaunaDropHint(game, input.itemId) ?? buildMissingPlantForageHint(game, input.itemId))
               .filter((hint): hint is EforgeRegionAlert => Boolean(hint));
-            return hints.length ? <ul className="eforge-recipe-hints" data-eforge-recipe-hints="true" aria-label="缺料提示" style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>{hints.map((hint) => <li key={`${hint.code}:${hint.itemId ?? ""}`} data-hint-code={hint.code} style={{ fontSize: 12, lineHeight: 1.45, padding: "4px 6px", borderRadius: 4, background: "rgba(240, 179, 90, 0.12)", color: "#f0c987" }}>{hint.message}</li>)}</ul> : null;
+            const envRules = getEnvironmentRules();
+            const envSection = recipe.environment && Object.keys(recipe.environment).length > 0 && envRules ? (() => {
+              const runtime = buildStaticEnvironmentRuntime(game, entity.planetId);
+              const point = getEntityEnvironmentPoint(entity);
+              const status = recipeEnvironmentStatus(runtime, envRules, entity.planetId, recipe, point.x, point.y);
+              const factorNames: Record<string, string> = {};
+              for (const factor of envRules.factors) factorNames[factor.id] = factor.name;
+              const requiredText = Object.entries(recipe.environment)
+                .filter(([, need]) => need > 0)
+                .map(([factor, need]) => `${factorNames[factor] ?? factor} ≥${need}`)
+                .join("、");
+              const text = status.ok
+                ? `环境满足：需要 ${requiredText}`
+                : `环境不足：${formatEnvironmentMissing(status.missing, factorNames)}`;
+              return (
+                <div
+                  className="eforge-inspector-environment"
+                  data-eforge-inspector-environment={status.ok ? "ok" : "missing"}
+                  style={{ margin: "6px 0 0", fontSize: 12, lineHeight: 1.45, padding: "4px 6px", borderRadius: 4, background: status.ok ? "rgba(182, 217, 87, 0.12)" : "rgba(224, 80, 64, 0.14)", color: status.ok ? "#cfe6a0" : "#ffc9c0" }}
+                >
+                  {text}
+                </div>
+              );
+            })() : null;
+            return hints.length || envSection ? (
+              <>
+                {envSection}
+                {hints.length ? <ul className="eforge-recipe-hints" data-eforge-recipe-hints="true" aria-label="缺料提示" style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>{hints.map((hint) => <li key={`${hint.code}:${hint.itemId ?? ""}`} data-hint-code={hint.code} style={{ fontSize: 12, lineHeight: 1.45, padding: "4px 6px", borderRadius: 4, background: "rgba(240, 179, 90, 0.12)", color: "#f0c987" }}>{hint.message}</li>)}</ul> : null}
+              </>
+            ) : null;
           })() : null}
         </div>
       ) : null}

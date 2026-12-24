@@ -2,6 +2,7 @@ import { ArrowRight, Check, ChevronDown, Clock3, PackageOpen, Search, X } from "
 import { useRef, useState } from "react";
 import { getItem } from "../game/content";
 import { getCategoryName } from "../game/contentRules";
+import { recipeEnvironmentBadge } from "../game/eforge/environment";
 import type { ItemDefinition, ItemId, RecipeDefinition, RecipeId } from "../game/types";
 import { ItemGlyph } from "./ItemReference";
 import { StableTextInput, clearStableTextDraft } from "./CompositionSafeInput";
@@ -55,7 +56,7 @@ export function RecipeCatalogPicker({ value, recipes, onChange, compact = false,
   return (
     <>
       <button className={`catalog-picker-trigger${compact ? " catalog-picker-trigger--compact" : ""}`} type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="选择当前配方">
-        <span>{current?.name ?? "选择配方"}</span><ChevronDown size={13} />
+        <span>{current?.name ?? "选择配方"}</span>{current?.environment && Object.keys(current.environment).length > 0 ? <em className="recipe-environment-badge" data-recipe-environment-badge="true" style={{ marginLeft: 6, padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(182, 217, 87, 0.45)", color: "#b6d957", fontStyle: "normal", fontSize: 11 }}>{recipeEnvironmentBadge(current)}</em> : null}<ChevronDown size={13} />
       </button>
       <AccessibleDialog open={open} title="配方选择面板" layout="bare" ariaLabel="配方选择面板" className="catalog-picker" backdropClassName="catalog-picker-backdrop" initialFocusRef={shouldAutoFocusCatalogSearch() ? inputRef : undefined} onRequestClose={close}>
           <header><div><span>生产目录</span><strong>选择配方</strong></div><button type="button" onClick={close} title="关闭配方选择" aria-label="关闭配方选择"><X size={16} /></button></header>
@@ -65,7 +66,7 @@ export function RecipeCatalogPicker({ value, recipes, onChange, compact = false,
           ) : <CategoryFilter entries={recipes} value={category} onChange={setCategory} />}
           <div className="recipe-catalog-grid nowheel" role="region" aria-label="配方列表" tabIndex={0}>
             {filtered.map((recipe) => <button type="button" className={recipe.id === value ? "active" : ""} onClick={() => { onChange(recipe.id); close(); }} key={recipe.id}>
-              <header>{recipe.icon ? <img src={recipe.icon} alt="" style={{ width: 24, height: 24, objectFit: "contain" }} /> : null}<span><strong>{recipe.name}</strong><small>{recipe.domain === "misc" ? `简易制作 · ${recipe.duration}s/批` : <><Clock3 size={11} />{recipe.duration}s</>}</small></span>{recipe.id === value ? <Check size={14} /> : null}</header>
+              <header>{recipe.icon ? <img src={recipe.icon} alt="" style={{ width: 24, height: 24, objectFit: "contain" }} /> : null}<span><strong>{recipe.name}</strong><small>{recipe.domain === "misc" ? `简易制作 · ${recipe.duration}s/批` : <><Clock3 size={11} />{recipe.duration}s</>}</small>{recipe.environment && Object.keys(recipe.environment).length > 0 ? <em className="recipe-environment-badge" data-recipe-environment-badge="true" style={{ marginLeft: 6, padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(182, 217, 87, 0.45)", color: "#b6d957", fontStyle: "normal", fontSize: 11 }}>{recipeEnvironmentBadge(recipe)}</em> : null}</span>{recipe.id === value ? <Check size={14} /> : null}</header>
               <div><span>{recipe.inputs.length ? recipe.inputs.map((input) => <i title={`${getItem(input.itemId).name} ×${input.amount}`} key={input.itemId}><ItemGlyph itemId={input.itemId} /><b>{input.amount}</b></i>) : <em>连续</em>}</span><ArrowRight size={13} /><span>{recipe.outputs.length ? recipe.outputs.map((output) => <i title={`${getItem(output.itemId).name} ×${output.amount}`} key={output.itemId}><ItemGlyph itemId={output.itemId} /><b>{output.amount}</b></i>) : <em>流程</em>}</span></div>
             </button>)}
             {filtered.length === 0 ? <p className="catalog-picker-empty"><PackageOpen size={20} />{emptyHint && recipes.length === 0 ? emptyHint : "没有匹配的配方"}</p> : null}

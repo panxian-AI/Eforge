@@ -102,17 +102,20 @@ describe("M4 · 混天合成器 UI 接线（配方下拉分组 / 空配方提示
     expect(markup).toContain('data-tech-group="拓展"');
     expect(markup).not.toContain("data-tier=");
     expect((markup.match(/data-tech-id="ef_t_/g) ?? [])).toHaveLength(20);
-    expect((markup.match(/data-planned="true"/g) ?? [])).toHaveLength(8);
+    expect((markup.match(/data-planned="true"/g) ?? [])).toHaveLength(7);
     // 基础 11 含「混天合成」且可研究；解锁项解析为中文名（ef_huntian → 混天合成器）。
     const huntianMatch = markup.match(/data-tech-id="ef_t_huntian"[\s\S]*?<\/button>/);
     expect(huntianMatch?.[0]).toContain("混天合成");
     expect(huntianMatch?.[0]).toContain("混天合成器");
     expect(huntianMatch?.[0]).not.toContain("后续开放");
-    // 武陵二期起为「后续开放」。
+    // M6 起武陵二期已开放可研；武陵三期为「后续开放」。
     const wuling2Match = markup.match(/data-tech-id="ef_t_wuling2"[\s\S]*?<\/button>/);
-    expect(wuling2Match?.[0]).toContain('data-planned="true"');
-    expect(wuling2Match?.[0]).toContain("后续开放");
-    expect(wuling2Match?.[0]).toContain("disabled");
+    expect(wuling2Match?.[0]).not.toContain('data-planned="true"');
+    expect(wuling2Match?.[0]).not.toContain("后续开放");
+    const wuling3Match = markup.match(/data-tech-id="ef_t_wuling3"[\s\S]*?<\/button>/);
+    expect(wuling3Match?.[0]).toContain('data-planned="true"');
+    expect(wuling3Match?.[0]).toContain("后续开放");
+    expect(wuling3Match?.[0]).toContain("disabled");
     // 头部分类库存显示 3 档研究数据（不是 legacy 六矩阵）。
     expect((markup.match(/class="matrix-stock"/g) ?? [])).toHaveLength(3);
     expect(markup).not.toContain("无限等级");

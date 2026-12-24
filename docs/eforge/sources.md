@@ -46,4 +46,13 @@
 - 蓝图分享码 `EFB1.`（纯 JS zstd Raw 帧 + base64url + CRC32 4 字节校验）、系统蓝图 2 张（`系统·基础电池模块`、`系统·接入港卸货模块`，随 `ef_t_logistics` 赠送）、批量事务（移动/旋转/复制/删除/收纳，含已绑定接入港删除拦截）。
 - 3 条演示由确定性单测覆盖（`pipes.test.ts` 管道灌装、`blueprintShare.test.ts` 接入港卸货模块粘贴、`batch.test.ts` 8 台精炼炉批量复制）；UI 分享码导入导出与管道连线交互顺延后续里程碑。
 
+## 6. M6 追加（合成环境场与武陵二期，未改上方 M4/M5 实测表）
+
+- **C4 环境场规则**（`manifest.ts` `EFORGE_ENVIRONMENT_RULES`）：因子 `acid`（酸气氛围，max 3）；发射器 `ef_gas_spreader` 半径 10 格（640px）strength 1；自然基线 Eforge 全 0（可配数据）。
+- **气体散布机 `ef_gas_spreader`**（`source: "placeholder"`，10 kW 耗电 ⚠️）：配方 `ef_spread_acid`（酸气×1 → ∅，10s/次，6/min，官方「维持氛围至少 6/min」= `verified`）。
+- **环境约束配方 S12 `ef_smelt_burnt_copper`**：赤铜块×1 + 酸气×1 → 灼铜块×1，4s，`environment: { acid: 1 }`，`source: "placeholder"`（环境叠加验证用例；灼铜线属 P2）。
+- **赤铜线 source**：`ef_smelt_copper_nugget`（赤铜矿→赤铜块，精炼炉液体模式）与 `ef_crush_copper_powder`（赤铜矿→赤铜粉末）沿用 M4 `derived`；新增 `ef_parts_copper` / `ef_shape_copper_bottle` / `ef_winder_copper` 赤铜零件 / 瓶 / 装备原件占位配方（`derived`，配比同构 ⚠️）；`ef_conv_precip_to_acid` / `ef_conv_acid_to_precip` 沉积酸⇄酸气（`verified`，1.2）。
+- **武陵二期 `ef_t_wuling2`** 解除 `planned`（可研），解锁 `ef_miner_water` / 赤铜线配方 / 暗管 / 储液罐等。
+- **M6 系统蓝图**：`系统·采种循环`（随 `ef_t_plant`）、`系统·酸气供料模块`（随 `ef_t_wuling1`）；`系统·武陵赤铜模块` 依赖 1.2 赤铜溶液/提纯线，顺延 M8。
+
 > 详细待校对项见 `docs/eforge/placeholder-list.md`；官方只公布「新增了什么」，具体数值以社区 wiki 为准并标 `source`。

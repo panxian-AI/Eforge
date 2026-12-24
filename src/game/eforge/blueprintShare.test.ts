@@ -190,4 +190,37 @@ describe("M5 C8 分享码（EFB1.）", () => {
     expect(getBatchRemovalBlockReasons(unbound, [gateId])).toEqual([]);
     expect(unbound.entities.some((entity): entity is FactoryEntity => entity.id === gateId)).toBe(true);
   });
+
+  it("M6 系统蓝图：采种循环随 ef_t_plant、酸气供料模块随 ef_t_wuling1 赠送，均可往返分享码并粘贴部署", () => {
+    const state = createEforgeInitialState();
+    grantSystemBlueprintsForTechnology(state, "ef_t_plant");
+    grantSystemBlueprintsForTechnology(state, "ef_t_wuling1");
+    const names = state.blueprints.filter((entry) => entry.system).map((entry) => entry.name);
+    expect(names).toEqual(["系统·采种循环", "系统·酸气供料模块"]);
+    expect(state.eforge?.claimedBlueprintIds).toEqual(expect.arrayContaining(["sys_ef_seed_loop", "sys_ef_acid_supply"]));
+    // 幂等
+    grantSystemBlueprintsForTechnology(state, "ef_t_plant");
+    expect(state.blueprints.filter((entry) => entry.system)).toHaveLength(2);
+
+    // 往返分享码
+    for (const blueprint of state.blueprints) {
+      const encoded = encodeBlueprintShareCode(blueprint);
+      expect(encoded.ok).toBe(true);
+      const decoded = decodeBlueprintShareCode(encoded.code!);
+      expect(decoded.blueprint?.name).toBe(blueprint.name);
+      expect(decoded.blueprint?.pipes?.length ?? 0).toBe(blueprint.pipes?.length ?? 0);
+    }
+
+    // 粘贴「酸气供料模块」：4 设备 + 1 带 + 2 管道
+    const construction = { ...state.construction };
+    for (const id of ["ef_xiran_oven", "ef_reactor", "ef_conv_lg", "ef_gas_spreader", "ef_core"] as unknown as BuildingId[]) construction[id] = 5;
+    const withCoreState = placeBuilding({ ...state, construction }, "ef_core" as BuildingId, { x: 0, y: 0 });
+    const stocked = { ...withCoreState, construction };
+    const deployed = placeBlueprint(stocked, "sys_ef_acid_supply", { x: 64, y: 64 });
+    expect(deployed.entities.some((entity) => String(entity.buildingId) === "ef_gas_spreader")).toBe(true);
+    expect(deployed.pipes).toHaveLength(2);
+    expect(deployed.pipes!.map((pipe) => pipe.itemId)).toEqual(
+      expect.arrayContaining(["ef_liquid_xiranite", "ef_gas_acid"]),
+    );
+  });
 });

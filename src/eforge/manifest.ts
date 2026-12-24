@@ -117,6 +117,18 @@ const EFORGE_LOGISTICS_RULES: NonNullable<EforgeRules["logistics"]> = {
   },
 };
 
+/** M6 · 合成环境场规则（§4.8）：酸气氛围 max 3、散布机半径 10 格（640px）+1 级。 */
+const EFORGE_ENVIRONMENT_RULES: NonNullable<EforgeRules["environments"]> = {
+  factors: [
+    { id: "acid", name: "酸气氛围", max: 3, color: "#b6d957", description: "气体散布机耗酸气维持的局部氛围，灼铜等配方需要。" },
+  ],
+  // Eforge 全星球自然基线为 0（可配数据）。
+  planetBaseline: {},
+  emitters: [
+    { buildingId: "ef_gas_spreader", factor: "acid", radius: 10, strength: 1 },
+  ],
+};
+
 function buildEforgeRules(): EforgeRules {
   return {
     exclusive: true,
@@ -127,6 +139,7 @@ function buildEforgeRules(): EforgeRules {
     region: EFORGE_REGION_RULES,
     researchItems: EFORGE_RESEARCH_ITEMS,
     logistics: EFORGE_LOGISTICS_RULES,
+    environments: EFORGE_ENVIRONMENT_RULES,
   };
 }
 

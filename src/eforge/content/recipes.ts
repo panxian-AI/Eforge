@@ -68,6 +68,9 @@ export const EFORGE_RECIPES: EforgeRecipeDef[] = [
   mk("ef_parts_iron", "铁制零件", "ef_parts", 2, "零件", [["ef_blueiron_ingot", 1]], [["ef_iron_part", 1]], "ef_t_parts"),
   mk("ef_parts_steel", "钢制零件", "ef_parts", 2, "零件", [["ef_iron_enr", 1]], [["ef_iron_enr_cmpt", 1]], "ef_t_blueiron"),
   mk("ef_parts_high", "高晶零件", "ef_parts", 2, "零件", [["ef_quartz_enr", 1]], [["ef_glass_enr_cmpt", 1]], "ef_t_grind"),
+  // M6 · 武陵二期赤铜零件/瓶/装备原件占位配方（配比同构 ⚠️）
+  mk("ef_parts_copper", "赤铜零件", "ef_parts", 2, "零件", [["ef_copper_nugget", 1]], [["ef_copper_cmpt", 1]], "ef_t_wuling2", "P1", "1.1", "derived"),
+  mk("ef_shape_copper_bottle", "赤铜瓶", "ef_shaper", 2, "塑形", [["ef_copper_nugget", 2]], [["ef_copper_bottle", 1]], "ef_t_wuling2", "P1", "1.1", "derived"),
   mk("ef_shape_glass_bottle", "紫晶质瓶", "ef_shaper", 2, "塑形", [["ef_amethyst_fiber", 2]], [["ef_glass_bottle", 1]], "ef_t_parts"),
   mk("ef_shape_iron_bottle", "蓝铁瓶", "ef_shaper", 2, "塑形", [["ef_blueiron_ingot", 2]], [["ef_iron_bottle", 1]], "ef_t_parts"),
   mk("ef_shape_enr_bottle", "高晶质瓶", "ef_shaper", 2, "塑形", [["ef_quartz_enr", 2]], [["ef_glass_enr_bottle", 1]], "ef_t_grind"),
@@ -123,6 +126,7 @@ export const EFORGE_RECIPES: EforgeRecipeDef[] = [
   mk("ef_winder_blueiron", "蓝铁装备原件", "ef_winder", 10, "装备原件", [["ef_crystal_shell", 10], ["ef_blueiron_ingot", 10]], [["ef_equip_script_2", 1]], "ef_t_equip"),
   mk("ef_winder_high", "高晶装备原件", "ef_winder", 10, "装备原件", [["ef_crystal_enr", 10], ["ef_quartz_enr", 10]], [["ef_equip_script_3", 1]], "ef_t_equip"),
   mk("ef_winder_xiranite", "息壤装备原件", "ef_winder", 10, "装备原件", [["ef_crystal_enr", 10], ["ef_xiranite_powder", 10]], [["ef_equip_script_4", 1]], "ef_t_equip", "P1", "1.1", "derived"),
+  mk("ef_winder_copper", "赤铜装备原件", "ef_winder", 10, "装备原件", [["ef_copper_cmpt", 10], ["ef_xiranite_powder", 10]], [["ef_equip_script_4_1", 1]], "ef_t_wuling2", "P1", "1.1", "derived"),
   // ── 表 8 · 采种机（10 kW）/ 种植机（20 kW），2s ──
   ...([
     ["moss_1", "荞花", "ef_plant_moss_1", "ef_plant_moss_seed_1", "荞花种子"],
@@ -145,6 +149,12 @@ export const EFORGE_RECIPES: EforgeRecipeDef[] = [
   mk("ef_oven_xiranite", "息壤", "ef_xiran_oven", 2, "洪炉", [["ef_carbon_enr", 2], ["ef_water", 1]], [["ef_xiranite_powder", 1]], "ef_t_wuling1", "P0", "base", "verified"),
   mk("ef_oven_heavy_xiranite", "重息壤", "ef_xiran_oven", 2, "洪炉", [["ef_xiranite_powder", 2], ["ef_liquid_xiranite_poly", 1]], [["ef_xiranite_enr_powder", 1]], "ef_t_wuling1", "P1", "1.2", "placeholder"),
   mk("ef_conv_liquid_xiranite", "液化息壤→酸气 + 息壤气", "ef_conv_lg", 10, "液气转化", [["ef_liquid_xiranite", 1]], [["ef_gas_acid", 1], ["ef_gas_xiranite", 4]], "ef_t_wuling1", "P0", "base", "verified"),
+  // ── M6 · 表 9 其余 P0 行 + 酸气链（散布机 / 沉积酸⇄酸气 / S12 环境约束） ──
+  mk("ef_spread_acid", "酸气散布（酸气氛围 +1）", "ef_gas_spreader", 10, "气体散布", [["ef_gas_acid", 1]], [], "ef_t_wuling1", "P0", "base", "verified"),
+  mk("ef_conv_precip_to_acid", "沉积酸→酸气", "ef_conv_lg", 2, "液气转化", [["ef_liquid_acid", 1]], [["ef_gas_acid", 1]], "ef_t_wuling1", "P1", "1.2", "verified"),
+  mk("ef_conv_acid_to_precip", "酸气→沉积酸", "ef_conv_lg", 2, "液气转化", [["ef_gas_acid", 1]], [["ef_liquid_acid", 1]], "ef_t_wuling1", "P1", "1.2", "verified"),
+  // S12：环境约束配方（酸气 ≥ 1）；灼铜线属 P2，此处作环境叠加验证用例
+  mk("ef_smelt_burnt_copper", "灼铜块（酸气氛围）", "ef_smelter", 4, "精炼（酸气）", [["ef_copper_nugget", 1], ["ef_gas_acid", 1]], [["ef_copper_enr2", 1]], "ef_t_wuling2", "P2", "1.2", "placeholder", { acid: 1 }),
   // ── 表 10 · 反应池 R1 / R3 / R7 / R8（50 kW，2s，30/min） ──
   mk("ef_react_r1", "液化息壤", "ef_reactor", 2, "反应", [["ef_xiranite_powder", 1], ["ef_water", 1]], [["ef_liquid_xiranite", 1]], "ef_t_wuling1", "P0", "base", "verified"),
   mk("ef_react_r3", "壤晶 + 污水", "ef_reactor", 2, "反应", [["ef_liquid_xiranite_poly", 2], ["ef_blueiron_powder", 1]], [["ef_xiranite_poly", 1], ["ef_liquid_sewage", 1]], "ef_t_wuling1", "P1", "1.2", "derived"),

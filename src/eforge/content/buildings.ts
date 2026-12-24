@@ -219,6 +219,7 @@ export const EFORGE_BUILDINGS: EforgeBuildingDef[] = [
     ["ef_planter", "种植机", "assembler", 20, "ef_t_plant", "P0", "base", "verified", 2, 20, "种植工序：2 秒产出作物（含液体种植），耗电 20 kW。"],
     ["ef_xiran_oven", "天有洪炉", "smelter", 50, "ef_t_wuling1", "P0", "base", "verified", 2, 20, "洪炉工序：稳定碳块 + 清水 → 息壤（2s），耗电 50 kW。"],
     ["ef_conv_lg", "液气转化机", "chemical", 20, "ef_t_wuling1", "P0", "base", "verified", 10, 20, "液化息壤 → 酸气 + 息壤气（10s），耗电 20 kW。"],
+    ["ef_gas_spreader", "气体散布机", "chemical", 10, "ef_t_wuling1", "P0", "base", "placeholder", 10, 20, "耗酸气维持半径 10 格酸气氛围 +1（10s/次，6/min），耗电 10 kW ⚠️。"],
     ["ef_reactor", "反应池", "chemical", 50, "ef_t_wuling1", "P1", "base", "verified", 2, 20, "武陵液体反应工序（R1/R3/R7/R8），耗电 50 kW。"],
     ["ef_dismantler", "拆解机", "assembler", 20, "ef_t_fill", "P0", "base", "placeholder", 2, 20, "拆解满瓶 → 空瓶 + 内容液（M5/M8 接入配方），耗电 20 kW。"],
     ["ef_research", "研发站", "assembler", 30, "ef_t_basic", "P0", "base", "placeholder", 6, 20, "研究数据生产（基础/进阶/精密），耗电 30 kW。"],

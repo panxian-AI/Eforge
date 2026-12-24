@@ -400,7 +400,7 @@ describe("M3 追加 · P1-A 生物聚集区与生物收集器（§4.2.9 F1–F9�
     expect(state.eforge!.region.extractors).toHaveProperty("eco_swarm");
 
     const after = advanceSimulation(state, 600);
-    expect(normalizedHash(after)).toBe("3c142406");
+    expect(normalizedHash(after)).toBe("a3f38c6e");
 
     // 存档 roundtrip：buffers / slotIndex 精确保留，再跑 60 步哈希一致
     const mid = advanceSimulation(state, 137);

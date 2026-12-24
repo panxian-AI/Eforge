@@ -5,8 +5,12 @@ import { createEforgeInitialState } from "../../eforge/createInitialState";
 import { BaseSwitcher } from "../../components/eforge/BaseSwitcher";
 import { EforgeHud } from "../../components/eforge/EforgeHud";
 import { EforgeZoneLayer } from "../../components/eforge/EforgeZoneLayer";
-import { placeBuilding } from "../engine";
-import type { BuildingId, GameState, TechId } from "../types";
+import { EforgeEnvironmentLayer } from "../../components/eforge/EforgeEnvironmentLayer";
+import { RecipeCatalogPicker } from "../../components/CatalogPicker";
+import { placeBuilding, setEntityRecipe } from "../engine";
+import { getRecipe, getRecipesForBuilding } from "../content";
+import { formatEnvironmentMissing, getEnvironmentRules, recipeEnvironmentBadge } from "./environment";
+import type { BuildingId, GameState, RecipeId, TechId } from "../types";
 
 function withStock(state: GameState, buildingId: string, count: number): GameState {
   const key = buildingId as BuildingId;
@@ -122,5 +126,62 @@ describe("M2 · 基地画布 UI 接线（BaseSwitcher / EforgeHud / EforgeZoneLa
     expect(markup).toContain("height:4480px");
     // 其它基地槽位没有辖区
     expect(renderToStaticMarkup(<EforgeZoneLayer state={state} planetId="verdant" />)).toBe("");
+  });
+
+  it("EforgeEnvironmentLayer + EforgeHud：环境层开关、活跃散布机覆盖圆、环境不足告警与红色角标", () => {
+    let state = withTech(createEforgeInitialState(), "ef_t_wuling1", "ef_t_wuling2");
+    state = place(state, "ef_core", 0, 0);
+    state = place(state, "ef_gas_spreader", 200, 0);
+    const spreader = state.entities.find((entity) => String(entity.buildingId) === "ef_gas_spreader")!;
+    state = setEntityRecipe(state, spreader.id, "ef_spread_acid" as never);
+    state = setInputs(state, spreader.id, { ef_gas_acid: 20 });
+    state = place(state, "ef_smelter", 400, 0);
+    const smelter = state.entities.find((entity) => String(entity.buildingId) === "ef_smelter")!;
+    state = setEntityRecipe(state, smelter.id, "ef_smelt_burnt_copper" as never);
+
+    // 有酸气输入的散布机视为活跃 → 覆盖圆 + 酸气 +1 标签；熔炉在覆盖内 → 无环境不足告警
+    const active = renderToStaticMarkup(<EforgeEnvironmentLayer state={state} planetId="home" visible />);
+    expect(active).toContain('data-eforge-environment-layer="true"');
+    expect(active).toContain(`data-eforge-env-emitter="${spreader.id}"`);
+    expect(active).toContain('data-active="true"');
+    expect(active).toContain("酸气氛围 +1");
+    expect(active).not.toContain('data-eforge-env-insufficient');
+    const hudOk = renderToStaticMarkup(
+      <EforgeHud state={state} onSwitchBase={() => {}} onToggleEnvironmentLayer={() => {}} environmentLayerOpen />,
+    );
+    expect(hudOk).toContain('data-eforge-toggle-environment-layer="true"');
+    expect(hudOk).not.toContain('data-eforge-environment-alert');
+
+    // 散布机断供 → 气氛失效 → 熔炉环境不足告警 + 红色角标
+    const cut = setInputs(state, spreader.id, { ef_gas_acid: 0 });
+    const inactive = renderToStaticMarkup(<EforgeEnvironmentLayer state={cut} planetId="home" visible />);
+    expect(inactive).toContain('data-active="false"');
+    expect(inactive).toContain(`data-eforge-env-insufficient="${smelter.id}"`);
+    const hudWarn = renderToStaticMarkup(
+      <EforgeHud state={cut} onSwitchBase={() => {}} onToggleEnvironmentLayer={() => {}} environmentLayerOpen />,
+    );
+    expect(hudWarn).toContain('data-eforge-environment-alert="1"');
+    expect(hudWarn).toContain("环境不足 · 1 台");
+    expect(hudWarn).toContain("需要 酸气氛围 ≥1，当前 0");
+    // 开关关闭时不渲染覆盖层
+    expect(renderToStaticMarkup(<EforgeEnvironmentLayer state={cut} planetId="home" visible={false} />)).toBe("");
+  });
+
+  it("配方徽标与提示文案：环境需求配方显示「需 酸气氛围 ≥1」，缺失明细为「需要 酸气氛围 ≥1，当前 0」", () => {
+    const burned = getRecipe("ef_smelt_burnt_copper" as RecipeId)!;
+    expect(recipeEnvironmentBadge(burned)).toBe("需 酸气氛围 ≥1");
+    expect(recipeEnvironmentBadge(getRecipe("ef_oven_xiranite" as RecipeId)!)).toBeUndefined();
+    const names: Record<string, string> = {};
+    for (const factor of getEnvironmentRules()!.factors) names[factor.id] = factor.name;
+    expect(formatEnvironmentMissing([{ factor: "acid", need: 1, have: 0 }], names)).toBe("需要 酸气氛围 ≥1，当前 0");
+    const markup = renderToStaticMarkup(
+      <RecipeCatalogPicker
+        value={"ef_smelt_burnt_copper" as RecipeId}
+        recipes={getRecipesForBuilding("ef_smelter" as BuildingId)}
+        onChange={() => {}}
+      />,
+    );
+    expect(markup).toContain('data-recipe-environment-badge="true"');
+    expect(markup).toContain("需 酸气氛围 ≥1");
   });
 });

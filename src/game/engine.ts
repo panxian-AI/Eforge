@@ -3,6 +3,17 @@ import { getEforgeRules, isEforgeBaseSlot, isEforgeBaseSlotUnlocked, isEforgeRul
 import { advancePipePhase, advancePipePhaseInPlace, getBusAttachBlockReason, getBusSourceBlockReason, getEffectiveBeltCapacity, getEforgeLogisticsRules, getPipeConnectionCheck, checkTunnelPairing, normalizePipeRateLimit, removePipesForEntity, runEforgeStoragePortPhase, isValidPipeRateLimit, isEforgeStoragePortEntity, isPipeItem } from "./eforge/pipes";
 import { getGateBuffer, getGateFreeCapacityForItem, getGateRemovalBlockReason, isEforgeGate } from "./eforge/gates";
 import { isEforgeEntityCovered, isEforgePowerNode, runEforgePowerStep } from "./eforge/power";
+import {
+  commitEnvironmentStep,
+  createEnvironmentRuntime,
+  getBlueprintEnvironmentWarning,
+  getEntityEnvironmentPoint,
+  getEnvironmentRules,
+  prepareEnvironmentStep,
+  recipeEnvironmentStatus,
+  resetEnvironmentRuntime,
+  type EnvironmentRuntime,
+} from "./eforge/environment";
 import { grantSystemBlueprintsForTechnology } from "../eforge/content/systemBlueprints";
 import { preparePowerDemands, runRegionPhase, type EforgeRegionPowerDemand } from "./eforge/region";
 import {
@@ -5593,7 +5604,10 @@ function runMachines(
   lookup?: SimulationLookupContext,
   skippedEntityIds?: ReadonlySet<string>,
   batchResearchProgressResets = true,
+  environment?: EnvironmentRuntime,
 ): void {
+  const envRules = environment ? getEnvironmentRules() : undefined;
+  const emitterBuildingIds = envRules ? new Set(envRules.emitters.map((emitter) => emitter.buildingId)) : undefined;
   const profile = getPlanetIndustrialProfile(state, planetId);
   // An absent planet entry in a complete lookup means there are no machines;
   // it is not a missing lookup that needs a scan of every planet's entities.
@@ -5686,6 +5700,18 @@ function runMachines(
       entity.productionRate = 0;
       continue;
     }
+    // C4 环境约束：配方 environment 非空时，开工前查等级；不足则不推进 progress、utilization=0、记录缺失。
+    if (environment && envRules && recipe.environment) {
+      const envPoint = getEntityEnvironmentPoint(entity);
+      const envStatus = recipeEnvironmentStatus(environment, envRules, planetId, recipe, envPoint.x, envPoint.y);
+      if (!envStatus.ok) {
+        entity.utilization = 0;
+        entity.productionRate = 0;
+        environment.insufficientByEntity.set(entity.id, envStatus.missing);
+        continue;
+      }
+      environment.insufficientByEntity.delete(entity.id);
+    }
     const fullInputCycles = Math.floor(availableInputCyclesForRecipe(state, entity, recipe) + EPSILON);
     const sprayedCycleLimit = availableFullProliferatorCycles(entity, recipe, runtime.sprayCost);
     const extraProductBonus = getEntityExtraProductBonusForRecipe(entity, recipe);
@@ -5716,6 +5742,10 @@ function runMachines(
     const work = Math.min(potentialCycles, Math.max(0, maximumCycles - progressAtStart));
     if (entity.proliferatorMode !== "speed") sprayedWork = Math.min(work, Math.max(0, sprayedCycleLimit - progressAtStart));
     entity.progress = round(progressAtStart + work, 6);
+    // C4 活跃判定：发射器建筑本步成功推进了扩散配方（通电 + 有酸气输入）→ 记入活跃集合。
+    if (environment && emitterBuildingIds?.has(String(entity.buildingId)) && work > EPSILON) {
+      environment.activeEmittersThisStep.add(entity.id);
+    }
     const cycles = Math.min(maximumCycles, Math.floor(entity.progress + EPSILON));
     const sprayedCycles = Math.min(cycles, sprayedCycleLimit);
 
@@ -7366,6 +7396,7 @@ export function runPlanetSimulationPhase(
   batchConstructionAutomation = true,
   contractExperiment?: SimulationContractExperiment,
   eforgeRegionPower?: EforgeRegionPowerDemand,
+  environment?: EnvironmentRuntime,
 ): SimulationPlanetPhaseResult {
   const phaseLookup = lookup ?? createSimulationLookupContext(state, profiler);
   if (!lookup) ensureDynamicRouteLookup(state, phaseLookup);
@@ -7474,7 +7505,7 @@ export function runPlanetSimulationPhase(
   contractExperiment?.beforePlanetProduction?.(state, planetId);
   runMiners(state, seconds, power, planetId, beltStepReservation.outputCredits, phaseLookup, contractExperiment?.skippedProductionEntityIds);
   runMachines(state, seconds, power, planetId, beltStepReservation.outputCredits, phaseLookup,
-    contractExperiment?.skippedProductionEntityIds, contractExperiment?.eagerResearchProgressResetForTest !== true);
+    contractExperiment?.skippedProductionEntityIds, contractExperiment?.eagerResearchProgressResetForTest !== true, environment);
   contractExperiment?.afterPlanetProduction?.(state, planetId);
   if (profiler) profiler.productionMs += profileNow() - subsystemStartedAt;
   subsystemStartedAt = profiler ? profileNow() : 0;
@@ -7855,6 +7886,7 @@ function simulateStep(
   batchConstructionAutomation = true,
   contractExperiment?: SimulationContractExperiment,
   forceFlatRouteOracle = false,
+  environment?: EnvironmentRuntime,
 ): void {
   const elapsedBeforeStep = state.elapsedSeconds;
   const projectedElapsed = round(elapsedBeforeStep + seconds);
@@ -7908,6 +7940,8 @@ function simulateStep(
   const reception = calculateDysonReception(state);
   if (profiler) profiler.dysonMs += profileNow() - subsystemStartedAt;
   const eforgeMode = isEforgeRules();
+  // C4 步首：清空每步 levelCache/诊断，按当前坐标重建发射器表（活跃集合沿用上一步提交结果）。
+  if (environment && eforgeMode) prepareEnvironmentStep(environment, getEnvironmentRules(), state);
   // 固定顺序：preparePowerDemands → 各基地 step → runRegionPhase（§4.2；M2 区域相位为空）。
   const regionPowerDemands = eforgeMode ? preparePowerDemands(state) : undefined;
   const powerByPlanet = new Map<PlanetId, PowerPlan>();
@@ -7924,10 +7958,13 @@ function simulateStep(
       batchConstructionAutomation,
       contractExperiment,
       regionPowerDemands?.get(planet.id),
+      environment,
     );
     powerByPlanet.set(planet.id, result.powerPlan);
   }
   if (eforgeMode) {
+    // C4 步末：本步活跃发射器集合变化则 revision++，下一步生效（1 步延迟，无环依赖、确定性）。
+    if (environment) commitEnvironmentStep(environment);
     // C10 一期：区域相位（采集站周期 → 物流干线搬运）；外送链接的供电比例来自各基地电网计划。
     const linkFactors = new Map<string, number>();
     for (const plan of powerByPlanet.values()) {
@@ -8192,6 +8229,8 @@ export interface SimulationAdvanceSession {
   contractExperiment?: SimulationContractExperiment;
   /** Test-only independent O(all) belt oracle; never persisted or enabled by product callers. */
   forceFlatRouteOracle: boolean;
+  /** C4 环境场运行时（不落盘；会话级与 PersistentSimulationRuntime 共享）。 */
+  environment?: EnvironmentRuntime;
 }
 
 /**
@@ -8275,6 +8314,8 @@ export interface SimulationAdvanceOptions {
   mutateState?: boolean;
   lookup?: SimulationLookupContext;
   contractExperiment?: SimulationContractExperiment;
+  /** C4 环境场运行时：不落盘；缺省时按 eforge 规则新建。 */
+  environment?: EnvironmentRuntime;
 }
 
 export function createSimulationProfiler(): SimulationProfiler {
@@ -8371,6 +8412,7 @@ export function createSimulationAdvanceSession(state: GameState, seconds: number
     profiler: options.profiler,
     contractExperiment: options.contractExperiment,
     forceFlatRouteOracle: options.forceFlatRouteOracle === true,
+    environment: options.environment ?? (isEforgeRules() ? createEnvironmentRuntime() : undefined),
   };
 }
 
@@ -8422,6 +8464,7 @@ export function advanceSimulationSession(session: SimulationAdvanceSession, maxi
       session.batchConstructionAutomation,
       session.contractExperiment,
       session.forceFlatRouteOracle,
+      session.environment,
     );
     const wallStep = Math.min(session.remainingWallSeconds, step * wallPerSimulationSecond);
     if (session.state.speedrun?.enabled) {
@@ -8488,6 +8531,8 @@ export interface PersistentSimulationRuntime {
     topologyRevision: number;
     overflowed: boolean;
   };
+  /** C4 环境场运行时（不落盘；checkpoint/replaceState 时只重置它）。 */
+  environment: EnvironmentRuntime;
 }
 
 export const PERSISTENT_SIMULATION_DIRTY_ID_LIMIT = 8_192;
@@ -8552,6 +8597,7 @@ export function createPersistentSimulationRuntime(state: GameState, profiler?: S
       beltById: lookup?.beltById ?? new Map(state.belts.map((belt) => [belt.id, belt])),
     },
     dirty: createPersistentSimulationDirtyIndex(),
+    environment: createEnvironmentRuntime(),
   };
 }
 
@@ -8565,6 +8611,7 @@ export function replacePersistentSimulationRuntimeState(runtime: PersistentSimul
     beltById: runtime.lookup?.beltById ?? new Map(state.belts.map((belt) => [belt.id, belt])),
   };
   runtime.dirty = createPersistentSimulationDirtyIndex(topologyRevision);
+  resetEnvironmentRuntime(runtime.environment);
 }
 
 export function advancePersistentSimulationRuntime(
@@ -8585,6 +8632,7 @@ export function advancePersistentSimulationRuntime(
     profiler,
     mutateState: true,
     lookup: runtime.lookup,
+    environment: runtime.environment,
   });
   advanceSimulationSession(session, Number.MAX_SAFE_INTEGER);
   const next = completeSimulationAdvanceSession(session);
@@ -8628,6 +8676,7 @@ export async function advancePersistentSimulationRuntimeMulticore(
     profiler,
     mutateState: true,
     lookup: runtime.lookup,
+    environment: runtime.environment,
   });
   await advanceSimulationSessionMulticore(session, Number.MAX_SAFE_INTEGER, execute);
   const next = completeSimulationAdvanceSession(session);
@@ -9549,6 +9598,8 @@ export interface BlueprintPlacementPreview {
   canPlace: boolean;
   /** A player-actionable reason when placement compatibility is false. */
   blockedReason?: string;
+  /** C4：蓝图含环境需求配方却没有发射器时的黄色提示。 */
+  environmentWarning?: string;
 }
 
 const BLUEPRINT_RESOURCE_ANCHOR_RADIUS = 180;
@@ -9753,6 +9804,7 @@ export function getBlueprintPlacementPreview(
       });
     })() ? "需在集成核心区域内建造（可放置次级核心扩展辖区）"
     : !plan.compatible ? "放置位置、行星或资源锚点已不兼容" : undefined;
+  const environmentWarning = getBlueprintEnvironmentWarning(plan.blueprint);
   return {
     matchedResourceAnchors: plan.matches.resolved.length,
     skippedResourceAnchors: plan.matches.skipped.map((anchor) => ({ key: anchor.key, resourceId: anchor.resourceId })),
@@ -9762,6 +9814,7 @@ export function getBlueprintPlacementPreview(
     inventoryReady: plan.inventoryReady,
     canPlace: plan.canPlace,
     blockedReason,
+    ...(environmentWarning ? { environmentWarning } : {}),
   };
 }
 

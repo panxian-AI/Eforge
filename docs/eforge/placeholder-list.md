@@ -12,10 +12,14 @@
 - 科技树 20 节点成本（3 档研究数据）、研发站生产配比（6s/8s/10s）、研究数据 3 种物品 —— 本作原创占位（用于替代终末地「工业点数」）。
 - 研发站「研究模式」配方 `matrix_research`（3s/批，沿用上游科研流程按选中科技 `costs` 消耗研究数据）—— 耗时占位。
 - **M5 新增 13 台物流设备**（`source: "placeholder"`，数值 ⚠️）：`ef_splitter` / `ef_pipe_splitter` 分流器、`ef_loader` / `ef_unloader` 仓库存货口/取货口、`ef_protocol_box` 协议储存箱、`ef_tank` / `ef_gas_tank` 储液罐/储气罐、`ef_udpipe_in` / `ef_udpipe_out` / `ef_udpipe_in2` / `ef_udpipe_out2` 暗管入口/出口/多口、`ef_bus_src` / `ef_bus_seg` 存取线源桩/基段；管道基础 120/min、限流档 6..60（步长 6）、暗管 ≤300 格、仓储口 30/min、贴靠 2 格、源桩 1 座/基地均见 `manifest.ts` `EFORGE_LOGISTICS_RULES`。
+- **M6 气体散布机 `ef_gas_spreader`**（`source: "placeholder"`，10 kW 耗电 ⚠️、3×3）：配方 `ef_spread_acid`（酸气×1 → ∅，10s，6/min）；环境半径 10 格（640px）、strength 1、因子 `acid` max 3 见 `manifest.ts` `EFORGE_ENVIRONMENT_RULES`。
+- **M6 S12 灼铜块 `ef_smelt_burnt_copper`**（`source: "placeholder"`，4s，配比 ⚠️）：赤铜块×1 + 酸气×1 → 灼铜块×1，`environment: { acid: 1 }`（环境叠加验证用例，灼铜线属 P2）。
+- **M6 赤铜零件 / 赤铜瓶 / 赤铜装备原件**（`ef_parts_copper` / `ef_shape_copper_bottle` / `ef_winder_copper`，`derived`）：配比按表 3 / 表 7 同构推算 ⚠️。
 
 ## 2. 待校对配方
 
 - 武陵一期后 `⚠️` 反应与凝胶配方（S11/S12、重息壤比例、武陵药剂线、武陵电池、赤铜/赫铜装备原件配比）。
+- M6 接入的 `ef_spread_acid`（酸气散布，10s/次 = 6/min，节拍/耗电 ⚠️）与 `ef_smelt_burnt_copper`（S12 灼铜块，4s 与配比 ⚠️）；`ef_conv_precip_to_acid` / `ef_conv_acid_to_precip`（沉积酸⇄酸气，2s ⚠️）已按 1.2 表接入，待 M8 统一校对。
 - 气体 / 明晦 / 阵列全部配方（P2，M8 集中校对）。
 - 表 6 灌装机武陵药剂线（锦草软饮 / 芽针针剂 / 锭剂 / 冲剂 / 凉茶 / 喷剂 / 药粉）同构占位，待 M8 按社区 wiki 逐条校对。
 - 表 8 种植「副产变种」自定规则（映火荞花、黯银柑实、蓬茸锦草、荆刺芽针为配方自举链，M8 校对）。

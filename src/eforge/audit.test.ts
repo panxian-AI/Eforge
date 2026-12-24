@@ -352,4 +352,36 @@ describe("§8.1 内容审计（每次扩数据必绿）", () => {
     const produced = new Set(EFORGE_FORAGE_SPECIES.map((s) => s.itemId));
     expect([...produced].filter((id) => zoneItemIds.has(id))).toEqual([]);
   });
+
+  it("10. M6 环境场与武陵二期：规则/散布机/S12 环境约束/赤铜线 source/系统蓝图", () => {
+    const manifest = buildEforgeManifest();
+    const env = manifest.eforge!.environments!;
+    expect(env.factors.map((f) => [f.id, f.max])).toEqual([["acid", 3]]);
+    expect(env.emitters).toEqual([{ buildingId: "ef_gas_spreader", factor: "acid", radius: 10, strength: 1 }]);
+    const spreader = EFORGE_BUILDINGS.find((b) => b.id === "ef_gas_spreader")!;
+    expect(spreader.requiredTechId).toBe("ef_t_wuling1");
+    expect(spreader.source).toBe("placeholder");
+    const spreadRecipe = EFORGE_RECIPES.find((r) => r.id === "ef_spread_acid")!;
+    expect(spreadRecipe.buildingId).toBe("ef_gas_spreader");
+    expect(spreadRecipe.inputs).toEqual([{ itemId: "ef_gas_acid", amount: 1 }]);
+    expect(spreadRecipe.outputs).toEqual([]);
+    const s12 = EFORGE_RECIPES.find((r) => r.id === "ef_smelt_burnt_copper")!;
+    expect(s12.environment).toEqual({ acid: 1 });
+    expect(s12.inputs).toEqual([{ itemId: "ef_copper_nugget", amount: 1 }, { itemId: "ef_gas_acid", amount: 1 }]);
+    expect(s12.outputs).toEqual([{ itemId: "ef_copper_enr2", amount: 1 }]);
+    // 武陵二期已开放可研（非 planned），解锁项全部指向声明的配方/设备（含区域采集站）
+    const wuling2 = EFORGE_TECHNOLOGIES.find((t) => t.id === "ef_t_wuling2")!;
+    expect(wuling2.planned).toBeUndefined();
+    for (const unlock of wuling2.unlocks ?? []) {
+      expect(
+        allBuildingIds.has(unlock) || allRecipeIds.has(unlock) || EFORGE_REGION_RULES.extractors.some((e) => e.buildingId === unlock),
+        `ef_t_wuling2 解锁项 ${unlock}`,
+      ).toBe(true);
+    }
+    // 赤铜线 source 变化记录在 sources.md / placeholder-list.md
+    expect(sourcesDoc).toContain("M6 追加");
+    expect(sourcesDoc).toContain("ef_smelt_copper_nugget");
+    expect(sourcesDoc).toContain("ef_smelt_burnt_copper");
+    expect(placeholderList).toContain("ef_gas_spreader");
+  });
 });

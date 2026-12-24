@@ -366,3 +366,69 @@
 - `getBusAttachBlockReason` / `getBusSourceBlockReason` 在 `placeBuilding` 内静默拒绝（无 UI 提示）；暗管 300 格远超核心辖区 35 格，实际放置受辖区限制。
 
 **下一步**：M6 · 环境系统与武陵二期（C4 + 赤铜线，酸气链演示所需，含 `系统·酸气供料模块` 与 `系统·武陵赤铜模块`）。
+
+---
+
+## M6 · 合成环境与酸气链（2026-12-24，完成）
+
+按计划书 §9 M6 卡片实施 C4 + 武陵二期赤铜线，一次一里程碑；M5 遗留中数据齐备的两张系统蓝图（采种循环、酸气供料模块）同步补入，其余遗留按 M7/M8 自然解决。
+
+**C4 合成环境场（§4.8）**
+- `src/eforge/manifest.ts`：`EFORGE_ENVIRONMENT_RULES` 挂入 `buildEforgeRules().environments`：因子 `acid`（酸气氛围，`max: 3`，色 `#b6d957`）、`planetBaseline: {}`（全星球基线 0，可配）、发射器 `ef_gas_spreader`（`radius: 10` 格 = 640px、`strength: 1`）。
+- `src/game/eforge/environment.ts`（新）：`EnvironmentRuntime`（`revision` / `activeKey` / `pendingKey` / `emittersByFactor` / `levelCache` / `insufficientByEntity` / `activeEmittersThisStep`）；`prepareEnvironmentStep` 步首清缓存与诊断、按当前坐标重建发射器表（覆盖移动/拆除拓扑变化）；`commitEnvironmentStep` 步末以「本步成功推进扩散配方的发射器 id 集合」比较 `activeKey`，变化则 `revision++`（1 步延迟）；`envLevelAt` = `min(max, baseline + Σ 覆盖 strength)`，覆盖判定 `dx²+dy² ≤ r²`，统一以建筑中心坐标（`getEntityEnvironmentPoint`）；`recipeEnvironmentStatus` / `entityEnvironmentStatus` / `formatEnvironmentMissing` / `recipeEnvironmentBadge` / `buildStaticEnvironmentRuntime`（UI 近似）/ `buildEnvironmentReadModel` / `getBlueprintEnvironmentWarning`。
+- 不写任何 `GameState` 字段：运行时挂在 `PersistentSimulationRuntime.environment` 与 `SimulationAdvanceSession.environment`；`replacePersistentSimulationRuntimeState` 只 `resetEnvironmentRuntime`；`createSimulationAdvanceSession` 在 eforge 模式下缺省 `createEnvironmentRuntime()`。
+- `src/game/engine.ts`（共享文件最小接线）：`simulateStep(..., environment?)` 步首 `prepareEnvironmentStep` → `runPlanetSimulationPhase(..., environment)` → `runMachines` 内环境约束（在科技可用之后、`fullInputCycles` 之前：不足则 `utilization=0`、`productionRate=0`、记 `insufficientByEntity`、不推进 progress；满足则清除）与活跃收集（`work > EPSILON` 的发射器记入 `activeEmittersThisStep`）→ eforge 分支步末 `commitEnvironmentStep`；`BlueprintPlacementPreview.environmentWarning` 透出。
+- 界面：`EforgeEnvironmentLayer.tsx`（活跃散布机半透明圆 + 虚线边 + 「酸气氛围 +1」标签，不活跃灰虚线；环境不足机器红色角标，`title` 为「环境不足：需要 酸气氛围 ≥1，当前 0」）；`EforgeHud` 新增「环境层」开关与告警条（「环境不足 · N 台：需要 酸气氛围 ≥1，当前 0，把设备移入气体散布机覆盖范围…」）；`GamePanels` 检视器配方区新增环境区块（`data-eforge-inspector-environment`：「环境满足：需要 酸气氛围 ≥1」/「环境不足：…」）；`CatalogPicker` 配方行新增环境徽标（`data-recipe-environment-badge`：「需 酸气氛围 ≥1」）；`App.tsx` 挂载环境层与蓝图放置 notice 追加 `⚠ ${environmentWarning}`。
+
+**数据层 · 武陵二期（赤铜线 / 酸气链）**
+- `content/buildings.ts`：新增 `ef_gas_spreader` 气体散布机（3×3、10 kW ⚠️、`ef_t_wuling1`、`placeholder`）→ 设备共 36 台。
+- `content/recipes.ts`（+6 工业配方 → 93 条，含混天共 166 条）：`ef_spread_acid`（酸气×1 → ∅，10s，6/min）、`ef_conv_precip_to_acid` / `ef_conv_acid_to_precip`（沉积酸⇄酸气，2s，1.2）、`ef_smelt_burnt_copper`（S12 灼铜块，赤铜块×1 + 酸气×1 → `ef_copper_enr2`×1，4s，`environment: { acid: 1 }`）、`ef_parts_copper`（赤铜零件）、`ef_shape_copper_bottle`（赤铜瓶）、`ef_winder_copper`（赤铜装备原件）。
+- `content/technologies.ts`：`ef_t_wuling2` 解除 `planned`（可研），解锁 `ef_miner_water`、赤铜线 6 配方、`ef_udpipe_in` / `ef_udpipe_out` / `ef_tank`；`ef_t_wuling1` 解锁 `ef_gas_spreader` 与酸气链 3 配方。
+- `content/systemBlueprints.ts`：补 M5 遗留两张——`系统·采种循环`（随 `ef_t_plant`）、`系统·酸气供料模块`（随 `ef_t_wuling1`）；`系统·武陵赤铜模块` 依赖 1.2 赤铜溶液/提纯线，留 M8。
+- 文档：`sources.md` §6、`placeholder-list.md` §1/§2 登记新内容。
+
+**测试**
+- `src/game/eforge/environment.test.ts` 7 项：规则与配方；等级叠加/封顶/边界/多星球/缺失明细；演示链（散布机耗酸气 → S12 产出、覆盖外停机）；断供 1 步失效 + 恢复 + 不落盘；两散布机叠 2 拆一台回 1 + 步首重建；重载逐位一致 + 开销 ≤3ms/步；蓝图预览 `environmentWarning`。
+- `src/game/eforge/m6-demo.test.ts` 1 项（计划书 M6 演示端到端）：洪炉→反应池 R1→液气转化机→散布机耗酸气→区域图赤铜矿点水驱矿机（`getSiteExtractorDemandKw === 0`、无电力线仍产出）→接入港物流干线→精炼炉 S11 出赤铜块→酸气氛围内 S12 出灼铜块；关掉散布机 1 步后 S12 停机并提示「环境不足：需要 酸气氛围 ≥1，当前 0」，恢复供气自动复工；两台散布机重叠处等级 2、拆一台回 1。
+- `ui.test.tsx` 4→5 项（环境层开关/覆盖圆/角标/告警/文案、配方徽标）；`blueprintShare.test.ts` 8 项（新增 M6 系统蓝图）；`audit.test.ts` 12→13 项（新增「M6 环境场与武陵二期」）。
+- 必要同步断言：`fauna.test.ts` 哈希 `3c142406`→`a3f38c6e`、`forage.test.ts` `9b2dcfc7`→`32f4af5b`（`ef_gas_spreader` 进开局 construction）；`huntianUi.test.tsx` `data-planned="true"` 计数 8→7，`ef_t_wuling2` 断言改为可研，另加 `ef_t_wuling3` 仍「后续开放」；`flags.test.ts` 增 `beforeEach` / `afterEach` `resetEforgeBootstrapForTests()`（在 vmThreads 上下文复用场景下防偶发串扰，语义未改）。
+- `vitest.config.ts`：`pool: "vmThreads"` 后增 `isolate: true`——修复 vmThreads 复用 VM 上下文导致 `ui.test.tsx` 的 `bootstrapEforgeContent()` 残留串扰 `flags.test.ts`（`isEforgeRules()` 应为 false）的问题。
+
+**证据**
+- `npm run check:eforge` → tsc 通过；`Test Files  19 passed (19)` / `Tests  133 passed (133)`；`check:eforge 通过：必需文件齐全、无品牌禁词泄漏、内容 ID 规范、新开局无 legacy 引用。`
+- `npm run test:upstream:core` → `Test Files  8 passed (8)` / `Tests  371 passed (371)`。
+- `npm run test:e2e:eforge -- --output=.pw-e2e-out` → `4 passed (7.2m)`：`m3-forage-fauna-flow` F10（6.4m）、`m3-region-flow`（12.6s）、`m4-huntian-flow`（30.5s）与 W8 均绿（无 M6 专属 E2E spec，既有 4 条作回归）。
+
+**逐条验收对照**
+
+| 验收项 | 结果 | 证据 |
+| --- | --- | --- |
+| 叠加 / 封顶（max 3） | 通过 | `environment.test.ts`「等级叠加 / 封顶…」 |
+| 边界（dx²+dy² ≤ r²） | 通过 | 同上（y 轴边界 1 → +1px 变 0） |
+| 多星球隔离（仅本星球发射器 + 基线可配） | 通过 | 同上（`home`/`verdant`/`prairie`） |
+| 断供 1 步失效 / 恢复自动复工 | 通过 | `environment.test.ts`「断供 1 步后失效…」+ `m6-demo.test.ts` ⑥⑦ |
+| 两散布机叠到 2 / 拆一台回 1 | 通过 | `environment.test.ts`「两散布机覆盖重叠…」+ `m6-demo.test.ts` ⑧ |
+| 重载一致（环境不落盘） | 通过 | `environment.test.ts`「存档重载后…」 |
+| 环境增量开销 ≤ 3 ms/步 | 通过 | 同上（100 步均值 < 3ms） |
+| `ef_t_wuling2` 成本物品可达 | 通过 | `audit.test.ts` 2 / 8 / 13 + `m6-demo.test.ts`（水驱矿机建成并产出赤铜矿） |
+| 赤铜线 source 记录（`placeholder`→`verified`/`derived`） | 通过 | `audit.test.ts` 13 + `sources.md` §6 + `placeholder-list.md` |
+| M6 演示（洪炉→…→S11→S12、断供 1 步、提示文案、恢复、叠 2 拆回 1） | 通过 | `m6-demo.test.ts`（真实酸气链 + 区域水驱矿机） |
+| C4 overlay / 告警 / 检视器 / 配方徽标 / 蓝图提示 / `environmentReadModel` | 通过 | `ui.test.tsx`、`environment.test.ts`（蓝图）、`EforgeEnvironmentLayer` / `EforgeHud` / `GamePanels` / `CatalogPicker` |
+| `audit.test.ts` 全绿 | 通过 | 13 项 |
+| `test:upstream:core` 绿 | 通过 | 8 files / 371 tests |
+
+**与计划书的偏差**
+- 环境运行时挂 `PersistentSimulationRuntime` / `SimulationAdvanceSession`，`simulateStep` 追加可选 `environment` 参数（legacy 走 `undefined` 原路）；`advanceSimulation` 便捷入口每次新建 runtime（首个 step 视为 1 步延迟预热，长驻 runtime 无此现象，测试与产品 worker 均复用 `session.environment`）。
+- 覆盖判定坐标统一为建筑中心（引擎 `runMachines`、检视器、HUD、overlay、读模型同源 `getEntityEnvironmentPoint`）；UI 侧无 worker 运行时，用 `buildStaticEnvironmentRuntime` 近似活跃集合（输入足 + 启用 + 配方匹配），与引擎 1 步延迟语义可能存在 1 步差异。
+- `ef_gas_spreader` 10 kW、S12 4s 与配比、赤铜零件/瓶/装备原件配比、沉积酸⇄酸气 2s 均为占位/同构值（`sources.md` / `placeholder-list.md` 已记）。
+- 「M6 系统蓝图」落 2 张（M5 遗留的采种循环、酸气供料模块）；`系统·武陵赤铜模块` 待 M8 的 1.2 赤铜溶液/提纯线。
+- M6 未新增专属 E2E spec：演示由确定性单测 `m6-demo.test.ts` 覆盖（与 M5 同样以单测覆盖演示，既有 E2E 仅作回归）。
+- `ef_dismantler` 无配方（审计白名单例外）、`ef_t_dismantle` / `ef_t_gas` 等仍 `planned`（M8）；`ef_t_wuling3` 仍「后续开放」。
+
+**遗留问题（留给后续里程碑）**
+- 工业简报（C7，M7）：环境缺口的 `Hint[]` 接入配方页 / 简报订单池 / 区域页读数；检视器环境区块目前仅配方区一行读数，未接入简报汇总。
+- 武陵三期/气体/阵列/农场/电驱模块/前哨基地、地热并网、基地↔基地干线、`系统·武陵赤铜模块`（M8）。
+- 摆放预览阶段的环境实时校验仅对「蓝图」给出黄色提示，单建筑放置预览不提示（M7 简报一并处理）。
+- M5 遗留的分享码面板、管道画布交互与 M5 E2E 仍顺延。
+
+**下一步**：M7 · 工业简报 + 据点/地区建设（C7 + C9 逻辑：简报/提示接入、订单/调度券/建设值/等级/商店、`onboarding` 6 步引导）。

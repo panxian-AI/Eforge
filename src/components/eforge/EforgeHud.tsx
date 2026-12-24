@@ -3,6 +3,8 @@ import type { GameState, PlanetId } from "../../game/types";
 import { getBuilding } from "../../game/content";
 import { getEforgeBaseSlotByPlanetId } from "../../game/eforge/flags";
 import { getEforgePowerReadModel, isEforgePowerNode } from "../../game/eforge/power";
+import { buildStaticEnvironmentRuntime, formatEnvironmentMissing, getEntityEnvironmentPoint, getEnvironmentRules, recipeEnvironmentStatus } from "../../game/eforge/environment";
+import { getRecipe } from "../../game/content";
 import { isEforgeGate } from "../../game/eforge/gates";
 import { BaseSwitcher } from "./BaseSwitcher";
 import { GateInspector } from "./GateInspector";
@@ -14,15 +16,36 @@ export interface EforgeHudProps {
   selectedEntityId?: string | null;
   onToggleEntity?: (entityId: string, enabled: boolean) => void;
   onOpenRegion?: () => void;
+  environmentLayerOpen?: boolean;
+  onToggleEnvironmentLayer?: () => void;
 }
 
 /**
  * Eforge 顶部 HUD（M2/M3）：基地切换 + 当前基地电网读数（overlay 读数）+ 选中设备开关 + 接入港检视 + 区域图入口。
  * 仅展示派生读数（不落盘）。
  */
-export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity, onOpenRegion }: EforgeHudProps) {
+export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity, onOpenRegion, environmentLayerOpen, onToggleEnvironmentLayer }: EforgeHudProps) {
   const base = getEforgeBaseSlotByPlanetId(state.activePlanetId);
   const readModel = getEforgePowerReadModel(state, state.activePlanetId);
+  const envRules = getEnvironmentRules();
+  let insufficientCount = 0;
+  let insufficientMessage = "";
+  if (envRules && envRules.emitters.length > 0) {
+    const envRuntime = buildStaticEnvironmentRuntime(state, state.activePlanetId);
+    const factorNameByFactor: Record<string, string> = {};
+    for (const factor of envRules.factors) factorNameByFactor[factor.id] = factor.name;
+    for (const entity of state.entities) {
+      if (entity.planetId !== state.activePlanetId || !entity.recipeId || entity.eforgeEnabled === false) continue;
+      const recipe = getRecipe(entity.recipeId);
+      if (!recipe?.environment) continue;
+      const point = getEntityEnvironmentPoint(entity);
+      const status = recipeEnvironmentStatus(envRuntime, envRules, state.activePlanetId, recipe, point.x, point.y);
+      if (!status.ok) {
+        insufficientCount += 1;
+        if (!insufficientMessage) insufficientMessage = formatEnvironmentMissing(status.missing, factorNameByFactor);
+      }
+    }
+  }
   const { plan } = readModel;
   const percent = Math.round(Math.max(0, Math.min(1, plan.factor)) * 100);
   const selected = selectedEntityId ? state.entities.find((entity) => entity.id === selectedEntityId) : undefined;
@@ -50,7 +73,28 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
             区域图 (M)
           </button>
         ) : null}
+        {onToggleEnvironmentLayer ? (
+          <button
+            type="button"
+            className="eforge-toggle-environment-layer"
+            data-eforge-toggle-environment-layer="true"
+            title="显示/隐藏酸气氛围层"
+            style={{ padding: "2px 8px", borderRadius: 6, border: "1px solid rgba(182, 217, 87, 0.5)", background: environmentLayerOpen ? "rgba(120, 150, 50, 0.35)" : "rgba(60, 130, 120, 0.2)", color: "#eaf7f4", cursor: "pointer", fontSize: 12 }}
+            onClick={onToggleEnvironmentLayer}
+          >
+            环境层
+          </button>
+        ) : null}
       </div>
+      {insufficientCount > 0 ? (
+        <div
+          className="eforge-environment-alert"
+          data-eforge-environment-alert={insufficientCount}
+          style={{ background: "rgba(70, 26, 20, 0.88)", border: "1px solid rgba(224, 80, 64, 0.6)", borderRadius: 8, padding: "6px 10px", color: "#ffd9d2", fontSize: 12 }}
+        >
+          环境不足 · {insufficientCount} 台：{insufficientMessage || "需要酸气氛围 ≥1，当前 0"}，把设备移入气体散布机覆盖范围，或检查散布机供电与酸气供应。
+        </div>
+      ) : null}
       <div
         className="eforge-power-readout"
         data-eforge-power-readout="true"

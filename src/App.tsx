@@ -45,6 +45,7 @@ import { BlueprintWorkspace, CanvasRegionEditor, CanvasRegionLayer, CanvasSelect
 import { CanvasInteractionOverlay, type CanvasClickConnectionPreview, type CanvasConnectionPreviewTone } from "./components/CanvasInteractionOverlay";
 import { EforgeHud } from "./components/eforge/EforgeHud";
 import { EforgeZoneLayer } from "./components/eforge/EforgeZoneLayer";
+import { EforgeEnvironmentLayer } from "./components/eforge/EforgeEnvironmentLayer";
 import { RegionMapView } from "./components/eforge/RegionMapView";
 import { getEforgeBaseLockReason, isEforgeRules } from "./game/eforge/flags";
 import { isBuildableWithExtraCores, isEforgeCoreBuilding } from "./game/eforge/zone";
@@ -2381,6 +2382,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   }, [canvasRenderSnapshot.runtimeRevision, game.paused, nodes.length]);
   const [notice, setNotice] = useState<string | null>(null);
   const [regionViewOpen, setRegionViewOpen] = useState(false);
+  const [environmentLayerOpen, setEnvironmentLayerOpen] = useState(false);
   const desktopBridge = getDesktopBridge();
   const windowsNativeCoreAvailable = Boolean(desktopBridge);
   const [windowsNativeCoreBetaEnabled, setWindowsNativeCoreBetaEnabled] = useState(() =>
@@ -19515,8 +19517,8 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           ? ` · 匹配 ${preview.matchedResourceAnchors} 个矿脉并安装 ${preview.extractorInstallCount} 台采集设备`
           : "";
       setNotice(deployable
-        ? `${blueprintName}部署完成${resourceSummary}${fleetShortfall ? ` · 载具已部分装载（${fleetShortfall}）` : ""} · 连续放置中`
-        : compatible ? `${blueprintName}已加入施工队列${resourceSummary} · 连续放置中`
+        ? `${blueprintName}部署完成${resourceSummary}${fleetShortfall ? ` · 载具已部分装载（${fleetShortfall}）` : ""}${preview.environmentWarning ? ` · ⚠ ${preview.environmentWarning}` : ""} · 连续放置中`
+        : compatible ? `${blueprintName}已加入施工队列${resourceSummary}${preview.environmentWarning ? ` · ⚠ ${preview.environmentWarning}` : ""} · 连续放置中`
           : exactOverlapBlocked
             ? `${blueprintName}未部署：目标吸附坐标已有建筑；需要保留独立重叠实体时请开启“允许重叠放置”`
           : preview.skippedResourceAnchors.length > 0
@@ -23112,6 +23114,8 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           selectedEntityId={selectedEntityIds.length === 1 ? selectedEntityIds[0] : null}
           onToggleEntity={(entityId, enabled) => { commitGame((current) => setEntityEnabled(current, entityId, enabled)); }}
           onOpenRegion={() => setRegionViewOpen(true)}
+          environmentLayerOpen={environmentLayerOpen}
+          onToggleEnvironmentLayer={() => setEnvironmentLayerOpen((open) => !open)}
         /> : null}
         <RuntimeRenderProfile id="resource-rail">
         {nativePlayerAuthorityOwnsRuntime ? <NativeResourceRail
@@ -23418,6 +23422,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
                 onResizeStart={onRegionResizeStart}
               />
               {isEforgeRules() ? <EforgeZoneLayer state={game} planetId={factoryCanvasPlanetId} /> : null}
+              {isEforgeRules() ? <EforgeEnvironmentLayer state={game} planetId={factoryCanvasPlanetId} visible={environmentLayerOpen} /> : null}
               {alignmentGuides.x != null ? <i className="alignment-guide alignment-guide--vertical" style={{ left: alignmentGuides.x }} /> : null}
               {alignmentGuides.y != null ? <i className="alignment-guide alignment-guide--horizontal" style={{ top: alignmentGuides.y }} /> : null}
             </ViewportPortal>

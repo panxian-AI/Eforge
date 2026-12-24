@@ -45,6 +45,10 @@ const requiredFiles = [
   "src/game/eforge/blueprintShare.test.ts",
   "src/game/eforge/batch.ts",
   "src/game/eforge/batch.test.ts",
+  "src/game/eforge/environment.ts",
+  "src/game/eforge/environment.test.ts",
+  "src/game/eforge/m6-demo.test.ts",
+  "src/components/eforge/EforgeEnvironmentLayer.tsx",
 ];
 for (const file of requiredFiles) if (!existsSync(join(root, file))) fail(`缺少必需文件：${file}`);
 
