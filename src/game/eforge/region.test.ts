@@ -194,7 +194,7 @@ describe("M3 · C10 区域图与资源链接一期（§4.2.9 验收 1–3、5、
     // 采集站科技锁
     const candidates = getExtractorCandidates(state, "res_blueiron_1");
     expect(candidates.map((candidate) => candidate.rule.buildingId)).toEqual(["ef_miner2"]);
-    expect(candidates[0].lockReason).toBe("未解锁：需工业计划「基础工业·采掘 II」");
+    expect(candidates[0].lockReason).toBe("未解锁：需工业计划「蓝铁工业」");
     expect(getExtractorLockReason(state, getRegionExtractorRule("ef_geothermal")!)).toBe("未解锁：需工业计划「电力·二期」");
     expect(getExtractorLockReason(state, getRegionExtractorRule("ef_pump")!)).toBeNull();
   });
@@ -224,9 +224,9 @@ describe("M3 · C10 区域图与资源链接一期（§4.2.9 验收 1–3、5、
     // 规则不匹配（电驱矿机不能采蓝铁）→ 原子失败
     expect(placeExtractor(state, "res_blueiron_1", "ef_miner")).toBe(state);
     // 未解锁工业计划的节点 → 原子失败
-    const withMining2 = withTech(state, "ef_t_mining2");
-    const blueiron = placeExtractor(withMining2, "res_blueiron_1", "ef_miner2");
-    expect(blueiron).not.toBe(withMining2);
+    const withBlueiron = withTech(state, "ef_t_blueiron");
+    const blueiron = placeExtractor(withBlueiron, "res_blueiron_1", "ef_miner2");
+    expect(blueiron).not.toBe(withBlueiron);
     expect(blueiron.eforge!.region.extractors.res_blueiron_1.buildingId).toBe("ef_miner2");
     expect(stockOf(blueiron.tray, "ef_iron_part")).toBe(90);
     expect(stockOf(blueiron.tray, "ef_amethyst_part")).toBe(95);

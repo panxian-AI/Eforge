@@ -1,4 +1,4 @@
-import { getGeneratorRule, getResourceExtractor, recipePolicyAllows } from "./contentRules";
+import { getGeneratorRule, getResourceExtractor, recipeDomainAllows, recipePolicyAllows } from "./contentRules";
 import type {
   BeltTier,
   BuildingDefinition,
@@ -746,6 +746,10 @@ export function getRecipesForBuilding(buildingId: BuildingId): RecipeDefinition[
 }
 
 export function buildingSupportsRecipe(buildingId: BuildingId, recipe: RecipeDefinition): boolean {
+  // 配方域隔离（P1-B）：misc 配方仅 ef_huntian 可选，工业机器选不到 misc，反之亦然。
+  if (!recipeDomainAllows(buildingId, recipe.domain)) return false;
+  // 科研协议配方（matrix_research）是引擎按 id 分支的特殊配方，只绑定声明它的研发建筑，不按 family 泛化给其它 assembler。
+  if (recipe.id === "matrix_research") return buildingId === recipe.buildingId;
   const policy = recipePolicyAllows(buildingId, recipe.id);
   if (policy !== undefined) return policy;
   if ((RECIPE_BUILDING_BASE[buildingId] ?? buildingId) === recipe.buildingId) return true;

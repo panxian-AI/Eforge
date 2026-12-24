@@ -21,7 +21,9 @@ export default defineConfig({
     baseURL,
     headless: true,
     screenshot: "only-on-failure",
-    trace: "retain-on-failure",
+    // 放置类游戏持续渲染，retain-on-failure 的 trace 会在长用例里堆积数十万张截图
+    // （单次可达 1GB+，清理极慢）；Eforge E2E 仅保留失败截图以便排查。
+    trace: "off",
   },
   projects: [
     {

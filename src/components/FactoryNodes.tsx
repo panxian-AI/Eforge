@@ -872,7 +872,7 @@ function MachineFullNode({ data, selected }: NodeProps<FactoryFlowNode>) {
       {selected && !data.readOnly && !entity.interactionLocked && !constructionCenter && !galacticExporter && !blackHoleConnector && !timeWarpDevice ? (
         <div className="node-inline-select nodrag nopan" onPointerDown={(event) => event.stopPropagation()}>
           <span>生产配方</span>
-          <RecipeCatalogPicker value={entity.recipeId} recipes={recipeOptions} onChange={(recipeId) => data.onRecipeChange(entity.id, recipeId)} compact />
+          <RecipeCatalogPicker value={entity.recipeId} recipes={recipeOptions} emptyHint={String(entity.buildingId) === "ef_huntian" ? "混天合成器只生产简易制作类配方（食品 / 药剂 / 杂项）" : undefined} onChange={(recipeId) => data.onRecipeChange(entity.id, recipeId)} compact />
         </div>
       ) : null}
       <div className="machine-status">

@@ -22,6 +22,18 @@ const requiredFiles = [
   "src/eforge/content/technologies.ts",
   "src/eforge/content/start.ts",
   "src/eforge/content/region.ts",
+  "src/eforge/content/huntian.ts",
+  "src/eforge/research.ts",
+  "src/eforge/audit.test.ts",
+  "src/game/eforge/huntian.test.ts",
+  "src/game/eforge/huntianUi.test.tsx",
+  "src/game/eforge/m4-demo.test.ts",
+  "scripts/gen-huntian.mts",
+  "scripts/gen-items.mts",
+  "tests/eforge/m4-huntian-flow.spec.ts",
+  "tests/eforge/fixtures/m4-huntian-save.json",
+  "docs/eforge/sources.md",
+  "docs/eforge/placeholder-list.md",
   "src/game/eforge/flags.ts",
   "src/game/eforge/gates.ts",
   "src/game/eforge/region.ts",
@@ -57,6 +69,7 @@ for (const [file, pattern] of [
   ["src/eforge/content/buildings.ts", /id:\s*"([a-z0-9_]+)"/g],
   ["src/eforge/content/recipes.ts", /id:\s*"([a-z0-9_]+)"/g],
   ["src/eforge/content/technologies.ts", /id:\s*"([a-z0-9_]+)"/g],
+  ["src/eforge/content/huntian.ts", /"id":"([a-z0-9_]+)"/g],
 ]) {
   if (!existsSync(join(root, file))) continue;
   const source = readFileSync(join(root, file), "utf8");

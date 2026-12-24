@@ -537,6 +537,7 @@ function registerTechnologies(packs: RegisteredContentPack[]): void {
       ...(technology.version ? { eforgeVersion: technology.version } : {}),
       ...(technology.source ? { eforgeSource: technology.source } : {}),
       ...(technology.group ? { eforgeGroup: technology.group } : {}),
+      ...(technology.planned ? { eforgePlanned: true } : {}),
     };
     technologies[technology.id] = definition;
     TECHNOLOGY_LIST.push(definition);
@@ -560,6 +561,7 @@ function registerRecipes(packs: RegisteredContentPack[]): void {
       ...(recipe.categoryId ? { categoryId: recipe.categoryId } : {}),
       ...(recipe.processGroup ? { processGroup: recipe.processGroup } : {}),
       ...(recipe.environment ? { environment: { ...recipe.environment } } : {}),
+      ...(recipe.domain ? { domain: recipe.domain } : {}),
       ...(recipe.tier ? { eforgeTier: recipe.tier } : {}),
       ...(recipe.version ? { eforgeVersion: recipe.version } : {}),
       ...(recipe.source ? { eforgeSource: recipe.source } : {}),

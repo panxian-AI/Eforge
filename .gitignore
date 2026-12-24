@@ -22,3 +22,5 @@ server/data/
 *.tsbuildinfo
 .DS_Store
 .pw-e2e-out/
+
+.workbuddy/

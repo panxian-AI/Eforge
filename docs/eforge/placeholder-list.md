@@ -1,0 +1,46 @@
+# 集成工造 Eforge · 占位清单（首版，M4）
+
+本文件由 §8.1 第 5 条与第 10 条要求维护，分「待校对数值 / 待校对配方 / 整条占位」三节，并登记 A2 要求的 7 项 `PENDING_SOURCE_INPUTS` 与 13 条含待补原料的食品。
+
+## 1. 待校对数值
+
+- 混天合成器 `ef_huntian`：3×3、15 kW、4 通用输入 + 1 输出、输入/输出每槽 50、成本 `ef_iron_part ×10 + ef_crystal_shell ×10`，全部 ⚠️。
+- 混天 73 条 misc 配方统一 `2s/批` ⚠️（原作「简易制作」无耗时/无设施，属本作原创归档）。
+- 生物收集器 `ef_bio_collector`：5s/槽、10 kW、成本 `ef_iron_part ×8 + ef_amethyst_part ×8`、掉落 `slots` 表，全部 ⚠️。
+- 野采点 56 处坐标、20 物种 `yield`（2 或 1）与 `respawnSteps`（600–1800 步）⚠️。
+- 全部设备 `costs`、物流干线档位容量（120/240/480）与成本、电力线档位（100/300/600 kW）、接入港缓冲（4 槽 ×50）、`ef_geothermal` 300 kW、次级核心数值、环境半径 10 格与叠加上限 3、链接在途延迟仅 UI 估算。
+- 科技树 20 节点成本（3 档研究数据）、研发站生产配比（6s/8s/10s）、研究数据 3 种物品 —— 本作原创占位（用于替代终末地「工业点数」）。
+- 研发站「研究模式」配方 `matrix_research`（3s/批，沿用上游科研流程按选中科技 `costs` 消耗研究数据）—— 耗时占位。
+
+## 2. 待校对配方
+
+- 武陵一期后 `⚠️` 反应与凝胶配方（S11/S12、重息壤比例、武陵药剂线、武陵电池、赤铜/赫铜装备原件配比）。
+- 气体 / 明晦 / 阵列全部配方（P2，M8 集中校对）。
+- 表 6 灌装机武陵药剂线（锦草软饮 / 芽针针剂 / 锭剂 / 冲剂 / 凉茶 / 喷剂 / 药粉）同构占位，待 M8 按社区 wiki 逐条校对。
+- 表 8 种植「副产变种」自定规则（映火荞花、黯银柑实、蓬茸锦草、荆刺芽针为配方自举链，M8 校对）。
+
+## 3. 整条占位
+
+- `ef_research_basic` / `ef_research_advanced` / `ef_research_precision`：研究数据 3 档（本作原创）。
+- `ef_muck_xiranite_1..3` 膨地啪系列、`ef_gas_*` 气体产物、`ef_copper_ming` / `ef_copper_hui` 明晦系、`ef_copper_bright` 辉铜系、`ef_filter_core` / `ef_copper_xiranite_*` 元件组件（`source: "placeholder"`，P2 整条占位）。
+- `ef_bottled_insec1_1` / `ef_bottled_insec2_1` / `ef_bottled_moss_1_2_1` 等刻术 / 附术 / 意乱药剂（`source: "placeholder"`）。
+
+## 4. PENDING_SOURCE_INPUTS（A2 登记，7 项 P2 敌怪 / 精英掉落）
+
+以下 7 项仅作 13 条 misc 食品配方的输入占位，不进 290 主表、不进生物聚集区掉落表，P2 补来源后转 `verified`：
+
+| itemId | 名称 | 来源（待补） |
+| --- | --- | --- |
+| `ef_drop_lbmob_1` | 草籽干粉 | P2 敌怪 / 精英掉落 |
+| `ef_drop_lbshamman_1` | 软骨碎屑 | P2 敌怪 / 精英掉落 |
+| `ef_drop_jzmonk_1` | 百年陈皮 | P2 敌怪 / 精英掉落 |
+| `ef_drop_mushbug_1` | 菌王之尘 | P2 敌怪 / 精英掉落 |
+| `ef_drop_ethillu_1` | 回响尘埃 | P2 敌怪 / 精英掉落 |
+| `ef_drop_klbuds_1` | 残影露滴 | P2 敌怪 / 精英掉落 |
+| `ef_drop_lbshield_1` | 苦涩麦粉 | P2 敌怪 / 精英掉落 |
+
+含上述任一项输入的 **13 条食品配方**（`docs/data/recipes.json` 的 `simpleFoodRecipes` 序号）：`wf_food_02`、`wf_food_05`、`wf_food_06`、`wf_food_22`、`wf_food_31`、`wf_food_32`、`wf_food_33`、`wf_food_35`、`wf_food_36`、`wf_food_37`、`wf_food_38`、`wf_food_39`、`wf_food_50`（对应 `ef_food_02/05/06/22/31/32/33/35/36/37/38/39/50`，均 `tier: "P2"`，**不阻塞 M4 验收**）。
+
+## 5. 口径偏差说明（M4）
+
+§4.6 第 15 类「药剂 / 成品」25 项清单未列 §4.7 表 12 的 17 条 misc 配方所引用的 3 个物品：`ef_bottled_insec1_2`（刻术铁瓶）、`ef_bottled_insec2_2`（附术铁瓶）、`ef_plant_moss_spc_powder_2`（柑实冲剂）。为满足审计 A2「每条 misc 配方输入 itemId 存在」，将其作为 `EFORGE_MISC_DERIVED_ITEMS` 单独注册（不计入 290 主表，与 `PENDING_SOURCE_ITEMS` 同处理方式）。

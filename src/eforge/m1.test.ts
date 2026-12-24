@@ -8,10 +8,8 @@ import { BUILDINGS, CONSTRUCTION, ITEMS, RECIPES, TECHNOLOGIES, TECHNOLOGY_LIST,
 import { createInitialState } from "../game/engine";
 import { exportGame, importGame, loadGame, migrateGame, saveGame } from "../game/storage";
 import { EFORGE_BUILDINGS } from "./content/buildings";
-import { EFORGE_ITEMS } from "./content/items";
-import { EFORGE_RECIPES } from "./content/recipes";
 import { EFORGE_TECHNOLOGIES } from "./content/technologies";
-import { EFORGE_PACK_VERSION } from "./manifest";
+import { EFORGE_ALL_ITEMS, EFORGE_ALL_RECIPES, EFORGE_PACK_VERSION } from "./manifest";
 
 describe("M1 · Eforge 内容替换层与新开局壳", () => {
   let legacyState: ReturnType<typeof createInitialState>;
@@ -29,9 +27,9 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     expect(report.blockedPackIds).toEqual([]);
     expect(isEforgeRules()).toBe(true);
 
-    expect(Object.keys(ITEMS).sort()).toEqual(EFORGE_ITEMS.map((item) => item.id).sort());
+    expect(Object.keys(ITEMS).sort()).toEqual(EFORGE_ALL_ITEMS.map((item) => item.id).sort());
     expect(Object.keys(BUILDINGS).sort()).toEqual(EFORGE_BUILDINGS.map((building) => building.id).sort());
-    expect(Object.keys(RECIPES).sort()).toEqual(EFORGE_RECIPES.map((recipe) => recipe.id).sort());
+    expect(Object.keys(RECIPES).sort()).toEqual(EFORGE_ALL_RECIPES.map((recipe) => recipe.id).sort());
     expect(TECHNOLOGY_LIST.map((tech) => tech.id).sort()).toEqual(EFORGE_TECHNOLOGIES.map((tech) => tech.id).sort());
     expect(Object.keys(TECHNOLOGIES).sort()).toEqual(EFORGE_TECHNOLOGIES.map((tech) => tech.id).sort());
     // 传送带：只保留 Mk.I / Mk.II，速度覆写为 30/min、60/min（0.5、1 件/秒）
@@ -54,9 +52,9 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     expect(getVisibleConstructionIds()).toEqual([]);
 
     bootstrapEforgeContent();
-    expect(getVisibleItemIds().sort()).toEqual(EFORGE_ITEMS.map((item) => item.id).sort());
+    expect(getVisibleItemIds().sort()).toEqual(EFORGE_ALL_ITEMS.map((item) => item.id).sort());
     expect(getVisibleBuildingIds().sort()).toEqual(EFORGE_BUILDINGS.map((building) => building.id).sort());
-    expect(getVisibleRecipeIds().sort()).toEqual(EFORGE_RECIPES.map((recipe) => recipe.id).sort());
+    expect(getVisibleRecipeIds().sort()).toEqual(EFORGE_ALL_RECIPES.map((recipe) => recipe.id).sort());
     expect(getVisibleTechnologyIds().sort()).toEqual(EFORGE_TECHNOLOGIES.map((tech) => tech.id).sort());
     expect(getVisibleConstructionIds().sort()).toEqual([
       "conveyor_belt_mk1",
@@ -73,7 +71,7 @@ describe("M1 · Eforge 内容替换层与新开局壳", () => {
     const first = bootstrapEforgeContent();
     const second = bootstrapEforgeContent();
     expect(second).toBe(first);
-    expect(getVisibleItemIds()).toHaveLength(EFORGE_ITEMS.length);
+    expect(getVisibleItemIds()).toHaveLength(EFORGE_ALL_ITEMS.length);
   });
 
   it("eforge 新局：v48、无矿点实体、region 空态、只有 3 个基地槽位", () => {

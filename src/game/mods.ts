@@ -55,6 +55,7 @@ export interface ModRecipeDefinition extends CatalogPresentation {
   /** v6（Eforge）元数据 */
   processGroup?: string;
   environment?: Record<string, number>;
+  domain?: "industry" | "misc";
   tier?: string;
   version?: string;
   source?: string;
@@ -149,6 +150,8 @@ export interface ModTechnologyDefinition {
   version?: string;
   source?: string;
   group?: string;
+  /** 已入表但解锁内容尚未接入（科技页标「后续开放」）。 */
+  planned?: boolean;
 }
 
 export interface ContentPackManifest extends ContentRules {
@@ -317,7 +320,9 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
   for (const key of extensionArrays) if (Array.isArray(value[key]) && value[key].length > 0 && formatVersion < 3) {
     issues.push({ severity: "error", code: "v3-required", path: `$.${key}`, message: "配方、科技和施工规则覆盖需要 formatVersion: 3" });
   }
-  if (items.length > 256 || buildings.length > 128 || recipes.length > 512 || technologies.length > 256 || buildingOverrides.length > 128 || belts.length > 29) {
+  // v6（Eforge）：290+ 物品全量声明，放宽单包物品上限；legacy 上限保持不变。
+  const maxItems = formatVersion >= 6 ? 512 : 256;
+  if (items.length > maxItems || buildings.length > 128 || recipes.length > 512 || technologies.length > 256 || buildingOverrides.length > 128 || belts.length > 29) {
     issues.push({ severity: "error", code: "size-limit", path: "$", message: "内容包超过单包内容数量上限" });
   }
 
@@ -427,7 +432,7 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
     }
     if (entry.costs !== undefined && !amountList(entry.costs)) issues.push({ severity: "error", code: "technology-costs", path: `$.technologies[${index}].costs`, message: "科技成本必须是合法物品数量数组" });
     if (entry.unlocks !== undefined && (!Array.isArray(entry.unlocks) || !entry.unlocks.every(nonEmpty))) issues.push({ severity: "error", code: "technology-unlocks", path: `$.technologies[${index}].unlocks`, message: "科技解锁说明必须是文本数组" });
-    return [{ id: entry.id, name: entry.name.trim().slice(0, 80), prerequisites: Array.isArray(prerequisites) ? prerequisites : [], ...(typeof entry.tier === "number" ? { tier: Math.floor(entry.tier) } : {}), ...(typeof entry.summary === "string" ? { summary: entry.summary.trim().slice(0, 240) } : {}), ...(Array.isArray(entry.costs) ? { costs: entry.costs } : {}), ...(Array.isArray(entry.unlocks) ? { unlocks: entry.unlocks.map((unlock) => String(unlock).trim().slice(0, 80)) } : {}) }];
+    return [{ id: entry.id, name: entry.name.trim().slice(0, 80), prerequisites: Array.isArray(prerequisites) ? prerequisites : [], ...(typeof entry.tier === "number" ? { tier: Math.floor(entry.tier) } : {}), ...(typeof entry.summary === "string" ? { summary: entry.summary.trim().slice(0, 240) } : {}), ...(Array.isArray(entry.costs) ? { costs: entry.costs } : {}), ...(Array.isArray(entry.unlocks) ? { unlocks: entry.unlocks.map((unlock) => String(unlock).trim().slice(0, 80)) } : {}), ...(formatVersion >= 6 && typeof entry.version === "string" ? { version: entry.version } : {}), ...(formatVersion >= 6 && typeof entry.source === "string" ? { source: entry.source } : {}), ...(formatVersion >= 6 && typeof entry.group === "string" ? { group: entry.group } : {}), ...(formatVersion >= 6 && entry.planned === true ? { planned: true } : {}) }];
   });
   const validRecipes = recipes.filter(isRecord).flatMap((entry, index) => {
     if (!validId(entry.id) || !nonEmpty(entry.name) || !validId(entry.buildingId) || typeof entry.duration !== "number" || !Number.isFinite(entry.duration) || entry.duration <= 0 || entry.duration > 86_400 || !amountList(entry.inputs) || !amountList(entry.outputs)) {
@@ -440,6 +445,7 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
     return [{ id: entry.id, name: entry.name.trim().slice(0, 80), buildingId: entry.buildingId, duration: entry.duration, ...(entry.requiredTechId ? { requiredTechId: entry.requiredTechId } : {}), ...(typeof entry.handcraftable === "boolean" ? { handcraftable: entry.handcraftable } : {}), ...(Number.isInteger(entry.recursivePriority) ? { recursivePriority: entry.recursivePriority } : {}), inputs: entry.inputs, outputs: entry.outputs,
       ...(formatVersion >= 6 && typeof entry.processGroup === "string" ? { processGroup: entry.processGroup } : {}),
       ...(formatVersion >= 6 && entry.environment !== undefined && isRecord(entry.environment) ? { environment: { ...entry.environment } } : {}),
+      ...(formatVersion >= 6 && (entry.domain === "industry" || entry.domain === "misc") ? { domain: entry.domain } : {}),
       ...(formatVersion >= 6 && typeof entry.tier === "string" ? { tier: entry.tier } : {}),
       ...(formatVersion >= 6 && typeof entry.version === "string" ? { version: entry.version } : {}),
       ...(formatVersion >= 6 && typeof entry.source === "string" ? { source: entry.source } : {}),
@@ -497,7 +503,10 @@ function parseManifest(value: unknown, issues: ModValidationIssue[], context?: C
   const coreTechnologies = new Set(CORE_TECHNOLOGIES.keys());
   for (const id of itemIds) if (coreItems.has(id)) issues.push({ severity: "error", code: "override-item", path: "$.items", message: `不能覆盖核心物品 ${id}` });
   for (const id of buildingIds) if (coreBuildings.has(id)) issues.push({ severity: "error", code: "override-building", path: "$.buildings", message: `不能覆盖核心建筑 ${id}` });
-  for (const id of recipeIds) if (coreRecipes.has(id)) issues.push({ severity: "error", code: "override-recipe", path: "$.recipes", message: `不能覆盖核心配方 ${id}` });
+  // C6（Eforge）：matrix_research 是引擎按 id 分支的「科研协议」配方（无固定输入输出，消耗选中科技的 costs），
+  // v6 内容包可把它绑定到包内研发建筑；其余核心配方仍禁止覆盖。
+  const overrideForbidden = (id: string) => !(formatVersion >= 6 && id === "matrix_research");
+  for (const id of recipeIds) if (coreRecipes.has(id) && overrideForbidden(id)) issues.push({ severity: "error", code: "override-recipe", path: "$.recipes", message: `不能覆盖核心配方 ${id}` });
   for (const id of technologyIds) if (coreTechnologies.has(id)) issues.push({ severity: "error", code: "override-technology", path: "$.technologies", message: `不能覆盖核心科技 ${id}` });
   const allItems = new Set([...coreItems, ...(context?.itemIds ?? []), ...itemIds]);
   const allBuildings = new Set([...coreBuildings, ...(context?.buildingIds ?? []), ...buildingIds]);

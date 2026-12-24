@@ -12,7 +12,7 @@ export interface TechnologyEffect {
   storageCapacity?: number;
 }
 export interface RecipeGroup { id: string; name: string; requiredTechId: string; recipeIds: string[] }
-export interface RecipePolicy { buildingId: string; recipeIds: string[] }
+export interface RecipePolicy { buildingId: string; recipeIds: string[]; domain?: "industry" | "misc" }
 export interface FuelRule { itemId: string; energyMj: number }
 export interface GeneratorRule { buildingId: string; fuelItemIds: string[]; efficiency: number }
 export interface ResourceRule { itemId: string; extractorBuildingId: string; planetIds: string[]; reserve: number }
@@ -36,6 +36,7 @@ export interface ContentRules {
 let rules: ContentRules = {};
 let groupTechs = new Map<string, string[]>();
 let recipePolicies = new Map<string, Set<string>>();
+let policyDomains = new Map<string, "industry" | "misc">();
 let resourceExtractors = new Map<string, string>();
 let generators = new Map<string, GeneratorRule>();
 let generation = 0;
@@ -45,6 +46,7 @@ export function setContentRules(next: ContentRules): void {
   groupTechs = new Map();
   for (const group of rules.recipeGroups ?? []) for (const recipeId of group.recipeIds) groupTechs.set(recipeId, [...(groupTechs.get(recipeId) ?? []), group.requiredTechId]);
   recipePolicies = new Map((rules.recipePolicies ?? []).map((rule) => [rule.buildingId, new Set(rule.recipeIds)]));
+  policyDomains = new Map((rules.recipePolicies ?? []).filter((rule) => rule.domain).map((rule) => [rule.buildingId, rule.domain!]));
   resourceExtractors = new Map((rules.resources ?? []).map((rule) => [rule.itemId, rule.extractorBuildingId]));
   generators = new Map((rules.generators ?? []).map((rule) => [rule.buildingId, rule]));
   generation++;
@@ -83,6 +85,11 @@ export function getRecipeMissingTechnology(recipe: RecipeDefinition, completed: 
 }
 export function recipePolicyAllows(buildingId: string, recipeId: string): boolean | undefined {
   return recipePolicies.get(buildingId)?.has(recipeId);
+}
+/** 配方域约束：缺省允许的域为 industry；仅声明 domain: "misc" 的建筑（ef_huntian）可选 misc 配方。 */
+export function recipeDomainAllows(buildingId: string, domain?: "industry" | "misc"): boolean {
+  const allowed = policyDomains.get(buildingId) ?? "industry";
+  return (domain ?? "industry") === allowed;
 }
 export function getResourceExtractor(itemId: string): string | undefined {
   return resourceExtractors.get(itemId);

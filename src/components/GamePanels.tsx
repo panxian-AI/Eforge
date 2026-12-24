@@ -1,4 +1,6 @@
 import { getRecipeMissingTechnology, isRecipeTechnologyAvailable } from "../game/contentRules";
+import { isEforgeRules } from "../game/eforge/flags";
+import { buildMissingFaunaDropHint, buildMissingPlantForageHint, type EforgeRegionAlert } from "../game/eforge/regionReadModel";
 import {
   Atom,
   AlertTriangle,
@@ -1885,7 +1887,14 @@ function EntityInspector({
       {entity.kind === "machine" ? (
         <div className="recipe-select" data-inspector-section="recipe" data-inspector-section-label="配方与主要模式" aria-label="配方与主要模式">
           <span>当前配方</span>
-          <RecipeCatalogPicker value={entity.recipeId} recipes={recipeOptions} onChange={(recipeId) => onRecipeChange(entity.id, recipeId)} />
+          <RecipeCatalogPicker value={entity.recipeId} recipes={recipeOptions} emptyHint={String(entity.buildingId) === "ef_huntian" ? "混天合成器只生产简易制作类配方（食品 / 药剂 / 杂项）" : undefined} onChange={(recipeId) => onRecipeChange(entity.id, recipeId)} />
+          {isEforgeRules() && recipe ? (() => {
+            const hints = recipe.inputs
+              .filter((input) => (entity.inputs?.[input.itemId] ?? 0) <= 0)
+              .map((input) => buildMissingFaunaDropHint(game, input.itemId) ?? buildMissingPlantForageHint(game, input.itemId))
+              .filter((hint): hint is EforgeRegionAlert => Boolean(hint));
+            return hints.length ? <ul className="eforge-recipe-hints" data-eforge-recipe-hints="true" aria-label="缺料提示" style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>{hints.map((hint) => <li key={`${hint.code}:${hint.itemId ?? ""}`} data-hint-code={hint.code} style={{ fontSize: 12, lineHeight: 1.45, padding: "4px 6px", borderRadius: 4, background: "rgba(240, 179, 90, 0.12)", color: "#f0c987" }}>{hint.message}</li>)}</ul> : null;
+          })() : null}
         </div>
       ) : null}
       {railEjector ? <EjectorOrbitTargetControl game={game} entities={[entity]} onChange={(entityIds, orbitId) => onEjectorOrbitChange(entityIds[0], orbitId)} /> : null}

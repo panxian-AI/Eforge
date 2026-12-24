@@ -1,10 +1,10 @@
 import { Check, ChevronDown, ChevronUp, FlaskConical, Gauge, ListOrdered, LockKeyhole, PackageCheck, Pause, Pickaxe, Play, Rocket, Satellite, Timer, X, Zap } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
-import { ITEMS, MATRIX_ITEM_IDS, TECHNOLOGY_LIST, getTechnology, isDeprecatedTechnology } from "../game/content";
+import { ITEMS, MATRIX_ITEM_IDS, TECHNOLOGY_LIST, getBuilding, getItem, getRecipe, getTechnology, isDeprecatedTechnology } from "../game/content";
 import { INFINITE_RESEARCH_DEFINITIONS, getInfiniteResearchCompletion } from "../game/endgame";
 import { getInfiniteResearchCostString, getInfiniteResearchMaximumLevel, isInfiniteResearchComplete } from "../game/infiniteResearch";
-import type { InfiniteResearchId, TechnologyLayoutMode, TechId } from "../game/types";
+import type { BuildingId, InfiniteResearchId, ItemId, RecipeId, TechnologyLayoutMode, TechnologyDefinition, TechId } from "../game/types";
 import type { TechnologyWorkspaceReadModel } from "../game/technologyWorkspaceReadModel";
 import { ItemGlyph, ItemHoverCard } from "./ItemReference";
 import { horizontalFocusScrollLeft, useHorizontalPan } from "../hooks/useHorizontalPan";
@@ -35,13 +35,25 @@ interface TechnologyWorkspaceProps {
   onMobileOpenDetail?: (subview: string) => void;
 }
 
+/** Eforge 工业计划分组顺序（§4.9：基础 11 / 武陵 6 / 拓展 3）。 */
+const EFORGE_TECH_GROUP_ORDER = ["基础工业", "武陵工业", "拓展"];
+
+/** 科技解锁项显示名：设备 / 配方 / 物品 ID 解析为中文名，未知项回退原 ID。 */
+function technologyUnlockLabel(unlock: string): string {
+  const recipe = getRecipe(unlock as RecipeId);
+  if (recipe) return recipe.name;
+  const building = getBuilding(unlock as BuildingId);
+  if (building) return building.name;
+  return getItem(unlock as ItemId)?.name ?? unlock;
+}
+
 function technologyCompleted(readModel: TechnologyWorkspaceReadModel, techId: TechId): boolean {
   return readModel.research.completedTechIds.includes(techId);
 }
 
 function technologyCanQueue(readModel: TechnologyWorkspaceReadModel, techId: TechId): boolean {
   const technology = getTechnology(techId);
-  if (!technology || isDeprecatedTechnology(techId) || technologyCompleted(readModel, techId) ||
+  if (!technology || isDeprecatedTechnology(techId) || technology.eforgePlanned || technologyCompleted(readModel, techId) ||
     readModel.research.selectedTechId === techId || readModel.research.queuedTechIds.includes(techId)) return false;
   const planned = new Set<TechId>([
     ...readModel.research.completedTechIds,
@@ -151,6 +163,21 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
     ? (selectedCostTotal > 0 ? Math.min(100, selectedProgressTotal / selectedCostTotal * 100) : 0)
     : activeInfinite && activeInfiniteProgress ? getInfiniteResearchCompletion(activeInfiniteProgress, activeInfinite.id) * 100 : 0;
   const maximumTier = Math.max(...TECHNOLOGY_LIST.map((technology) => technology.tier));
+  // Eforge 工业计划（M4）：按「基础工业 / 武陵工业 / 拓展」分组折叠，成本库存读研究数据/科技成本物品。
+  const eforgeMode = TECHNOLOGY_LIST.some((technology) => Boolean(technology.eforgeVersion));
+  const researchItemIds: ItemId[] = eforgeMode
+    ? Object.keys(readModel.eforgeResearchStock ?? {}) as ItemId[]
+    : MATRIX_ITEM_IDS;
+  const researchStockOf = (itemId: ItemId): number => eforgeMode
+    ? readModel.eforgeResearchStock?.[itemId] ?? 0
+    : readModel.matrixStock[itemId as keyof typeof readModel.matrixStock];
+  const unlockLabel = eforgeMode ? technologyUnlockLabel : (unlock: string) => unlock;
+  const eforgeSectionList = EFORGE_TECH_GROUP_ORDER
+    .map((group) => ({ key: `group:${group}`, label: group, group, technologies: TECHNOLOGY_LIST.filter((technology) => technology.eforgeGroup === group) }))
+    .filter((section) => section.technologies.length > 0);
+  const desktopSections = eforgeMode
+    ? eforgeSectionList
+    : Array.from({ length: maximumTier + 1 }, (_, tier) => ({ key: `tier:${tier}`, label: `层级 ${String(tier + 1).padStart(2, "0")}`, group: null as string | null, technologies: TECHNOLOGY_LIST.filter((technology) => technology.tier === tier) }));
   const activeCompletedCount = readModel.research.completedTechIds.filter((techId) => !isDeprecatedTechnology(techId)).length;
   const finiteQueueMutationReady = !nativeCommandPending && (
     !nativeAuthorityRequired || !readModel.activeInfiniteResearchId
@@ -169,16 +196,22 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
       if (mobileFilter === "available") return !complete && (active || technologyCanQueue(readModel, technology.id));
       return true;
     });
-    const visibleInfiniteResearch = INFINITE_RESEARCH_DEFINITIONS.filter((definition) => {
+    const visibleInfiniteResearch = eforgeMode ? [] : INFINITE_RESEARCH_DEFINITIONS.filter((definition) => {
       const active = readModel.activeInfiniteResearchId === definition.id;
       const capped = isInfiniteResearchComplete(definition.id, infiniteResearchLevel(readModel, definition.id));
       if (mobileFilter === "active") return active;
       if (mobileFilter === "available") return unlockedEndgame && !capped;
       return true;
     });
+    const mobileSections = eforgeMode
+      ? eforgeSectionList
+        .map((section) => ({ key: section.key, label: section.label, technologies: visibleTechnologies.filter((technology) => technology.eforgeGroup === section.group) }))
+        .filter((section) => section.technologies.length > 0)
+      : Array.from({ length: maximumTier + 1 }, (_, tier) => ({ key: "tier:" + tier, label: "层级 " + String(tier + 1).padStart(2, "0"), technologies: visibleTechnologies.filter((technology) => technology.tier === tier) }))
+        .filter((section) => section.technologies.length > 0);
     const mobileProgressPercent = selectedProgressPercent;
     return (
-      <WorkspaceFrame className={`technology-workspace mobile-workspace mobile-technology${detailTechnology || detailInfinite ? " mobile-workspace--detail" : ""}`} ariaLabel="科技树" onRequestClose={onClose}>
+      <WorkspaceFrame className={`technology-workspace mobile-workspace mobile-technology${detailTechnology || detailInfinite ? " mobile-workspace--detail" : ""}`} ariaLabel={eforgeMode ? "工业计划" : "科技树"} onRequestClose={onClose}>
         {detailInfinite ? <div className="mobile-workspace-scroll mobile-technology-detail mobile-infinite-research-detail">
           <header className="mobile-detail-heading"><i style={{ color: detailInfinite.color }}><Rocket size={20} /></i><span><small>白糖阶段 · 无限科技</small><strong>{detailInfinite.name}</strong></span></header>
           <p className="mobile-detail-summary">{detailInfinite.summary}</p>
@@ -192,10 +225,11 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
           <p className="mobile-detail-summary">{detailTechnology.summary}</p>
           <section className="mobile-detail-section"><header>研究矩阵</header><div className="mobile-tech-cost-list">{detailTechnology.costs.map((cost) => { const progress = readModel.research.progressByTech[detailTechnology.id]?.[cost.itemId] ?? 0; return <span key={cost.itemId}><ItemGlyph itemId={cost.itemId} /><em>{ITEMS[cost.itemId].name}</em><strong>{progress}/{cost.amount}</strong></span>; })}</div></section>
           <section className="mobile-detail-section"><header>前置科技</header><div className="mobile-tech-prerequisites">{detailTechnology.prerequisites.length ? detailTechnology.prerequisites.map((id) => <span className={technologyCompleted(readModel, id) ? "complete" : ""} key={id}>{technologyCompleted(readModel, id) ? <Check size={15} /> : <LockKeyhole size={15} />}<strong>{getTechnology(id)?.name}</strong></span>) : <p>基础科技，无前置要求</p>}</div></section>
-          <section className="mobile-detail-section"><header>解锁内容</header><div className="mobile-tech-unlocks">{detailTechnology.unlocks.map((unlock) => <span key={unlock}><PackageCheck size={15} />{unlock}</span>)}</div></section>
+          <section className="mobile-detail-section"><header>解锁内容</header><div className="mobile-tech-unlocks">{detailTechnology.unlocks.map((unlock) => <span key={unlock}><PackageCheck size={15} />{unlockLabel(unlock)}</span>)}</div></section>
           <div className="mobile-detail-spacer" />
           <footer className="mobile-detail-actionbar">
-            {technologyCompleted(readModel, detailTechnology.id) ? <button type="button" disabled><Check size={18} />科技已完成</button>
+            {detailTechnology.eforgePlanned ? <button type="button" disabled><LockKeyhole size={18} />后续开放</button>
+              : technologyCompleted(readModel, detailTechnology.id) ? <button type="button" disabled><Check size={18} />科技已完成</button>
               : readModel.research.selectedTechId === detailTechnology.id ? <><button type="button" disabled={nativeCommandPending} onClick={onPauseResearch} title={nativeCommandPending ? "等待上一条原生科研命令确认" : undefined}><Pause size={18} />暂停研究</button><button className="warning" type="button" disabled={nativeCommandPending} onClick={onCancelResearch} title={nativeCommandPending ? "等待上一条原生科研命令确认" : undefined}><X size={18} />取消并保留进度</button></>
                 : readModel.research.pausedTechId === detailTechnology.id ? <button className="primary" type="button" disabled={nativeCommandPending || Boolean(selected || activeInfinite)} onClick={onResumeResearch} title={nativeCommandPending ? "等待上一条原生科研命令确认" : selected || activeInfinite ? "请先暂停或取消当前研究" : undefined}><Play size={18} />继续研究</button>
                   : readModel.research.queuedTechIds.includes(detailTechnology.id) ? <button className="warning" type="button" disabled={nativeCommandPending} onClick={() => onRemoveQueued(detailTechnology.id)} title={nativeCommandPending ? "等待上一条原生科研命令确认" : undefined}><X size={18} />移出科研队列</button>
@@ -208,10 +242,10 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
             <footer><span>{selectedProgressTotal} / {selectedCostTotal} 矩阵</span><strong>队列 {readModel.research.queuedTechIds.length}</strong></footer>
           </section>
           <nav className="mobile-workspace-sticky mobile-tech-filter" aria-label="科技筛选">{(["available", "active", "all"] as const).map((filter) => <button className={mobileFilter === filter ? "active" : ""} type="button" key={filter} onClick={() => setMobileFilter(filter)}>{{ available: "可研究", active: "进行中", all: "全部" }[filter]}</button>)}</nav>
-          <div className="mobile-tech-list">{Array.from({ length: maximumTier + 1 }, (_, tier) => {
-            const tierTechnologies = visibleTechnologies.filter((technology) => technology.tier === tier);
+          <div className="mobile-tech-list">{mobileSections.map((section) => {
+            const tierTechnologies = section.technologies;
             if (!tierTechnologies.length) return null;
-            return <section key={tier}><header>层级 {String(tier + 1).padStart(2, "0")}</header><div>{tierTechnologies.map((technology) => {
+            return <section key={section.key}><header>{section.label}</header><div>{tierTechnologies.map((technology) => {
               const complete = technologyCompleted(readModel, technology.id);
               const active = readModel.research.selectedTechId === technology.id;
               const pausedTech = readModel.research.pausedTechId === technology.id;
@@ -222,8 +256,8 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
               const total = technology.costs.reduce((sum, cost) => sum + cost.amount, 0);
               return <button className={`${complete ? "complete" : ""}${active ? " active" : ""}${pausedTech ? " paused" : ""}`} type="button" key={technology.id} onClick={() => { mobileListScrollRef.current = mobileListRef.current?.scrollTop ?? 0; if (mobileListRef.current) mobileListRef.current.scrollTop = 0; onMobileOpenDetail?.(`tech:${technology.id}`); }}>
                 <i>{complete ? <Check size={18} /> : active ? <Play size={18} /> : pausedTech ? <Pause size={18} /> : queueIndex >= 0 ? <ListOrdered size={18} /> : available ? <FlaskConical size={18} /> : <LockKeyhole size={18} />}</i>
-                <span><strong>{technology.name}</strong><small>{technology.summary}</small>{!available && !complete && queueIndex < 0 && !pausedTech ? <em>前置：{technology.prerequisites.map((id) => getTechnology(id)?.name).join("、")}</em> : null}</span>
-                <b>{pausedTech ? "暂停" : queueIndex >= 0 ? `队列 #${queueIndex + 1}` : complete ? "完成" : `${done}/${total}`}</b><ChevronDown size={17} />
+                <span><strong>{technology.name}</strong><small>{technology.summary}</small>{technology.eforgePlanned ? <em>后续开放</em> : !available && !complete && queueIndex < 0 && !pausedTech ? <em>前置：{technology.prerequisites.map((id) => getTechnology(id)?.name).join("、")}</em> : null}</span>
+                <b>{technology.eforgePlanned ? "后续开放" : pausedTech ? "暂停" : queueIndex >= 0 ? `队列 #${queueIndex + 1}` : complete ? "完成" : `${done}/${total}`}</b><ChevronDown size={17} />
               </button>;
             })}</div></section>;
           })}
@@ -243,18 +277,18 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
   }
 
   return (
-    <WorkspaceFrame className="technology-workspace" ariaLabel="科技树" onRequestClose={onClose}>
+    <WorkspaceFrame className="technology-workspace" ariaLabel={eforgeMode ? "工业计划" : "科技树"} onRequestClose={onClose}>
       <header className="technology-header">
         <div className="technology-title">
           <i><FlaskConical size={20} /></i>
-          <div><span>星系科研协议</span><strong>科技树</strong></div>
+          <div><span>{eforgeMode ? "集成工造" : "星系科研协议"}</span><strong>{eforgeMode ? "工业计划" : "科技树"}</strong></div>
         </div>
         <div className="technology-summary">
-          {MATRIX_ITEM_IDS.map((itemId) => {
-            return <span className="matrix-stock" key={itemId}><ItemHoverCard itemId={itemId}><ItemGlyph itemId={itemId} /></ItemHoverCard><strong>{readModel.matrixStock[itemId as keyof typeof readModel.matrixStock]}</strong></span>;
+          {researchItemIds.map((itemId) => {
+            return <span className="matrix-stock" key={itemId}><ItemHoverCard itemId={itemId}><ItemGlyph itemId={itemId} /></ItemHoverCard><strong>{researchStockOf(itemId)}</strong></span>;
           })}
           <span>已完成 <strong>{activeCompletedCount}/{TECHNOLOGY_LIST.length}</strong></span>
-          <span>无限等级 <strong>{Object.values(readModel.infiniteResearch).reduce((sum, progress) => sum + progress.level, 0)}</strong></span>
+          {eforgeMode ? null : <span>无限等级 <strong>{Object.values(readModel.infiniteResearch).reduce((sum, progress) => sum + progress.level, 0)}</strong></span>}
         </div>
         <div className="technology-layout-toggle" role="group" aria-label="科技树布局">
           <button className={readModel.settings.technologyLayout === "standard" ? "active" : ""} type="button" disabled={nativeCommandPending} onClick={() => onLayoutChange("standard")} title={nativeCommandPending ? "等待上一条原生科研命令确认" : undefined}>标准</button>
@@ -331,17 +365,17 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
       </div>
 
       <div ref={horizontalPan.surfaceRef} className={`technology-tree technology-tree--${readModel.settings.technologyLayout}${horizontalPan.isPanning ? " horizontal-pan--active" : ""}`} tabIndex={0} role="region" aria-label="科技树横向视口" {...horizontalPan.bindings}>
-        {Array.from({ length: maximumTier + 1 }, (_, tier) => {
-          const tierTechnologies = TECHNOLOGY_LIST.filter((technology) => technology.tier === tier);
+        {desktopSections.map((section) => {
+          const tierTechnologies = section.technologies;
           const grid = getTechnologyTierGrid(tierTechnologies.length, readModel.settings.technologyLayout, readModel.settings.fontScale, treeViewportHeight);
           return (
-          <section className="technology-tier" key={tier} style={{
+          <section className="technology-tier" key={section.key} style={{
             "--technology-tier-columns": grid.columns,
             "--technology-tier-rows": grid.rows,
             "--technology-tier-column-width": `${grid.columnWidth}px`,
             "--technology-node-estimated-height": `${grid.estimatedCardHeight}px`,
-          } as CSSProperties} data-tier={tier + 1} data-tier-columns={grid.columns} data-tier-rows={grid.rows}>
-            <header><span>层级 {String(tier + 1).padStart(2, "0")}</span></header>
+          } as CSSProperties} data-tier={section.group ? undefined : Number(section.key.split(":")[1]) + 1} data-tech-group={section.group ?? undefined} data-tier-columns={grid.columns} data-tier-rows={grid.rows}>
+            <header><span>{section.label}</span></header>
             <div>
               {tierTechnologies.map((technology) => {
                 const complete = technologyCompleted(readModel, technology.id);
@@ -349,23 +383,25 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
                 const isPaused = readModel.research.pausedTechId === technology.id;
                 const queuedIndex = readModel.research.queuedTechIds.indexOf(technology.id);
                 const queued = queuedIndex >= 0;
+                const planned = Boolean(technology.eforgePlanned);
                 const available = technologyCanQueue(readModel, technology.id);
                 const progress = readModel.research.progressByTech[technology.id] ?? {};
                 const prerequisiteNames = technology.prerequisites.map((id) => getTechnology(id)?.name).filter(Boolean);
                 return (
                   <button
-                    className={`technology-node${complete ? " technology-node--complete" : ""}${active ? " technology-node--active" : ""}${isPaused ? " technology-node--paused" : ""}${queued ? " technology-node--queued" : ""}${focusedTechId === technology.id ? " technology-node--focus" : ""}`}
+                    className={`technology-node${complete ? " technology-node--complete" : ""}${active ? " technology-node--active" : ""}${isPaused ? " technology-node--paused" : ""}${queued ? " technology-node--queued" : ""}${focusedTechId === technology.id ? " technology-node--focus" : ""}${planned ? " technology-node--planned" : ""}`}
                     type="button"
                     key={technology.id}
                     data-tech-id={technology.id}
-                    disabled={nativeCommandPending || (isPaused ? Boolean(selected || activeInfinite) : !finiteQueueMutationReady || !available || active || queued)}
+                    data-planned={planned ? "true" : undefined}
+                    disabled={planned || nativeCommandPending || (isPaused ? Boolean(selected || activeInfinite) : !finiteQueueMutationReady || !available || active || queued)}
                     onClick={() => isPaused ? onResumeResearch() : onSelect(technology.id)}
-                    title={nativeCommandPending ? "等待上一条原生科研命令确认" : nativeAuthorityRequired && activeInfinite ? "请先暂停或取消无限科研，再开始有限科研" : isPaused ? selected || activeInfinite ? "先暂停或取消当前研究" : `继续研究：${technology.name}` : available ? readModel.research.selectedTechId ? `加入科研队列：${technology.name}` : `开始研究：${technology.name}` : undefined}
+                    title={planned ? "后续开放：解锁内容随后续里程碑接入" : nativeCommandPending ? "等待上一条原生科研命令确认" : nativeAuthorityRequired && activeInfinite ? "请先暂停或取消无限科研，再开始有限科研" : isPaused ? selected || activeInfinite ? "先暂停或取消当前研究" : `继续研究：${technology.name}` : available ? readModel.research.selectedTechId ? `加入科研队列：${technology.name}` : `开始研究：${technology.name}` : undefined}
                   >
                     <header>
                       <i>{complete ? <Check size={15} /> : active ? <Play size={15} /> : isPaused ? <Pause size={15} /> : queued ? <ListOrdered size={15} /> : available ? <FlaskConical size={15} /> : <LockKeyhole size={15} />}</i>
                       <strong>{technology.name}</strong>
-                      <span>{isPaused ? "已暂停" : queued ? `#${queuedIndex + 1}` : `${technology.costs.reduce((sum, cost) => sum + Math.min(cost.amount, progress[cost.itemId] ?? 0), 0)}/${technology.costs.reduce((sum, cost) => sum + cost.amount, 0)}`}</span>
+                      <span>{planned ? "后续开放" : isPaused ? "已暂停" : queued ? `#${queuedIndex + 1}` : `${technology.costs.reduce((sum, cost) => sum + Math.min(cost.amount, progress[cost.itemId] ?? 0), 0)}/${technology.costs.reduce((sum, cost) => sum + cost.amount, 0)}`}</span>
                     </header>
                     <p>{technology.summary}</p>
                     <div className="technology-costs">
@@ -374,9 +410,11 @@ export function TechnologyWorkspace({ open, readModel, nativeAuthorityRequired =
                       })}
                     </div>
                     <div className="technology-unlocks">
-                      {technology.unlocks.map((unlock) => <span key={unlock}>{unlock}</span>)}
+                      {technology.unlocks.map((unlock) => <span key={unlock}>{unlockLabel(unlock)}</span>)}
                     </div>
-                    {prerequisiteNames.length > 0 && !available && !complete && !active && !isPaused && !queued ? (
+                    {planned ? (
+                      <small className="technology-planned-tag" style={{ color: "#f0b35a" }}>后续开放</small>
+                    ) : prerequisiteNames.length > 0 && !available && !complete && !active && !isPaused && !queued ? (
                       <small>前置：{prerequisiteNames.join("、")}</small>
                     ) : null}
                   </button>

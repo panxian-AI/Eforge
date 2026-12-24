@@ -873,6 +873,8 @@ export interface RecipeDefinition extends CatalogPresentation {
   processGroup?: string;
   /** 环境约束：因子 ID → 最低等级（如 { acid: 1 }）。 */
   environment?: Record<string, number>;
+  /** 配方域：industry（缺省）/ misc（混天合成器专用）。 */
+  domain?: "industry" | "misc";
   eforgeTier?: string;
   eforgeVersion?: string;
   eforgeSource?: string;
@@ -940,6 +942,8 @@ export interface TechnologyDefinition {
   eforgeVersion?: string;
   eforgeSource?: string;
   eforgeGroup?: string;
+  /** 仅入表、解锁内容后续里程碑接入（科技页标「后续开放」）。 */
+  eforgePlanned?: boolean;
 }
 
 export interface FactoryEntity {

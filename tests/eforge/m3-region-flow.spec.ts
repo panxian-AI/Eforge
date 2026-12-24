@@ -61,9 +61,10 @@ test("M3 标准流程：区域图采集站 + 电力线 + 物流干线 → 基地
     await pane.click({ position: { x, y } });
     await page.waitForTimeout(200);
   }
-  await placeOnCanvas("部署协议核心", 300, 200);
-  await placeOnCanvas("部署接入港", 620, 200);
-  await placeOnCanvas("部署精炼炉", 420, 420);
+  await placeOnCanvas("部署协议核心", 300, 160);
+  await placeOnCanvas("部署接入港", 620, 160);
+  // 精炼炉放在画布中上部：M4 将建筑扩充到 22 台后底部施工托盘变高，原 (420, 420) 的输入手柄会被托盘遮住。
+  await placeOnCanvas("部署精炼炉", 420, 300);
   await expect(page.locator(".react-flow__node")).toHaveCount(3);
   await expect(page.locator('[data-eforge-power-readout="true"]')).toContainText("200.0 kW");
 

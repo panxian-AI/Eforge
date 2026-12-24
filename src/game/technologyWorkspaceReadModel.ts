@@ -3,6 +3,8 @@ import type {
   DesktopTechnologyMatrixItemId,
 } from "../desktop";
 import { ITEMS, MATRIX_ITEM_IDS, PLANET_LIST, getTechnology } from "./content";
+import { isEforgeRules } from "./eforge/flags";
+import { getEforgeResearchInputItemIds } from "../eforge/research";
 import { getDifficultyDefinition } from "./difficulty";
 import {
   INTERSTELLAR_CARGO_PER_VESSEL,
@@ -54,6 +56,8 @@ export interface TechnologyWorkspaceReadModel {
     readonly difficulty: DifficultyMode;
   };
   readonly matrixStock: Record<DesktopTechnologyMatrixItemId, number>;
+  /** Eforge C6：研究数据 / 科技成本物品库存（3 档研究数据 + 科技成本物品并集）。 */
+  readonly eforgeResearchStock?: Readonly<Record<string, number>>;
   readonly effects: TechnologyWorkspaceEffectsReadModel;
 }
 
@@ -149,6 +153,7 @@ function createReadModel(
   infiniteResearch: Record<InfiniteResearchId, InfiniteResearchProgress>,
   settings: TechnologyWorkspaceReadModel["settings"],
   matrixStock: Record<DesktopTechnologyMatrixItemId, number>,
+  eforgeResearchStock?: Record<string, number>,
 ): TechnologyWorkspaceReadModel {
   return Object.freeze({
     schema: "technology-workspace-v1",
@@ -160,6 +165,7 @@ function createReadModel(
     infiniteResearch,
     settings,
     matrixStock,
+    ...(eforgeResearchStock ? { eforgeResearchStock: Object.freeze(eforgeResearchStock) } : {}),
     effects: createEffects(research.completedTechIds, infiniteResearch, settings.difficulty),
   });
 }
@@ -184,6 +190,18 @@ export function createWebTechnologyWorkspaceReadModel(game: GameState): Technolo
     ])) as ResearchState["progressByTech"],
     completedTechIds: Object.freeze([...game.research.completedTechIds]) as TechId[],
   });
+  const eforgeResearchStock = isEforgeRules()
+    ? Object.fromEntries(getEforgeResearchInputItemIds().map((rawId) => {
+      const itemId = rawId as ItemId;
+      const entityStock = game.entities.reduce((sum, entity) =>
+        sum + (entity.inputs[itemId] ?? 0) + (entity.outputs[itemId] ?? 0), 0);
+      const trayStock = PLANET_LIST.reduce((sum, planet) => sum + (planet.id === game.activePlanetId
+        ? game.tray[itemId] ?? 0
+        : game.planetTrays[planet.id][itemId] ?? 0), 0);
+      const amount = Math.floor(entityStock + trayStock + (game.cargo?.itemId === itemId ? game.cargo.amount : 0));
+      return [rawId, amount];
+    }))
+    : undefined;
   return createReadModel(
     "web-game-state",
     null,
@@ -197,6 +215,7 @@ export function createWebTechnologyWorkspaceReadModel(game: GameState): Technolo
       difficulty: game.settings.difficulty,
     }),
     matrixStock,
+    eforgeResearchStock,
   );
 }
 

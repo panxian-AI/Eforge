@@ -286,8 +286,8 @@ export const EFORGE_REGION_RULES: EforgeRegionRules = {
       powerDemandKw: 10,
       baseRatePerMin: 20,
       moduleAllowed: true,
-      requiredTechId: "ef_t_mining2",
-      requiredTechName: "基础工业·采掘 II",
+      requiredTechId: "ef_t_blueiron",
+      requiredTechName: "蓝铁工业",
       cost: { ef_iron_part: 10, ef_amethyst_part: 5 },
     },
     {

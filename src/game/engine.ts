@@ -1,4 +1,4 @@
-import { addContentPackResources, getTechnologyMultiplier, isRecipeTechnologyAvailable } from "./contentRules";
+import { addContentPackResources, getContentRulesRef, getTechnologyMultiplier, isRecipeTechnologyAvailable } from "./contentRules";
 import { isEforgeBaseSlot, isEforgeBaseSlotUnlocked, isEforgeRules } from "./eforge/flags";
 import { getGateBuffer, getGateFreeCapacityForItem, getGateRemovalBlockReason, isEforgeGate } from "./eforge/gates";
 import { isEforgeEntityCovered, isEforgePowerNode, runEforgePowerStep } from "./eforge/power";
@@ -876,6 +876,12 @@ export function createSpeedrunInitialState(nowMs = Date.now(), factoryId?: strin
   state.orbitalStation = createOrbitalStationState({ mode: "speedrun", nowMs });
   state.speedrun = createSpeedrunState(state, nowMs, factoryId);
   return evaluateSpeedrunMilestones(state);
+}
+
+/** C6：科研站接受的输入物品；eforge 模式用本包研究数据（科技成本并集），legacy 回退 6 矩阵。 */
+function researchAcceptedItemIds(): readonly ItemId[] {
+  if (isEforgeRules()) return (getContentRulesRef().eforge?.researchItems ?? []) as ItemId[];
+  return MATRIX_ITEM_IDS;
 }
 
 function remainingResearchCosts(state: GameState): Array<{ itemId: ItemId; amount: number }> {
@@ -10975,7 +10981,7 @@ function targetConsumes(state: GameState, entity: FactoryEntity, itemId: ItemId,
   if (entity.sprayCoaterInstalled && getEntityProliferatorItemId(entity) === itemId) return true;
   const recipe = getRecipe(entity.recipeId);
   if (recipe?.id === "matrix_research") {
-    return MATRIX_ITEM_IDS.includes(itemId);
+    return (researchAcceptedItemIds() as readonly string[]).includes(itemId);
   }
   return recipe?.inputs.some((input) => input.itemId === itemId) ?? false;
 }
@@ -10998,8 +11004,8 @@ function getAutoRecipeForInput(state: GameState, entity: FactoryEntity, itemId: 
   if (!defaultRecipe || entity.recipeId !== defaultRecipe.id) return undefined;
   return recipes.find((recipe) => {
     if (!recipe.inputs.some((input) => input.itemId === itemId)) return false;
-    const acceptedInputs = new Set(recipe.id === "matrix_research"
-      ? MATRIX_ITEM_IDS
+    const acceptedInputs = new Set<string>(recipe.id === "matrix_research"
+      ? researchAcceptedItemIds()
       : recipe.inputs.map((input) => input.itemId));
     const proliferatorItemId = entity.sprayCoaterInstalled ? getEntityProliferatorItemId(entity) : undefined;
     if (proliferatorItemId) acceptedInputs.add(proliferatorItemId);
@@ -16988,8 +16994,9 @@ export function getAcceptedInputs(entity: FactoryEntity, state?: GameState): Ite
   if ((entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") && entity.storedItemId) return [entity.storedItemId];
   if (entity.buildingId === "thermal_power_plant" && entity.fuelItemId) return [entity.fuelItemId];
   if (entity.recipeId === "matrix_research" && state) {
+    const base = researchAcceptedItemIds();
     const proliferatorItemId = entity.sprayCoaterInstalled ? getEntityProliferatorItemId(entity) : undefined;
-    return proliferatorItemId ? [...MATRIX_ITEM_IDS, proliferatorItemId] : [...MATRIX_ITEM_IDS];
+    return proliferatorItemId ? [...base, proliferatorItemId] : [...base];
   }
   const recipeInputs = getRecipe(entity.recipeId)?.inputs.map((input) => input.itemId) ?? [];
   const proliferatorItemId = entity.sprayCoaterInstalled ? getEntityProliferatorItemId(entity) : undefined;

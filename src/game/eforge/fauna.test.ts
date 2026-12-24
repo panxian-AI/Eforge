@@ -12,6 +12,7 @@ import {
   EFORGE_WILD_CRITTERS,
 } from "../../eforge/content/region";
 import { EFORGE_ITEMS } from "../../eforge/content/items";
+import { EFORGE_PENDING_SOURCE_INPUTS } from "../../eforge/content/huntian";
 import { EFORGE_TECHNOLOGIES } from "../../eforge/content/technologies";
 import { ITEMS } from "../content";
 import {
@@ -399,7 +400,7 @@ describe("M3 追加 · P1-A 生物聚集区与生物收集器（§4.2.9 F1–F9�
     expect(state.eforge!.region.extractors).toHaveProperty("eco_swarm");
 
     const after = advanceSimulation(state, 600);
-    expect(normalizedHash(after)).toBe("9ef843e6");
+    expect(normalizedHash(after)).toBe("9638ea5d");
 
     // 存档 roundtrip：buffers / slotIndex 精确保留，再跑 60 步哈希一致
     const mid = advanceSimulation(state, 137);
@@ -562,11 +563,13 @@ describe("M3 追加 · P1-A 生物聚集区与生物收集器（§4.2.9 F1–F9�
       expect(["verified", "derived", "placeholder"]).toContain(drop.source);
     }
 
-    // 与「不纳入 13 项」不相交
+    // 与「不纳入 13 项」不相交（M4 起这 7 项作为 PENDING_SOURCE_ITEMS 注册进物品表，供 misc 配方占位输入，但不进聚集区掉落表与主表 244）
     expect(EFORGE_NON_FAUNA_DROP_IDS).toHaveLength(7);
+    expect([...EFORGE_NON_FAUNA_DROP_IDS].sort()).toEqual([...EFORGE_PENDING_SOURCE_INPUTS].sort());
     for (const id of EFORGE_NON_FAUNA_DROP_IDS) {
       expect(zoneItemIds.has(id)).toBe(false);
-      expect(itemMap[id]).toBeUndefined(); // 不纳入物品表
+      expect(itemMap[id]).toBeDefined(); // 作为 PENDING_SOURCE_ITEMS 注册进物品表
+      expect(EFORGE_ITEMS.some((item) => item.id === id)).toBe(false); // 不进 244 主表
       expect(EFORGE_ITEMS.some((item) => item.category === "野采原生植物" && item.id === id)).toBe(false);
     }
 

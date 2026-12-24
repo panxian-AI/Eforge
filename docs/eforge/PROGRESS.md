@@ -213,3 +213,113 @@
 **后期里程碑自然解决（本轮不动）**：协议核心 6 出 14 入 + `ef_loader`/`ef_unloader`（M5）、工业简报「区域页」（M7）、地热并网 + 基地↔基地干线 + 多基地隔离 + 普通采集站电驱模块 + Mk.II/III 档位 UI（M8）、种植/前哨玩法与 46 项新物品配方来源校对（M4/M8）；E2E F10 时长 6.4m 可在后续引入测试专用时间倍率压缩。
 
 **下一步**：M4 合成一期 + 工业计划 + P1-B 混天合成器（全量物品/配方/科技、`audit.test.ts`、`huntian.test.ts` H1–H7）。偏差/遗留可修项已在「M3 追加偏差与遗留修复」清零，其余按 M4/M5/M7/M8 自然解决。
+
+## M4 · 合成一期 + 工业计划 + P1-B 混天合成器（2026-12-24，完成）
+
+**做了什么**
+- 内容生成（全量数据脚本化，不手抄）：
+  - `scripts/gen-items.mts` → `src/eforge/content/items.ts`：244 项主表（§4.6 第 1–17 类 + 第 18/20 类既有项；名称/符号从 `docs/data/recipes.json` wiki 名称表查取），每条带 `category / tier / version / source / wikiSlug`。
+  - `scripts/gen-huntian.mts` 从 `docs/data/recipes.json` 生成 `src/eforge/content/huntian.ts`：73 条 misc 配方（`ef_simple_01..17` 药品、`ef_food_01..50` 食品、`ef_powder_01..06` 简易粉末；`domain: "misc"`、`duration: 2`、`buildingId: "ef_huntian"`、`requiredTechId: "ef_t_huntian"`、`processGroup` 分组、保留 `wikiId` 供审计 A2 反查）；46 项新食品 `EFORGE_FOOD_ITEMS`（第 19 类 `huntian_food`，另 4 项复用第 15 类 itemId 不新建）；7 项 `EFORGE_PENDING_SOURCE_INPUTS`；3 项 `EFORGE_MISC_DERIVED_ITEMS`。
+  - 注册物品合计 **300** = 290 主表（244 + 46）+ 7 待补来源 + 3 misc 衍生；`manifest.ts` 统一注册 `EFORGE_ALL_ITEMS` / `EFORGE_ALL_RECIPES`、21 个 categoryId、`researchItems` 3 项、`recipePolicies` 仅 `ef_huntian`（`domain: "misc"`）、科技 `planned` 透传。
+  - `content/buildings.ts`：**22** 台设备（新增塑形机 / 研磨机 / 灌装机 / 装备原件机 / 采种机 / 种植机 / 天有洪炉 / 液气转化机 / 反应池 / 拆解机 / 研发站 `ef_research` / 混天合成器 `ef_huntian`）；`ef_huntian` 3×3、15 kW、4 通用输入 + 1 输出、`assembler` family、槽容 50、成本 铁制零件×10 + 晶体外壳×10（⚠️ 占位）。
+  - `content/recipes.ts`：**87** 条工业配方（表 1–8、11 的 P0 部分 + 武陵一期 息壤 / 重息壤 / 液化息壤→酸气+息壤气 / R1·R3·R7·R8 + 3 条研究数据配方 `ef_research_basic/advanced/precision` 6/8/10s），全部带 `requiredTechId / processGroup / tier / version / source`；末尾注册科研协议配方 `matrix_research`（绑定 `ef_research`，3s/批占位，无固定输入输出，按选中科技 `costs` 消耗研究数据）。
+  - `content/technologies.ts`：**20** 节点（基础工业 11 / 武陵工业 6 / 拓展 3），成本 `cost(基础, 进阶, 精密)`；8 个 `planned: true`（`ef_t_wuling2/wuling3/dismantle/gas/array/agri/module/outpost`），12 个可研（基础 11 + `ef_t_wuling1`）。
+  - `content/region.ts`：蓝铁二型矿机解锁科技由占位 `ef_t_mining2` 改为正式节点 `ef_t_blueiron`（「蓝铁工业」）。
+- 引擎 / 规则（共享文件最小接线）：
+  - 配方域：`contentRules.ts` 新增 `RecipePolicy.domain` 与 `recipeDomainAllows(buildingId, domain)`（缺省 `industry`）；`content.ts` `buildingSupportsRecipe` 先做域隔离，且科研协议配方 `matrix_research` 只绑定声明它的研发建筑（不按 family 泛化）。
+  - `mods.ts`：v6 单包物品上限 256 → 512（legacy 上限不变）；manifest 解析保留科技 `version/source/group/planned`、配方 `domain`；允许 v6 包把科研协议配方 `matrix_research` 改挂包内研发建筑（其余核心配方仍禁止覆盖）。
+  - `contentPacks.ts` 注册透传 `eforgePlanned` / `domain`；`types.ts` 增 `RecipeDefinition.domain`、`TechnologyDefinition.eforgePlanned`。
+  - C6 研究：`engine.ts` 新增 `researchAcceptedItemIds()`（eforge 读 `eforge.researchItems`，legacy 回退 6 矩阵），接线 `targetConsumes` / `getAutoRecipeForInput` / `getAcceptedInputs` 三处；`src/eforge/research.ts` 导出 `getEforgeResearchInputItemIds` / `getTechUnlocks` / `getEforgeRemainingResearchCosts`；`technologyWorkspaceReadModel.ts` 新增可选 `eforgeResearchStock`（3 档研究数据 + 科技成本物品并集，统计实体输入输出 + 托盘 + 手持）。
+  - 研究闭环：研发站「研究模式」`matrix_research` 按选中科技成本消耗研究数据推进 `progressByTech`，满足后经 `settleCompletedResearchBoundaries` / `completeTechnology` 完成科技。
+- 界面：
+  - `RecipeCatalogPicker`（`CatalogPicker.tsx`）：misc 配方按 `processGroup`（药品 / 食品 / 简易粉末）分组下拉 + 行标「简易制作 · 2s/批」+ 搜索含分组；新增 `emptyHint`。
+  - `FactoryNodes.tsx` / `GamePanels.tsx`：混天合成器无配方时提示「混天合成器只生产简易制作类配方（食品 / 药剂 / 杂项）」；检视器缺料提示（`data-eforge-recipe-hints` / `data-hint-code`，`buildMissingFaunaDropHint` / `buildMissingPlantForageHint`）。
+  - `TechnologyWorkspace.tsx`：eforge 模式标题「工业计划」、按 基础工业 / 武陵工业 / 拓展 分组折叠（桌面 + 移动）、解锁项 ID 解析中文名、成本库存读 `eforgeResearchStock`、`planned` 节点标「后续开放」且禁排队（`technologyCanQueue`）、隐藏无限研究。
+- 文档：`docs/eforge/sources.md`（数据口径 + version/source 分布）与 `docs/eforge/placeholder-list.md`（待校对数值 / 待校对配方 / 整条占位 / `PENDING_SOURCE_INPUTS` 7 项与 13 条 / 口径偏差）首版。
+- 测试：
+  - `src/eforge/audit.test.ts` 12 条（§8.1 第 1–12 条，含 A1–A4：ID 闭合、闭包可达性、白名单与域、版本来源与 docs 一致、配平、区域、科技树、聚集区、混天 73 条反查 JSON、物品表 290+10、野采点）。
+  - `src/game/eforge/huntian.test.ts` H1–H7。
+  - `src/game/eforge/huntianUi.test.tsx` 5 条（misc 分组与 emptyHint、混天制品分组、科技页 20 节点分组 + 后续开放、缺料提示）。
+  - `src/game/eforge/m4-demo.test.ts` 3 条（研发站「研究模式」解锁 `ef_t_pack`；低容电池链 源矿→源石粉末 + 紫晶矿→紫晶纤维→紫晶零件→低容谷地电池→热能池烧电池；中容电池链）。
+  - E2E `tests/eforge/m4-huntian-flow.spec.ts` + 夹具 `tests/eforge/fixtures/m4-huntian-save.json`（牙兽群栖地兽肉 + 野采灰芦麦 ×2 → 混天合成器做谷地馅饼）。
+  - `playwright.eforge.config.ts`：`trace: "off"`（放置游戏持续渲染使失败 trace 单次 1GB+ 且清理超时，E2E 仅保留失败截图）。
+  - `scripts/check-eforge.mjs`：`requiredFiles` 增 `huntian.ts` / `research.ts` / `audit.test.ts` / `huntian.test.ts` / `huntianUi.test.tsx` / `m4-demo.test.ts` / `gen-huntian.mts` / `gen-items.mts` / `m4-huntian-flow.spec.ts` / `fixtures/m4-huntian-save.json` / `sources.md` / `placeholder-list.md`；内容 ID 扫描覆盖 `huntian.ts`。
+  - 既有测试同步：`m1.test.ts` 改读 `EFORGE_ALL_ITEMS` / `EFORGE_ALL_RECIPES`；`fauna.test.ts` / `forage.test.ts` 重算写死哈希（`9638ea5d` / `d3f43334`）并改断言 7 项待补来源已注册但不进 244 主表；`region.test.ts` 改 `ef_t_blueiron`。
+
+**证据**
+- `npm run check:eforge` → tsc 通过；`Test Files  14 passed (14)` / `Tests  105 passed (105)`（`fauna` 9、`forage` 9、`region` 16、`huntianUi` 5、`regionUi` 14、`power` 10、`huntian` 7、`m4-demo` 3、`m1` 6、`zone` 6、`audit` 12、`gates` 4、`ui` 3、`flags` 1）；`check:eforge 通过：必需文件齐全、无品牌禁词泄漏、内容 ID 规范、新开局无 legacy 引用。`
+- `npm run test:upstream:core` → `Test Files  8 passed (8)` / `Tests  371 passed (371)`（22.76s）。
+- `npm run test:e2e:eforge -- --output=.pw-e2e-out` → 见下方「E2E 记录」。
+- 单跑 M4 演示 E2E：`ok 1 [chromium] › tests\eforge\m4-huntian-flow.spec.ts:66:1 › M4 演示：牙兽群栖地兽肉 + 野采灰芦麦 ×2 → 混天合成器做 谷地馅饼（灰芦麦 ×8 + 兽肉 ×4） (32.0s)` / `1 passed (36.0s)`。
+
+**逐条验收对照**
+
+| 验收项 | 结果 | 证据 |
+| --- | --- | --- |
+| §8.1 第 1 条 ID 闭合 | 通过 | `audit.test.ts`「1. ID 闭合…」（manifest 校验 0 error、无重复、引用齐全） |
+| §8.1 第 2 条 可产出性（P0 全可达；科技/设备成本先于解锁科技） | 通过 | 「2. 可产出性…」 |
+| §8.1 第 3 条 设备白名单（域隔离 / 每台生产设备有配方） | 通过 | 「3. 设备白名单…」（仅 `ef_huntian` 允许 misc；`ef_dismantler` 按计划列例外） |
+| §8.1 第 4 条 可见性 | 通过 | 「4. 可见性…」+ `m1.test.ts` |
+| §8.1 第 5 条 版本与来源 + 文档 | 通过 | 「5. 版本与来源…」（`sources.md` / `placeholder-list.md` 存在且分布一致） |
+| §8.1 第 6 条 配平与档位对齐 | 通过 | 「6. 配平与档位对齐…」 |
+| §8.1 第 7 条 区域图静态数据（36 节点 / 56 野采点） | 通过 | 「7. 区域图静态数据…」 |
+| §8.1 第 8 条 科技树（无环 / 20 节点 / 成本） | 通过 | 「8. 科技树…」 |
+| §8.1 第 9 条 生物聚集区 A1 | 通过 | 「9. 生物聚集区（A1）…」 |
+| §8.1 第 10 条 混天配方 A2 | 通过 | 「10. 混天配方（A2）…」+ `huntian.test.ts` H2 / H7 |
+| §8.1 第 11 条 物品表 A3（290 主表 + 10 注册） | 通过 | 「11. 物品表（A3）…」 |
+| §8.1 第 12 条 野采点 A4 | 通过 | 「12. 野采点（A4）…」 |
+| H1 域隔离 | 通过 | `huntian.test.ts`「H1 域隔离…」+ `m4-demo.test.ts`（`matrix_research` 不泛化到配件机/混天） |
+| H2 73 条逐条反查 JSON | 通过 | 「H2 73 条逐条反查 JSON…」 |
+| H3 可达性（7 项待补 / 13 条登记） | 通过 | 「H3 可达性…」+ `audit.test.ts` 10 |
+| H4 确定性与存档（roundtrip 60 步一致） | 通过 | 「H4 确定性与存档…」 |
+| H5 停机（断电 / 缺料 / 输出满） | 通过 | 「H5 停机…」 |
+| H6 科技（`ef_t_huntian` 20 节点内 / 注册完整） | 通过 | 「H6 科技…」+ `m4-demo.test.ts`「研发站「研究模式」…」解锁 `ef_t_pack` |
+| H7 审计 A2 | 通过 | 「H7 审计 A2…」 |
+| M4 验收：审计绿（P0 全可达） | 通过 | `audit.test.ts` 12 条全绿 |
+| M4 验收：确定性哈希 | 通过 | `huntian.test.ts` H4、`power.test.ts`「确定性…」、`m4-demo.test.ts` 固定脚本结果 |
+| M4 验收：数据快照（290 / 22 / 160+1 / 20 / 36 / 56 / 20） | 通过 | `audit.test.ts` 7 / 8 / 11 / 12 + `huntian.test.ts` H2 |
+| M4 验收：演示脚本「源矿→源石粉末 + 紫晶矿→紫晶粉末→紫晶零件/纤维→低容/中容电池→热能池烧电池」 | 通过 | `m4-demo.test.ts`「演示脚本…」+「中容谷地电池…」（低容电池 10s/批 = 6/min 口径） |
+| M4 验收：`test:upstream:core` 绿 | 通过 | 8 files / 371 tests passed |
+| M4 追加：H1–H7 全绿 | 通过 | `huntian.test.ts` 7 tests passed |
+| M4 追加演示：牙兽群栖地兽肉 + 野采灰芦麦 ×2 → 混天合成器做谷地馅饼 | 通过 | E2E `m4-huntian-flow.spec.ts`（配方分组 药品/食品/简易粉末、缺料提示、野采 6→8、投入灰芦麦/兽肉、产出谷地馅饼入托盘） |
+| M4 追加：审计 P0/P1/P2 闭合（食品/粉末标 P2；13 条待补原料登记） | 通过 | `audit.test.ts` 2 / 10 + `placeholder-list.md` §4（7 项 / 13 条 `ef_food_02/05/06/22/31/32/33/35/36/37/38/39/50`） |
+| 科技页 20 节点分组与「后续开放」 | 通过 | `huntianUi.test.tsx`「TechnologyWorkspace…」+ `TechnologyWorkspace.tsx` 桌面/移动分组 |
+| 混天制品分组 + 缺料提示 | 通过 | `huntianUi.test.tsx`「ItemCatalogPicker…」「缺料提示…」 |
+
+**与计划书的偏差**
+- 注册物品 300（计划书「290 主表」+ 为满足 A2「每条 misc 配方输入 itemId 存在」而注册的 7 项 `PENDING_SOURCE_INPUTS` 与 3 项 `EFORGE_MISC_DERIVED_ITEMS`（`ef_bottled_insec1_2` / `ef_bottled_insec2_2` / `ef_plant_moss_spc_powder_2`，§4.6 第 15 类清单未列），后两类不进 244 主表、登记于 `placeholder-list.md` §5）。
+- 第 19 类「混天制品」的稳定 categoryId 取 `huntian_food`（计划书未指定 id；manifest `ITEM_CATEGORY_IDS` 统一映射 21 类）。
+- 科技 `ef_t_mining2`（M3 占位名「基础工业·采掘 II」）按 §4.9 正式表改为 `ef_t_blueiron`（「蓝铁工业」），区域蓝铁节点、`region.test.ts` 同步。
+- 上游共享文件放宽：`mods.ts` v6 单包物品上限 256 → 512（legacy 不变）；允许 v6 包把系统科研协议配方 `matrix_research` 绑定到包内研发建筑（其余核心配方仍禁止覆盖）；`buildingSupportsRecipe` 对 `matrix_research` 特判只归声明它的建筑（修复了按 assembler family 泛化导致所有 assembler 默认配方变研究模式的回归，`power.test.ts` 已复验）；`technologyWorkspaceReadModel` 增可选 `eforgeResearchStock`；`types.ts` 增 `domain` / `eforgePlanned` 可选字段。
+- 研究模式沿用 `matrix_research` id（不改为 `ef_` 前缀；引擎按该 id 分支，check-eforge 的 ID 扫描不误报，`sources.md` 已记为「1 条科研协议配方，不计入 160 条内容配方」）。
+- 低容谷地电池「6/min」按封装机 10s/批（`ef_pack_low_battery`）配方口径；整链实际产能受上游供料节拍约束（`m4-demo.test.ts` 用分段搬运验证每台设备实产）。
+- M3 追加 F5 / W6 的写死状态哈希因 M4 扩充注册内容（物品/配方/科技）后变化，重算为 `9638ea5d` / `d3f43334`；确定性（两次运行一致）与 roundtrip 60 步一致断言保持不变。
+- E2E 夹具存档 `savedAt` 固定在过去，载入必然弹离线结算：脚本走「放弃离线收益 → 再次确认：收益为 0 → 确认结算」并等 `.workspace-loading` 消失；投料前等待节点 `.factory-node--accepts-cargo` 出现（节点画面快照比 HUD 手持物晚一拍，否则点击落空）。
+- 演示夹具托盘预置 6 份灰芦麦，野采点再采 ×2 共 8 份（野采点单次 yield 2、再生 600+ 步，不宜现场采 8 件）；E2E 仍断言「点野采点 → toast 采集 灰芦麦 ×2 → 野采 55/56 → 托盘 6→8」。
+- `playwright.eforge.config.ts` `trace: "off"`（放置游戏持续渲染，失败 trace 单次 1GB+ 导致清理超时与磁盘暴涨）。
+- `tests/eforge/m3-region-flow.spec.ts` 节点摆放坐标上移（协议核心/接入港 200→160、精炼炉 420→300）：M4 把建筑从 8 台扩到 22 台后底部「施工托盘」变高，原坐标下精炼炉输入手柄 `in:ef_originium_ore` 落在托盘之下（`elementFromPoint` 命中 `BUTTON.construction-item`），拖带释放被托盘按钮吃掉、报「运输线未建立：请释放到设备的同色输入端口」；属布局避让，非引擎/规则回归，断言未改。
+
+**遗留问题（留给后续里程碑）**
+- 协议核心 6 出 14 入端口、`ef_loader` / `ef_unloader`、管道流体边与限流档、暗管、系统蓝图与批量模式属 M5；工业简报（区域页 + 「混天制品」分组在简报中的最终呈现）属 M7。
+- 8 个 `planned` 科技（`ef_t_wuling2/wuling3/dismantle/gas/array/agri/module/outpost`）的解锁内容随 M6（武陵二期赤铜线 / 气体前置）与 M8（三、期气体/阵列/农场/电驱模块/前哨）接入；科技页「后续开放」节点当前只展示声明信息，不可排队。
+- `ef_dismantler` 拆解机暂无配方（audit 白名单按计划列为功能例外，M5/M8 接入）；13 条含待补原料的食品（7 项 P2 敌怪/精英掉落）与 P2 聚集区 `eco_ink` / `eco_aroma` 物品待 M10 补来源；武陵药剂线、表 8 变种副产、气体/明晦配方待 M8 校对。
+- 科技完成后的系统蓝图赠送（C8，M5）、订单池随科技扩充（C9，M7）、离线/多基地等价性覆盖新内容（M8）未接。
+- E2E `m3-forage-fauna-flow` 约 6.4m（F10 真实堵满流程）可后续引入测试专用时间倍率压缩；M4 E2E 夹具建议改为相对时间构造以省去离线结算步骤。
+- `.workbuddy/`（项目记忆目录）已加入 `.gitignore`，不入库。
+
+**E2E 记录**
+
+`npm run test:e2e:eforge -- --output=.pw-e2e-out`（msedge、workers 1、无并发 vitest）：
+
+```
+  ok 3 [chromium] › tests\eforge\m3-region-flow.spec.ts:41:1 › M3 标准流程：区域图采集站 + 电力线 + 物流干线 → 基地精炼 → 产物入托盘 (9.2s)
+  ok 4 [chromium] › tests\eforge\m4-huntian-flow.spec.ts:60:1 › M4 演示：牙兽群栖地兽肉 + 野采灰芦麦 ×2 → 混天合成器做 谷地馅饼（灰芦麦 ×8 + 兽肉 ×4） (30.8s)
+
+  Slow test file: [chromium] › tests\eforge\m3-forage-fauna-flow.spec.ts (6.4m)
+  4 passed (7.1m)
+```
+
+- 4 条用例：`m3-region-flow`（9.2s）、`m4-huntian-flow`（30.8s）、`m3-forage-fauna-flow`（慢文件 6.4m，含 W8 4.3s 与 F10 真实堵满流程约 6.4m；`ok 1` / `ok 2` 行被 `tail -40` 截断，耗时取 M3 追加轮实测值）。
+- 首轮全量复跑曾 1 failed / 3 passed：`m3-region-flow` 第 135 行拖带未生成 `.react-flow__edge`。隔离复跑同样失败 → 用临时调试 spec 打印手柄 boundingBox、`elementFromPoint` 与节点矩形，确认精炼炉输入手柄 `(643, 701)` 被底部施工托盘覆盖（命中 `BUTTON.construction-item`），并非引擎/规则回归；上移测试节点摆放坐标后单跑 `ok 1 … (9.7s)` / `1 passed (12.6s)`，再全量复跑 4 passed（上节原文）。调试 spec 已删除。
+
+**下一步**：M5 物流扩展、蓝图与批量（C3 管道 120/min / 限流阀 / `ef_loader`·`ef_unloader`·协议储存箱·储罐·暗管 + C8 分享码 `EFB1.` / 系统蓝图 2 张 / 批量工具栏事务）。

@@ -1,6 +1,7 @@
 import type { ContentPackManifest } from "../game/mods";
 import type { EforgeRules } from "./types";
-import { EFORGE_ITEMS } from "./content/items";
+import { EFORGE_ITEMS, EFORGE_PENDING_SOURCE_ITEMS, EFORGE_MISC_DERIVED_ITEMS } from "./content/items";
+import { EFORGE_FOOD_ITEMS, EFORGE_HUNTIAN_RECIPES } from "./content/huntian";
 import { EFORGE_BUILDINGS } from "./content/buildings";
 import { EFORGE_RECIPES } from "./content/recipes";
 import { EFORGE_TECHNOLOGIES } from "./content/technologies";
@@ -17,6 +18,7 @@ export const EFORGE_BASES: EforgeRules["bases"] = [
   { slot: "prairie", planetId: "prairie", name: "前哨二号", shortName: "前哨二号", requiredTechId: "ef_t_outpost" },
 ];
 
+/** §4.6 全部 21 个中文类别 → 稳定 categoryId（20 类 + 第 19 类混天制品）。 */
 const ITEM_CATEGORY_IDS: Record<string, string> = {
   矿物原料: "ore",
   粉末: "powder",
@@ -28,6 +30,17 @@ const ITEM_CATEGORY_IDS: Record<string, string> = {
   野采原生植物: "forage",
   种植作物: "crop",
   作物变种: "crop_variant",
+  "天然液/气": "natural_fluid",
+  种子: "seed",
+  "液体/气体中间体": "fluid_intermediate",
+  空容器: "empty_container",
+  灌装容器: "filled_container",
+  "元件/组件": "component",
+  装备原件: "equip_original",
+  "药剂/成品": "medicine",
+  食品工业中间体: "food_intermediate",
+  研究数据: "research_data",
+  混天制品: "huntian_food",
 };
 
 /** 电力节点规则（§4.4 / §4.7 表 C）：半径单位=格，运行时按 tileSize 折算。 */
@@ -53,6 +66,24 @@ const EFORGE_POWER_RULES: NonNullable<EforgeRules["power"]> = {
   defaultPriority: 2,
 };
 
+/** C6：3 种研究数据（研发站 ef_research 生产，替代上游 6 矩阵硬编码）。 */
+export const EFORGE_RESEARCH_ITEMS = [
+  "ef_research_data_basic",
+  "ef_research_data_advanced",
+  "ef_research_data_precision",
+];
+
+/** 290 主表物品（244 主表 + 46 食品）+ 7 待补来源输入 + 3 misc 药剂衍生 = 300 注册物品。 */
+export const EFORGE_ALL_ITEMS = [
+  ...EFORGE_ITEMS,
+  ...EFORGE_FOOD_ITEMS,
+  ...EFORGE_PENDING_SOURCE_ITEMS,
+  ...EFORGE_MISC_DERIVED_ITEMS,
+];
+
+/** 120+ 条工业配方 + 73 条 misc 混天配方。 */
+export const EFORGE_ALL_RECIPES = [...EFORGE_RECIPES, ...EFORGE_HUNTIAN_RECIPES];
+
 function buildEforgeRules(): EforgeRules {
   return {
     exclusive: true,
@@ -61,6 +92,7 @@ function buildEforgeRules(): EforgeRules {
     zone: { tileSize: 64, coreHalfExtentTiles: 35, maxSecondaryCores: 2 },
     power: EFORGE_POWER_RULES,
     region: EFORGE_REGION_RULES,
+    researchItems: EFORGE_RESEARCH_ITEMS,
   };
 }
 
@@ -70,6 +102,8 @@ function buildEforgeRules(): EforgeRules {
  */
 export function buildEforgeManifest(): ContentPackManifest {
   const rules = buildEforgeRules();
+  const allItems = EFORGE_ALL_ITEMS;
+  const allRecipes = EFORGE_ALL_RECIPES;
   const manifest: ContentPackManifest = {
     formatVersion: EFORGE_FORMAT_VERSION,
     id: EFORGE_PACK_ID,
@@ -80,19 +114,8 @@ export function buildEforgeManifest(): ContentPackManifest {
     dependencies: [],
     exclusive: true,
     eforge: rules,
-    categories: [
-      { id: "ore", name: "矿物原料" },
-      { id: "powder", name: "粉末" },
-      { id: "refined", name: "精炼与中间体" },
-      { id: "part", name: "零件" },
-      { id: "battery", name: "电池" },
-      { id: "fluid", name: "液体" },
-      { id: "fauna", name: "生物野获" },
-      { id: "forage", name: "野采原生植物" },
-      { id: "crop", name: "种植作物" },
-      { id: "crop_variant", name: "作物变种" },
-    ],
-    items: EFORGE_ITEMS.map((item) => ({
+    categories: Object.entries(ITEM_CATEGORY_IDS).map(([name, id]) => ({ id, name })),
+    items: allItems.map((item) => ({
       id: item.id,
       name: item.name,
       kind: item.kind === "gas" ? "fluid" : item.kind,
@@ -127,7 +150,7 @@ export function buildEforgeManifest(): ContentPackManifest {
       version: building.version,
       source: building.source,
     })),
-    recipes: EFORGE_RECIPES.map((recipe) => ({
+    recipes: allRecipes.map((recipe) => ({
       id: recipe.id,
       name: recipe.name,
       buildingId: recipe.buildingId,
@@ -137,6 +160,7 @@ export function buildEforgeManifest(): ContentPackManifest {
       outputs: recipe.outputs.map((output) => ({ ...output })),
       ...(recipe.requiredTechId ? { requiredTechId: recipe.requiredTechId } : {}),
       ...(recipe.environment ? { environment: { ...recipe.environment } } : {}),
+      ...(recipe.domain ? { domain: recipe.domain } : {}),
       tier: recipe.tier,
       version: recipe.version,
       source: recipe.source,
@@ -149,10 +173,15 @@ export function buildEforgeManifest(): ContentPackManifest {
       prerequisites: [...technology.prerequisites],
       costs: technology.costs.map((cost) => ({ ...cost })),
       ...(technology.unlocks ? { unlocks: [...technology.unlocks] } : {}),
+      ...(technology.planned ? { planned: true } : {}),
       version: technology.version,
       source: technology.source,
       group: technology.group,
     })),
+    // 配方域隔离（P1-B）：仅 ef_huntian 允许 misc 域；工业机器缺省 industry。
+    recipePolicies: [
+      { buildingId: "ef_huntian", recipeIds: EFORGE_HUNTIAN_RECIPES.map((recipe) => recipe.id), domain: "misc" },
+    ],
     belts: [],
     beltOverrides: [
       // 上游传送带 mk1 = 6 件/秒（360/min）。Eforge 口径：Mk.I 30/min、Mk.II 60/min（§1.2 / §4.5）。
