@@ -235,7 +235,12 @@ describe("M3 · 区域图 UI（RegionSitePanel / RegionLinkDialog / GateInspecto
       <RegionSitePanel state={state} readout={outpostReadout} onCommit={() => {}} />,
     );
     expect(outpostMarkup).toContain('data-outpost-section="true"');
-    expect(outpostMarkup).toContain("后续里程碑开放");
+    // M7：据点区块由占位文案改为真实读数（地区等级 / 调度券 / 建设值 / 订单槽）+ 打开据点面板入口
+    expect(outpostMarkup).toContain("Lv.1 谷地前哨");
+    expect(outpostMarkup).toContain("调度券 0");
+    expect(outpostMarkup).toContain("订单 3 槽");
+    expect(outpostMarkup).toContain('data-outpost-open-panel="true"');
+    expect(outpostMarkup).toContain("打开据点面板");
 
     const geoReadout = getEforgeRegionNodeReadout(state, "geo_1")!;
     const geoMarkup = renderToStaticMarkup(

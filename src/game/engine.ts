@@ -16,6 +16,7 @@ import {
 } from "./eforge/environment";
 import { grantSystemBlueprintsForTechnology } from "../eforge/content/systemBlueprints";
 import { preparePowerDemands, runRegionPhase, type EforgeRegionPowerDemand } from "./eforge/region";
+import { advanceEforgeOutpostPhase } from "./eforge/outpost";
 import {
   canMoveEntitiesWithinZones,
   getCorePlacementBlockReason,
@@ -7974,6 +7975,8 @@ function simulateStep(
       }
     }
     runRegionPhase(state, seconds, linkFactors);
+    // M7 · C9：据点订单首次生成 / 到点刷新（确定性，只改 eforge.orders / orderRefreshAtTick）。
+    advanceEforgeOutpostPhase(state);
     // M5：仓储口（读写核心仓库）→ 管道推进 → 暗管端点搬运；均挂在区域相位之后、带子同层。
     // advanceSimulation 的 state 是可变工作副本（session.state），管道推进就地更新 pipes 数组。
     runEforgeStoragePortPhase(state, seconds);
@@ -8246,8 +8249,11 @@ function canFastForwardQuiescentState(state: GameState): boolean {
   if (state.timeWarp.pendingSimulationSeconds > EPSILON || state.timeWarp.pendingWallSeconds > EPSILON) return false;
   // Eforge 区域相位（采集站 / 生物收集器 / 物流干线 / 野采点再生）与基地实体无关，不能跳过。
   if (isEforgeRules()) {
-    const region = state.eforge?.region;
+    const eforge = state.eforge;
+    const region = eforge?.region;
     if (region && (Object.keys(region.extractors).length > 0 || region.links.length > 0 || region.forage !== undefined)) return false;
+    // 据点订单：旧档缺订单（待补单）或已到刷新点时必须走完整步进，否则静默快进会让订单永不刷新。
+    if (eforge && (eforge.orders.length === 0 || Math.floor(state.elapsedSeconds) >= eforge.orderRefreshAtTick)) return false;
   }
   if (state.entities.length === 0 && state.belts.length === 0) {
     // The remaining checks below cover global clocks and activities.

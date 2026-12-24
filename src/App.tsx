@@ -47,6 +47,8 @@ import { EforgeHud } from "./components/eforge/EforgeHud";
 import { EforgeZoneLayer } from "./components/eforge/EforgeZoneLayer";
 import { EforgeEnvironmentLayer } from "./components/eforge/EforgeEnvironmentLayer";
 import { RegionMapView } from "./components/eforge/RegionMapView";
+import { BriefingPanel } from "./components/eforge/BriefingPanel";
+import { OutpostPanel } from "./components/eforge/OutpostPanel";
 import { getEforgeBaseLockReason, isEforgeRules } from "./game/eforge/flags";
 import { isBuildableWithExtraCores, isEforgeCoreBuilding } from "./game/eforge/zone";
 import { GAME_DIALOG_CLOSED_EVENT, useGameDialog } from "./components/GameDialogProvider";
@@ -2383,6 +2385,8 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   const [notice, setNotice] = useState<string | null>(null);
   const [regionViewOpen, setRegionViewOpen] = useState(false);
   const [environmentLayerOpen, setEnvironmentLayerOpen] = useState(false);
+  const [eforgeBriefingOpen, setEforgeBriefingOpen] = useState(false);
+  const [eforgeOutpostOpen, setEforgeOutpostOpen] = useState(false);
   const desktopBridge = getDesktopBridge();
   const windowsNativeCoreAvailable = Boolean(desktopBridge);
   const [windowsNativeCoreBetaEnabled, setWindowsNativeCoreBetaEnabled] = useState(() =>
@@ -22649,6 +22653,20 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         }}
         onCommit={(updater) => commitGame(updater)}
         onNotice={(message) => setNotice(message)}
+        onOpenOutpost={() => setEforgeOutpostOpen(true)}
+      /> : null}
+      {isEforgeRules() && eforgeBriefingOpen ? <BriefingPanel
+        state={game}
+        onClose={() => setEforgeBriefingOpen(false)}
+        onOpenRegion={() => { setEforgeBriefingOpen(false); setRegionViewOpen(true); }}
+        onOpenOutpost={() => { setEforgeBriefingOpen(false); setEforgeOutpostOpen(true); }}
+        onNotice={(message) => setNotice(message)}
+      /> : null}
+      {isEforgeRules() && eforgeOutpostOpen ? <OutpostPanel
+        state={game}
+        onClose={() => setEforgeOutpostOpen(false)}
+        onCommit={(updater) => commitGame(updater)}
+        onNotice={(message) => setNotice(message)}
       /> : null}
       {nativePlayerAuthorityOwnsRuntime ? <NativeMobileGameShell
         enabled={nextMobileShell}
@@ -23116,6 +23134,9 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           onOpenRegion={() => setRegionViewOpen(true)}
           environmentLayerOpen={environmentLayerOpen}
           onToggleEnvironmentLayer={() => setEnvironmentLayerOpen((open) => !open)}
+          onOpenBriefing={() => { setEforgeBriefingOpen(true); setEforgeOutpostOpen(false); }}
+          onOpenOutpost={() => { setEforgeOutpostOpen(true); setEforgeBriefingOpen(false); }}
+          onOpenTechnology={() => { if (technologyOpen) closeAllWorkspaces(); else openCommandWorkspace("technology"); setCampaignFocusTechId(null); setNotice(null); }}
         /> : null}
         <RuntimeRenderProfile id="resource-rail">
         {nativePlayerAuthorityOwnsRuntime ? <NativeResourceRail
@@ -24167,7 +24188,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         onDeleteConstruction={handleDeleteConstructionInventory}
       />}
       </RuntimeRenderProfile>
-      {!nativePlayerAuthorityOwnsRuntime ? <RuntimeRenderProfile id="onboarding">
+      {!nativePlayerAuthorityOwnsRuntime && !isEforgeRules() ? <RuntimeRenderProfile id="onboarding">
       <OnboardingCoach game={panelGame} onAction={runOnboardingAction} compact={nextMobileShell} />
       </RuntimeRenderProfile> : null}
       <NativeBlueprintWorkspace

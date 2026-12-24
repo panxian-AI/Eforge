@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bootstrapEforgeContent, resetEforgeBootstrapForTests } from "../../eforge/index";
 import { createEforgeInitialState } from "../../eforge/createInitialState";
 import { BaseSwitcher } from "../../components/eforge/BaseSwitcher";
+import { BriefingPanel } from "../../components/eforge/BriefingPanel";
 import { EforgeHud } from "../../components/eforge/EforgeHud";
+import { EforgeOnboarding } from "../../components/eforge/EforgeOnboarding";
+import { OutpostPanel } from "../../components/eforge/OutpostPanel";
 import { EforgeZoneLayer } from "../../components/eforge/EforgeZoneLayer";
 import { EforgeEnvironmentLayer } from "../../components/eforge/EforgeEnvironmentLayer";
 import { RecipeCatalogPicker } from "../../components/CatalogPicker";
@@ -183,5 +186,77 @@ describe("M2 · 基地画布 UI 接线（BaseSwitcher / EforgeHud / EforgeZoneLa
     );
     expect(markup).toContain('data-recipe-environment-badge="true"');
     expect(markup).toContain("需 酸气氛围 ≥1");
+  });
+
+  /* ────────────────────────── M7 · 简报 / 据点 / 开局引导 UI ────────────────────────── */
+
+  it("EforgeHud：简报按钮带提示计数（data-eforge-open-briefing）与据点按钮；EforgeOnboarding 渲染当前步骤", () => {
+    let state = place(createEforgeInitialState(), "ef_core", 0, 0);
+    state = place(state, "ef_smelter", 300, 0);
+    const hud = renderToStaticMarkup(
+      <EforgeHud state={state} onSwitchBase={() => {}} onOpenBriefing={() => {}} onOpenOutpost={() => {}} />,
+    );
+    expect(hud).toContain('data-eforge-open-briefing="1"');
+    expect(hud).toContain("简报 · 1");
+    expect(hud).toContain('data-eforge-open-outpost="true"');
+    expect(hud).toContain("据点");
+    // 内置 6 步引导：已放核心 → 第 2 步「选择第一项工业计划」
+    expect(hud).toContain('data-eforge-onboarding="true"');
+    expect(hud).toContain('data-eforge-onboarding-step="research"');
+    expect(hud).toContain('data-eforge-onboarding-index="2"');
+    expect(hud).toContain("开局引导 1/6");
+    expect(hud).toContain("选择第一项工业计划");
+    expect(hud).toContain('data-eforge-onboarding-action="open_tech"');
+
+    // 空开局：第 1 步「放置协议核心」
+    const fresh = renderToStaticMarkup(<EforgeOnboarding state={createEforgeInitialState()} />);
+    expect(fresh).toContain('data-eforge-onboarding-step="core"');
+    expect(fresh).toContain("开局引导 0/6");
+    expect(fresh).toContain('data-eforge-onboarding-action="open_base"');
+    expect(fresh).toContain("放置协议核心");
+  });
+
+  it("BriefingPanel：SSR 默认总览页显示电网卡片 / 设备缺口 / 物品收支与三页签", () => {
+    let state = place(createEforgeInitialState(), "ef_core", 0, 0);
+    state = place(state, "ef_smelter", 300, 0);
+    const markup = renderToStaticMarkup(<BriefingPanel state={state} onClose={() => {}} onOpenRegion={() => {}} onOpenOutpost={() => {}} />);
+    expect(markup).toContain('data-eforge-briefing="true"');
+    expect(markup).toContain('data-briefing-base="home"');
+    expect(markup).toContain('data-briefing-tab="overview"');
+    expect(markup).toContain('data-briefing-tab="region"');
+    expect(markup).toContain('data-briefing-tab="hints"');
+    expect(markup).toContain("提示 1");
+    expect(markup).toContain('data-briefing-power="home"');
+    expect(markup).toContain('data-power-factor="100"');
+    expect(markup).toContain('data-briefing-counts="true"');
+    expect(markup).toContain("设备 1 台");
+    expect(markup).toContain('data-briefing-device-gap="missing_input"');
+    expect(markup).toContain("缺口：缺少蓝铁矿");
+    expect(markup).toContain("蓝铁块");
+    expect(markup).toContain('data-briefing-open-region="true"');
+    expect(markup).toContain('data-briefing-open-outpost="true"');
+  });
+
+  it("OutpostPanel：SSR 显示等级 / 调度券 / 建设值 / 3 个订单槽 / 商店货架与出资基地选择", () => {
+    const state = place(createEforgeInitialState(), "ef_core", 0, 0);
+    const markup = renderToStaticMarkup(
+      <OutpostPanel state={state} onClose={() => {}} onCommit={() => true} onNotice={() => {}} />,
+    );
+    expect(markup).toContain('data-eforge-outpost="true"');
+    expect(markup).toContain('data-outpost-level="1"');
+    expect(markup).toContain("Lv.1 谷地前哨");
+    expect(markup).toContain('data-outpost-tokens="0"');
+    expect(markup).toContain("调度券 0");
+    expect(markup).toContain('data-outpost-build-value="0"');
+    expect(markup).toContain('data-outpost-base-slots="1"');
+    expect(markup).toContain('data-outpost-funding-base="true"');
+    expect(markup).toContain('data-outpost-order="0"');
+    expect(markup).toContain('data-outpost-order="1"');
+    expect(markup).toContain('data-outpost-order="2"');
+    expect(markup).toContain('data-outpost-deliver="0"');
+    expect(markup).toContain('data-outpost-shop-offer="shop_drive_module"');
+    expect(markup).toContain('data-outpost-buy="shop_drive_module"');
+    expect(markup).toContain("电驱模块");
+    expect(markup).toContain('data-outpost-level-progress=');
   });
 });

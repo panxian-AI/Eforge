@@ -10,6 +10,7 @@ import {
   type HarvestFailReason,
 } from "../../game/eforge/region";
 import { getEforgeRegionReadModel, type EforgeRegionNodeReadout } from "../../game/eforge/regionReadModel";
+import { collectEforgeHints } from "../../game/eforge/briefing";
 import { BaseSwitcher } from "./BaseSwitcher";
 import { ForagePanel } from "./ForagePanel";
 import { RegionLinkDialog } from "./RegionLinkDialog";
@@ -21,6 +22,8 @@ export interface RegionMapViewProps {
   onEnterBase: (planetId: PlanetId) => void;
   onCommit: (updater: (current: GameState) => GameState) => boolean | void;
   onNotice?: (message: string) => void;
+  /** M7：据点面板入口（据点节点面板 / 顶栏「据点」）。 */
+  onOpenOutpost?: () => void;
 }
 
 const TILE = 64;
@@ -143,10 +146,21 @@ interface HoverTarget {
  * Canvas2D 单画布绘制有限二维平面（128×80 格）、节点状态环、链接曲线与 56 处野采点；
  * 右侧面板负责采集站/收集器/链接/基地操作，野采点面板由顶栏「野采」按钮或点击未就绪点打开。
  */
-export function RegionMapView({ state, onClose, onEnterBase, onCommit, onNotice }: RegionMapViewProps) {
+export function RegionMapView({ state, onClose, onEnterBase, onCommit, onNotice, onOpenOutpost }: RegionMapViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const readModel = useMemo(() => getEforgeRegionReadModel(state), [state]);
   const nodes = useMemo(() => getRegionNodes(), []);
+  // M7 · C7：提示角标（节点 / 基地）——按 state 记忆，不在 rAF 每帧重算。
+  const hintSiteIds = useMemo(() => {
+    const sites = new Set<string>();
+    for (const hint of collectEforgeHints(state)) if (hint.siteId) sites.add(hint.siteId);
+    return sites;
+  }, [state]);
+  const hintBaseSlots = useMemo(() => {
+    const slots = new Set<string>();
+    for (const hint of collectEforgeHints(state)) if (hint.baseSlot) slots.add(hint.baseSlot);
+    return slots;
+  }, [state]);
   const rules = getEforgeRegionRules();
   const widthTiles = rules?.widthTiles ?? 128;
   const heightTiles = rules?.heightTiles ?? 80;
@@ -372,6 +386,20 @@ export function RegionMapView({ state, onClose, onEnterBase, onCommit, onNotice 
         ctx.font = "11px sans-serif";
         ctx.textBaseline = "top";
         ctx.fillText(node.name, point.x, point.y + radius + 6);
+        // M7 · C7：智能提示角标（节点有告警 / 基地有接入港提示）
+        const hasHint = hintSiteIds.has(node.id) || (node.type === "base" && Boolean(node.slot) && hintBaseSlots.has(String(node.slot)));
+        if (hasHint) {
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.arc(point.x + radius * 0.78, point.y - radius * 0.78, 6, 0, Math.PI * 2);
+          ctx.fillStyle = "#e0a13f";
+          ctx.fill();
+          ctx.fillStyle = "#1a1206";
+          ctx.font = "bold 9px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("!", point.x + radius * 0.78, point.y - radius * 0.78 + 0.5);
+        }
         ctx.restore();
       }
     };
@@ -385,7 +413,7 @@ export function RegionMapView({ state, onClose, onEnterBase, onCommit, onNotice 
       active = false;
       cancelAnimationFrame(raf);
     };
-  }, [nodes, state, widthTiles, heightTiles, worldWidth, worldHeight]);
+  }, [nodes, state, widthTiles, heightTiles, worldWidth, worldHeight, hintSiteIds, hintBaseSlots]);
 
   const selectedReadout = selectedNodeId ? readModel.nodes.find((entry) => entry.node.id === selectedNodeId) : undefined;
   const selectedBase = selectedReadout?.node.type === "base"
@@ -609,6 +637,16 @@ export function RegionMapView({ state, onClose, onEnterBase, onCommit, onNotice 
           >
             野采 {forage.totals.ready}/{forage.totals.total}
           </button>
+          {onOpenOutpost ? (
+            <button
+              type="button"
+              data-region-outpost-open="true"
+              onClick={onOpenOutpost}
+              style={{ padding: "3px 10px", borderRadius: 6, border: "1px solid rgba(222, 190, 110, 0.5)", background: "rgba(110, 88, 36, 0.35)", color: "#f4e6bf", cursor: "pointer", fontSize: 12 }}
+            >
+              据点 · 订单
+            </button>
+          ) : null}
         </div>
         <button
           type="button"
@@ -725,6 +763,7 @@ export function RegionMapView({ state, onClose, onEnterBase, onCommit, onNotice 
               onNotice={onNotice}
               onEnterBase={onEnterBase}
               onOpenLink={(request) => setLinkDialog(request)}
+              onOpenOutpost={onOpenOutpost}
             />
           ) : (
             <div data-region-hint="true" style={{ padding: 14, fontSize: 12, opacity: 0.8, lineHeight: 1.7 }}>

@@ -432,3 +432,75 @@
 - M5 遗留的分享码面板、管道画布交互与 M5 E2E 仍顺延。
 
 **下一步**：M7 · 工业简报 + 据点/地区建设（C7 + C9 逻辑：简报/提示接入、订单/调度券/建设值/等级/商店、`onboarding` 6 步引导）。
+
+---
+
+## M7 · 工业简报与据点地区建设（2026-12-24，完成）
+
+按计划书 §9 M7 卡片实施 C7（工业简报 / 智能提示）与 C9（订单 / 调度券 / 建设值 / 等级 / 商店 / 6 步引导），一次一里程碑；M6 遗留的「环境缺口接入配方页 / 检视器 / 简报汇总」同步收口。
+
+**C7 工业简报与智能提示（§4.11）**
+- `src/game/eforge/briefing.ts`（新，779 行）：
+  - `collectEforgeHints(state, { planetId })`：九类提示——`missing_input`（缺料，含「最上游缺口：区域图「XX」可建采集站…」）、`blocked_output`（堵塞）、`missing_environment`（缺环境，`formatEnvironmentMissing` 文案）、`power_shortage`（电网级缺电，`entityIds` 列出受影响设备）、`not_connected`（未接入电网/辖区）、`extractor_no_power`（采集站未通电）、`link_full`（干线已满，按档位给 Mk.II/Mk.III/最高档建议）、`gate_buffer_full`（接入港缓冲满）、`no_free_gate`（无空闲接入港）。每条带 `sortKey` 稳定排序。
+  - `hintsForRecipe(state, recipeId)` / `hintsForEntity(state, entityId)`：按 `recipeId/recipeIds`、`entityId` 过滤（配方页 / 检视器接入）。
+  - `buildEforgeBriefing(state, { planetId, windowId })`：总览（物品收支：理论 / 实际 / 消耗 / 净 / 趋势，带 `productionHistory` 时按窗口均值覆盖实际与消耗；设备表：状态 / 供电 / 环境 / 缺口分类与 counts；电网卡片：发电 / 需求 / 实供 / 供电比例 / 电网数 / 未接入 / 区域外送需求 vs 实际）、区域页（采集站 产出 / 供电比例 / 缓冲 / 停机原因；物流干线 容量 vs 实际 / 利用率 / 回压；电力线 外送需求 vs 实际供应；瓶颈按利用率降序；野采点一行；告警列表）、提示列表。
+  - `getBriefingWindowLabel`：minute / ten-minutes / hour →「过去 1 分钟 / 10 分钟 / 1 小时」（未知回退「过去 1 分钟」）。
+  - 设备状态用本步电网计划的 `factorByEntity` 覆盖 `entity.powerFactor` 再调 `getEntityOperatingStatus`，避免读上一拍落盘值导致「供电 98% 却显示运行中」。
+- 界面接入：`BriefingPanel.tsx`（新，三页签 总览 / 区域页 / 提示 N；`data-eforge-briefing`、`data-briefing-power/item/device/device-gap/extractor/link/bottleneck/hint` 等）；`EforgeHud` 新增「简报 · N」（`data-eforge-open-briefing={hintCount}`）与「据点」按钮；`GamePanels` 检视器新增 `data-eforge-briefing-hints`（`hintsForEntity`，`missing_environment` 仍由环境区块展示避免重复）与配方选择器 `hintCountByRecipe`（`data-recipe-briefing-hint`「⚠ N 条提示」）；`RegionSitePanel` 新增「智能提示」区块（`data-eforge-site-hints`）；`RegionMapView` 节点 / 基地角标（`hintSiteIds` / `hintBaseSlots`，按 state 记忆不在 rAF 每帧重算）与顶栏「据点 · 订单」入口。
+
+**C9 据点与地区建设（§4.12）**
+- `src/eforge/content/outpost.ts`（新，173 行）：`EFORGE_ORDER_SLOT_COUNT = 3`、`EFORGE_ORDER_REFRESH_SECONDS = 1200`（20 分钟）、`EFORGE_REGION_LEVELS` 5 级（谷地前哨 0 / 武陵前哨 10 / 集成工业区 40 / 区域工业枢纽 100 / 武陵中枢 200；基地槽位 1 / 2 / 3 / 3 / 3；订单量倍率 1 / 1.5 / 2 / 3 / 4，全部 ⚠️ 占位）、`EFORGE_SHOP_OFFERS` 4 项（电驱模块 30 券 L1 限 1、研究数据·基础 ×5 20 券 L1、铁零件补给 ×10 12 券 L1、前哨基地基座 80 券 L2 限 1；价格 ⚠️ 占位）。
+- `src/game/eforge/outpost.ts`（新，511 行）：订单生成完全确定（FNV-1a，种子含 tick / slot / tokens / buildValue / level）；订单物品池 = 已解锁工业配方的固体产物（排除 misc / 气体 / 研究数据）；订单带 `outpostId`；`deliverEforgeOrder(state, slot, baseSlot)` 原子交付：校验出资基地已解锁 → 校验库存（不足时返回 `missing: [{ itemId, need, have }]` 且原样返回 state 同一引用，不改状态）→ 扣出资基地托盘 → +调度券 +建设值 → `resolveRegionLevel` 升级并写 `unlockedBaseSlots` → 刷新该槽订单；`purchaseEforgeShopOffer`（`module` / `item` / `research` / `outpostSlot`，含等级锁 / 限购 / 券不足 / 已拥有 / 槽位上限失败原因）；`getEforgeOutpostReadModel`（等级 / 建设值进度 / 调度券 / 基地槽位 / 刷新倒计时 / 订单各基地库存 / 商店解锁与剩余 / `modules`）；`getUnlockedBaseSlotChoices`；`seedEforgeOrders` / `advanceEforgeOutpostPhase`。
+- 引擎最小接线：`simulateStep` eforge 分支在 `runRegionPhase` 后调用 `advanceEforgeOutpostPhase`；`canFastForwardQuiescentState` 在订单为空（旧档补单）或到达 `orderRefreshAtTick` 时返回 false，避免静默快进绕过订单刷新；`createEforgeInitialState` 开局 `seedEforgeOrders`（确定性 tick 0 三单）。
+- 界面接入：`OutpostPanel.tsx`（新，200 行：等级 / 调度券 / 建设值 / 基地槽位、出资基地选择、3 订单槽（库存 / 缺多少 / 交付按钮）、等级进度与刷新倒计时、调度商店 4 货架、已拥有电驱模块标记；失败原因经 `onNotice` 提示）；`RegionSitePanel` 据点节点区块由占位文案改为真实读数（Lv / 调度券 / 建设值 / 订单 3 槽）+「打开据点面板」；`App.tsx` 挂载 `BriefingPanel` / `OutpostPanel` 与 HUD 入口；eforge 模式下隐藏 legacy `OnboardingCoach`（由 `EforgeOnboarding` 接管）。
+
+**6 步开局引导（onboarding）**
+- `src/game/eforge/onboarding.ts`（新，207 行）：`EFORGE_ONBOARDING_STEPS` 6 步——1 基地·放置协议核心 / 2 工业计划·选择研究 / 3 基地·建造接入港 / 4 区域图·建采集站 / 5 区域图·拉电力线 / 6 区域图 → 基地 → 接入港·物流干线接到接入港；纯派生完成条件（读 state，不落盘）；`getEforgeOnboardingProgress` / `getCurrentEforgeOnboardingStep`（非 eforge 或未开局返回 null）/ `getEforgeOnboardingBaseTarget`；`dismiss/reset/isDismissed`（localStorage `eforge.onboarding.v1`，node 环境安全降级）。
+- `EforgeOnboarding.tsx`（新，100 行）：引导卡片（进度 N/6、阶段、步骤标题与说明、6 个步骤圆点、行动按钮「回到基地 / 打开工业计划 / 打开区域图」、关闭引导），挂在 `EforgeHud` 内。
+
+**测试**
+- `src/game/eforge/briefing.test.ts`（新，15 项）：六种提示逐条出现（缺料 / 堵塞 / 缺环境 / 缺电 / 采集站未通电 / 干线已满）并精确断言文案；另覆盖未接入电网 / 接入港缓冲满 / 无空闲接入港；`hintsForRecipe` / `hintsForEntity` 过滤；区域页手工核对（采集站 40/40/100%/缓冲 0/50/运转中、物流线 120/40/0.3333、电力线 100/5/0.05/外送需求 5、瓶颈排序、野采点 26/56、多资源点 Mk.II 瓶颈降序）；总览物品表（理论 / 实际 / 消耗 / 净 / 趋势 + 生产历史窗口均值 25 与 up/down + 窗口标签）；设备表缺口分类与 counts；电网卡片（200 / 5 / 5 / 1 / 外送 5，41 台精炼炉 205 kW → 实供 200、factor 0.9756）；非 eforge 模式空提示。
+- `src/game/eforge/outpost.test.ts`（新，12 项）：确定性订单与 3 槽、订单物品池随科技扩充、原子交付（不足返回缺多少且 state 引用不变）、任选出资基地扣仓库、调度券 / 建设值 / 等级 / `unlockedBaseSlots`、商店购买与失败原因、刷新相位、演示链（订单 → 调度券 → 电驱模块 → 建设值升级 → `unlockedBaseSlots=2`）、读模型。
+- `src/game/eforge/onboarding.test.ts`（新，6 项）：6 步定义与顺序、逐步完成推进、完成条件细节（初始 `ef_t_basic` 不算研究开始；禁用链接不算；接入港拆除后物流干线不算）、非 eforge / 未开局返回 null、baseTarget、dismiss/reset 安全降级。
+- `ui.test.tsx` 5→8 项（HUD 简报计数 / 据点按钮 / 内置引导当前步骤；`BriefingPanel` 总览；`OutpostPanel` 三订单槽与商店）；`regionUi.test.tsx` 同步据点区块断言（`Lv.1 谷地前哨`、`调度券 0`、`订单 3 槽`、`data-outpost-open-panel`）；`fauna.test.ts` 哈希 `a3f38c6e`→`1c8bdd8d`、`forage.test.ts` `32f4af5b`→`8d8336bc`（开局新增 3 个据点订单，600 步内未到刷新点订单不变）。
+- `briefing.ts` 文案 / 集合缺陷修复：采集站 `buildingName` 回退 `extractor.rule?.name`（`ef_miner` 非注册建筑，显示「电驱矿机」）；`not_connected` 的 `affected` 判定改为 `(plan.factorByEntity.get(id) ?? 0) <= EPSILON`；缺环境文案去重「需要 需要」；干线已满文案按档位；接入港 / 无空闲接入港文案去多余空格。
+
+**证据**
+- `npm run check:eforge` → tsc 通过；`Test Files  22 passed (22)` / `Tests  169 passed (169)`；`check:eforge 通过：必需文件齐全、无品牌禁词泄漏、内容 ID 规范、新开局无 legacy 引用。`
+- `npm run test:upstream:core` → `Test Files  8 passed (8)` / `Tests  371 passed (371)`。
+- `npm run test:e2e:eforge -- --output=.pw-e2e-out` → `4 passed (7.2m)`：`m3-forage-fauna-flow` F10、`m3-region-flow`（8.1s）、`m4-huntian-flow`（32.3s）与 W8 均绿（M7 未新增专属 E2E spec，既有 4 条作回归）。
+
+**逐条验收对照**
+
+| 验收项 | 结果 | 证据 |
+| --- | --- | --- |
+| `briefing.test.ts` | 通过 | 15 项 |
+| `outpost.test.ts` | 通过 | 12 项 |
+| 订单交付原子扣仓库（不足时报告缺多少、不改状态） | 通过 | `outpost.test.ts`「库存不足…」 |
+| 等级解锁生效 | 通过 | `outpost.test.ts` 升级 `unlockedBaseSlots` + `ui.test.tsx` BaseSwitcher |
+| 六种提示逐条出现（缺料 / 缺电 / 堵塞 / 缺环境 / 采集站未通电 / 干线已满） | 通过 | `briefing.test.ts` 六条逐项 + 文案精确断言 |
+| 区域页数字与手工计算一致 | 通过 | `briefing.test.ts`「区域页：采集站 40/40…」「多资源点…」 |
+| 演示：订单 → 调度券 → 商店买电驱模块 → 建设值升级 → `unlockedBaseSlots=2` | 通过 | `outpost.test.ts` 演示链 |
+| C7：`Hint[]` 接入配方页 / 检视器 / 区域面板 / 区域图角标 | 通过 | `GamePanels` `data-eforge-briefing-hints`、`CatalogPicker` `data-recipe-briefing-hint`、`RegionSitePanel` `data-eforge-site-hints`、`RegionMapView` 角标 |
+| C9：订单带 `outpostId`、交付任选出资基地、商店含前哨基地基座 | 通过 | `outpost.ts` + `outpost.test.ts` + `OutpostPanel` |
+| `onboarding` 6 步（含「区域图 → 基地 → 接入港」） | 通过 | `onboarding.test.ts` 6 项 + `ui.test.tsx` 引导卡片 |
+| `audit.test.ts` 全绿 | 通过 | 13 项 |
+| `test:upstream:core` 绿 | 通过 | 8 files / 371 tests |
+
+**与计划书的偏差**
+- 订单生成全确定（FNV-1a 哈希种子，不掷骰子），种子包含 tokens / buildValue / level，避免重复订单；订单奖励单位价格 P0=1 / P1=2 / P2=3 券/件、建设值 = 券 ×0.8、等级门槛 10/40/100/200、商店价格 30/20/12/80 券、订单量 4..10 × 等级倍率均为 ⚠️ 占位（`sources.md` §7、`placeholder-list.md` 已记）。
+- 订单仅单物品（`itemId` + `amount`），不做多物品清单；物品池为已解锁工业配方固体产物（排除 misc / 气体 / 研究数据）。
+- 电驱模块购买仅记录 `eforge.modules.drive_module = true`，未接采集站 `moduleOn` 的开关 UI / 依赖校验（采集站读模型已按 `moduleOn` 计 +50% 产出）。
+- 「蓝图槽」商品未实现（§4.12 未给具体条目）；`shop_outpost_base` 与等级自动解锁槽位两条路径并存（等级 2 已自动 `unlockedBaseSlots=2`，商品购买到上限返回 `base_slot_max`）。
+- `EforgeState.rebuildProgress` 仍未使用（M8/M10）。
+- 提示标题 / message 为中文直出（`HINT_TITLES` 常量集中），未走多语言表。
+- `RegionMapView` 角标基于 `collectEforgeHints(state)`（每 state 变更重算一次），画布绘制读取记忆集合。
+- eforge 模式下隐藏 legacy `OnboardingCoach`（`App.tsx` 渲染条件加 `!isEforgeRules()`），由 `EforgeOnboarding` 接管；legacy 组件文件保留（模拟空间 3 关 P2 复用）。
+
+**遗留问题（留给后续里程碑）**
+- 电驱模块对采集站 / 设备的开关 UI 与依赖（M8 电驱模块）。
+- 据点订单多物品 / 按据点差异化的订单池、调度商店「蓝图槽」、订单刷新倒计时 UI 精确到秒（已有读模型 `orderRefreshInSeconds`）。
+- 简报区域页仅覆盖当前星球基地；多基地电网卡片在解锁前哨后自动出现（已支持遍历已解锁槽位，待 M8 前哨基地内容实测）。
+- M5 遗留的分享码面板、管道画布交互与 M5 E2E 仍顺延；M7 未新增专属 E2E spec（演示由 `outpost.test.ts` / `briefing.test.ts` 确定性覆盖）。
+
+**下一步**：M8 · 武陵三期与内容补全（气体 / 阵列 / 农场 / 电驱模块 / 前哨基地 / 地热并网 / 基地↔基地干线 / 系统·武陵赤铜模块 / 数据二轮校对）。

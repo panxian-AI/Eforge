@@ -49,6 +49,16 @@ const requiredFiles = [
   "src/game/eforge/environment.test.ts",
   "src/game/eforge/m6-demo.test.ts",
   "src/components/eforge/EforgeEnvironmentLayer.tsx",
+  "src/eforge/content/outpost.ts",
+  "src/game/eforge/outpost.ts",
+  "src/game/eforge/outpost.test.ts",
+  "src/game/eforge/briefing.ts",
+  "src/game/eforge/briefing.test.ts",
+  "src/game/eforge/onboarding.ts",
+  "src/game/eforge/onboarding.test.ts",
+  "src/components/eforge/BriefingPanel.tsx",
+  "src/components/eforge/OutpostPanel.tsx",
+  "src/components/eforge/EforgeOnboarding.tsx",
 ];
 for (const file of requiredFiles) if (!existsSync(join(root, file))) fail(`缺少必需文件：${file}`);
 

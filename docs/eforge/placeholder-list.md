@@ -15,6 +15,8 @@
 - **M6 气体散布机 `ef_gas_spreader`**（`source: "placeholder"`，10 kW 耗电 ⚠️、3×3）：配方 `ef_spread_acid`（酸气×1 → ∅，10s，6/min）；环境半径 10 格（640px）、strength 1、因子 `acid` max 3 见 `manifest.ts` `EFORGE_ENVIRONMENT_RULES`。
 - **M6 S12 灼铜块 `ef_smelt_burnt_copper`**（`source: "placeholder"`，4s，配比 ⚠️）：赤铜块×1 + 酸气×1 → 灼铜块×1，`environment: { acid: 1 }`（环境叠加验证用例，灼铜线属 P2）。
 - **M6 赤铜零件 / 赤铜瓶 / 赤铜装备原件**（`ef_parts_copper` / `ef_shape_copper_bottle` / `ef_winder_copper`，`derived`）：配比按表 3 / 表 7 同构推算 ⚠️。
+- **M7 据点 / 地区建设**（`src/eforge/content/outpost.ts`，全部 `source: "placeholder"`）：订单槽 3、刷新 20 分钟；地区等级门槛 0 / 10 / 40 / 100 / 200 累计建设值；基地槽位 1/2/3/3/3；订单量倍率 1/1.5/2/3/4；订单奖励单位券价 P0=1 / P1=2 / P2=3 券每件、建设值 = 券 ×0.8、订单量 4..10 起（含哈希余数）。
+- **M7 调度商店 4 货架**（`placeholder`）：电驱模块 30 券（L1，限 1）、研究数据·基础 ×5 20 券（L1）、铁零件补给 ×10 12 券（L1）、前哨基地基座 80 券（L2，限 1）。
 
 ## 2. 待校对配方
 

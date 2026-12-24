@@ -13,6 +13,8 @@ import {
   setRegionLinkEnabled,
 } from "../../game/eforge/region";
 import type { EforgeRegionBaseReadout, EforgeRegionNodeReadout } from "../../game/eforge/regionReadModel";
+import { collectEforgeHints } from "../../game/eforge/briefing";
+import { getEforgeOutpostReadModel } from "../../game/eforge/outpost";
 
 export interface RegionSitePanelProps {
   state: GameState;
@@ -22,6 +24,8 @@ export interface RegionSitePanelProps {
   onNotice?: (message: string) => void;
   onEnterBase?: (planetId: PlanetId) => void;
   onOpenLink?: (request: { kind: "logistics" | "power"; siteId: string }) => void;
+  /** M7：打开据点面板（订单 / 调度券 / 商店）。 */
+  onOpenOutpost?: () => void;
 }
 
 const NODE_TYPE_LABELS: Record<string, string> = {
@@ -101,8 +105,10 @@ export function RegionSitePanel({
   onNotice,
   onEnterBase,
   onOpenLink,
+  onOpenOutpost,
 }: RegionSitePanelProps) {
   const { node, unlocked, lockReason, extractor, powerLinks, logisticsLinks } = readout;
+  const siteHints = collectEforgeHints(state).filter((hint) => hint.siteId === node.id);
   const isCreature = node.type === "creature";
   const isSite = node.type === "resource" || node.type === "geothermal" || node.type === "creature";
   const creature = readout.creature;
@@ -437,12 +443,32 @@ export function RegionSitePanel({
         </section>
       ) : null}
 
-      {node.type === "outpost" ? (
-        <section style={cardStyle} data-outpost-section="true">
-          <strong>据点</strong>
-          <span style={{ opacity: 0.8 }}>订单、调度券与地区建设入口将在后续里程碑开放。</span>
+      {siteHints.length > 0 ? (
+        <section style={cardStyle} data-eforge-site-hints={siteHints.length}>
+          <strong>智能提示</strong>
+          {siteHints.map((hint, index) => (
+            <span key={`${hint.code}:${index}`} data-hint-code={hint.code} style={{ color: "#f0c987", lineHeight: 1.5 }}>{hint.message}</span>
+          ))}
         </section>
       ) : null}
+
+      {node.type === "outpost" ? (() => {
+        const outpost = getEforgeOutpostReadModel(state);
+        return (
+          <section style={cardStyle} data-outpost-section="true">
+            <strong>据点</strong>
+            <span style={{ opacity: 0.85 }}>Lv.{outpost.level} {outpost.levelName} · 调度券 {outpost.tokens} · 建设值 {outpost.buildValue} · 订单 {outpost.orders.length} 槽</span>
+            <button
+              type="button"
+              data-outpost-open-panel="true"
+              onClick={() => onOpenOutpost?.()}
+              style={{ padding: "3px 10px", borderRadius: 6, border: "1px solid rgba(222, 190, 110, 0.55)", background: "rgba(120, 96, 40, 0.4)", color: "#f8efd6", cursor: "pointer", fontSize: 12 }}
+            >
+              打开据点面板（订单 / 调度券 / 商店）
+            </button>
+          </section>
+        );
+      })() : null}
 
       {node.type === "geothermal" && unlocked ? (
         <section style={cardStyle} data-geothermal-note="true">

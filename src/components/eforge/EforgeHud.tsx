@@ -5,8 +5,10 @@ import { getEforgeBaseSlotByPlanetId } from "../../game/eforge/flags";
 import { getEforgePowerReadModel, isEforgePowerNode } from "../../game/eforge/power";
 import { buildStaticEnvironmentRuntime, formatEnvironmentMissing, getEntityEnvironmentPoint, getEnvironmentRules, recipeEnvironmentStatus } from "../../game/eforge/environment";
 import { getRecipe } from "../../game/content";
+import { collectEforgeHints } from "../../game/eforge/briefing";
 import { isEforgeGate } from "../../game/eforge/gates";
 import { BaseSwitcher } from "./BaseSwitcher";
+import { EforgeOnboarding } from "./EforgeOnboarding";
 import { GateInspector } from "./GateInspector";
 
 export interface EforgeHudProps {
@@ -18,14 +20,18 @@ export interface EforgeHudProps {
   onOpenRegion?: () => void;
   environmentLayerOpen?: boolean;
   onToggleEnvironmentLayer?: () => void;
+  onOpenBriefing?: () => void;
+  onOpenOutpost?: () => void;
+  onOpenTechnology?: () => void;
 }
 
 /**
  * Eforge 顶部 HUD（M2/M3）：基地切换 + 当前基地电网读数（overlay 读数）+ 选中设备开关 + 接入港检视 + 区域图入口。
  * 仅展示派生读数（不落盘）。
  */
-export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity, onOpenRegion, environmentLayerOpen, onToggleEnvironmentLayer }: EforgeHudProps) {
+export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity, onOpenRegion, environmentLayerOpen, onToggleEnvironmentLayer, onOpenBriefing, onOpenOutpost, onOpenTechnology }: EforgeHudProps) {
   const base = getEforgeBaseSlotByPlanetId(state.activePlanetId);
+  const hintCount = collectEforgeHints(state, { planetId: state.activePlanetId }).length;
   const readModel = getEforgePowerReadModel(state, state.activePlanetId);
   const envRules = getEnvironmentRules();
   let insufficientCount = 0;
@@ -85,6 +91,30 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
             环境层
           </button>
         ) : null}
+        {onOpenBriefing ? (
+          <button
+            type="button"
+            className="eforge-open-briefing"
+            data-eforge-open-briefing={hintCount}
+            title="打开工业简报（总览 / 区域页 / 智能提示）"
+            style={{ padding: "2px 8px", borderRadius: 6, border: "1px solid rgba(120, 200, 190, 0.5)", background: hintCount > 0 ? "rgba(150, 110, 40, 0.4)" : "rgba(60, 130, 120, 0.25)", color: "#eaf7f4", cursor: "pointer", fontSize: 12 }}
+            onClick={onOpenBriefing}
+          >
+            简报{hintCount > 0 ? ` · ${hintCount}` : ""}
+          </button>
+        ) : null}
+        {onOpenOutpost ? (
+          <button
+            type="button"
+            className="eforge-open-outpost"
+            data-eforge-open-outpost="true"
+            title="打开据点：订单 / 调度券 / 地区建设 / 商店"
+            style={{ padding: "2px 8px", borderRadius: 6, border: "1px solid rgba(222, 190, 110, 0.5)", background: "rgba(110, 88, 36, 0.35)", color: "#f4e6bf", cursor: "pointer", fontSize: 12 }}
+            onClick={onOpenOutpost}
+          >
+            据点
+          </button>
+        ) : null}
       </div>
       {insufficientCount > 0 ? (
         <div
@@ -137,6 +167,7 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
         </div>
         )
       ) : null}
+      <EforgeOnboarding state={state} onOpenRegion={onOpenRegion} onSwitchBase={onSwitchBase} onOpenTechnology={onOpenTechnology} />
     </div>
   );
 }

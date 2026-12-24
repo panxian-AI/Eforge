@@ -1,6 +1,7 @@
 import { getRecipeMissingTechnology, isRecipeTechnologyAvailable } from "../game/contentRules";
 import { isEforgeRules } from "../game/eforge/flags";
 import { buildMissingFaunaDropHint, buildMissingPlantForageHint, type EforgeRegionAlert } from "../game/eforge/regionReadModel";
+import { collectEforgeHints, hintsForEntity } from "../game/eforge/briefing";
 import {
   buildStaticEnvironmentRuntime,
   formatEnvironmentMissing,
@@ -1885,6 +1886,14 @@ function EntityInspector({
   const specializationMultiplier = specializationApplies(industrialProfile, building.family, entity.buildingId)
     ? industrialProfile.productionSpeedMultiplier
     : 1;
+  // M7 · C7：配方选择器行内提示计数（仅 eforge；按配方聚合）。
+  const briefingHintCountByRecipe: Record<string, number> | undefined = isEforgeRules() ? (() => {
+    const counts: Record<string, number> = {};
+    for (const hint of collectEforgeHints(game, { planetId: entity.planetId })) {
+      for (const recipeId of hint.recipeIds ?? (hint.recipeId ? [hint.recipeId] : [])) counts[recipeId] = (counts[recipeId] ?? 0) + 1;
+    }
+    return counts;
+  })() : undefined;
   return (
     <div className="inspector-content">
       <div className="inspector-identity">
@@ -1894,12 +1903,14 @@ function EntityInspector({
       {entity.kind === "machine" ? (
         <div className="recipe-select" data-inspector-section="recipe" data-inspector-section-label="配方与主要模式" aria-label="配方与主要模式">
           <span>当前配方</span>
-          <RecipeCatalogPicker value={entity.recipeId} recipes={recipeOptions} emptyHint={String(entity.buildingId) === "ef_huntian" ? "混天合成器只生产简易制作类配方（食品 / 药剂 / 杂项）" : undefined} onChange={(recipeId) => onRecipeChange(entity.id, recipeId)} />
+          <RecipeCatalogPicker value={entity.recipeId} recipes={recipeOptions} emptyHint={String(entity.buildingId) === "ef_huntian" ? "混天合成器只生产简易制作类配方（食品 / 药剂 / 杂项）" : undefined} hintCountByRecipe={briefingHintCountByRecipe} onChange={(recipeId) => onRecipeChange(entity.id, recipeId)} />
           {isEforgeRules() && recipe ? (() => {
             const hints = recipe.inputs
               .filter((input) => (entity.inputs?.[input.itemId] ?? 0) <= 0)
               .map((input) => buildMissingFaunaDropHint(game, input.itemId) ?? buildMissingPlantForageHint(game, input.itemId))
               .filter((hint): hint is EforgeRegionAlert => Boolean(hint));
+            // M7 · C7：智能提示接入检视器（缺环境已有独立环境区块，避免重复）。
+            const briefingHints = hintsForEntity(game, entity.id).filter((hint) => hint.code !== "missing_environment");
             const envRules = getEnvironmentRules();
             const envSection = recipe.environment && Object.keys(recipe.environment).length > 0 && envRules ? (() => {
               const runtime = buildStaticEnvironmentRuntime(game, entity.planetId);
@@ -1924,9 +1935,10 @@ function EntityInspector({
                 </div>
               );
             })() : null;
-            return hints.length || envSection ? (
+            return hints.length || envSection || briefingHints.length ? (
               <>
                 {envSection}
+                {briefingHints.length ? <ul className="eforge-briefing-hints" data-eforge-briefing-hints="true" aria-label="智能提示" style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>{briefingHints.map((hint, index) => <li key={`${hint.code}:${index}`} data-hint-code={hint.code} style={{ fontSize: 12, lineHeight: 1.45, padding: "4px 6px", borderRadius: 4, background: "rgba(240, 179, 90, 0.12)", color: "#f0c987" }}>{hint.message}</li>)}</ul> : null}
                 {hints.length ? <ul className="eforge-recipe-hints" data-eforge-recipe-hints="true" aria-label="缺料提示" style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>{hints.map((hint) => <li key={`${hint.code}:${hint.itemId ?? ""}`} data-hint-code={hint.code} style={{ fontSize: 12, lineHeight: 1.45, padding: "4px 6px", borderRadius: 4, background: "rgba(240, 179, 90, 0.12)", color: "#f0c987" }}>{hint.message}</li>)}</ul> : null}
               </>
             ) : null;

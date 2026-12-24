@@ -26,13 +26,15 @@ function shouldAutoFocusCatalogSearch(): boolean {
   return width >= 900 && !(height < 560 && width < 1100);
 }
 
-export function RecipeCatalogPicker({ value, recipes, onChange, compact = false, emptyHint }: {
+export function RecipeCatalogPicker({ value, recipes, onChange, compact = false, emptyHint, hintCountByRecipe }: {
   value: RecipeId | undefined;
   recipes: RecipeDefinition[];
   onChange: (recipeId: RecipeId) => void;
   compact?: boolean;
   /** 无匹配配方时的提示（混天合成器：只生产简易制作类配方）。 */
   emptyHint?: string;
+  /** M7 · C7：配方 → 当前智能提示条数（配方行显示 ⚠N 徽标）。 */
+  hintCountByRecipe?: Record<string, number>;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -66,7 +68,7 @@ export function RecipeCatalogPicker({ value, recipes, onChange, compact = false,
           ) : <CategoryFilter entries={recipes} value={category} onChange={setCategory} />}
           <div className="recipe-catalog-grid nowheel" role="region" aria-label="配方列表" tabIndex={0}>
             {filtered.map((recipe) => <button type="button" className={recipe.id === value ? "active" : ""} onClick={() => { onChange(recipe.id); close(); }} key={recipe.id}>
-              <header>{recipe.icon ? <img src={recipe.icon} alt="" style={{ width: 24, height: 24, objectFit: "contain" }} /> : null}<span><strong>{recipe.name}</strong><small>{recipe.domain === "misc" ? `简易制作 · ${recipe.duration}s/批` : <><Clock3 size={11} />{recipe.duration}s</>}</small>{recipe.environment && Object.keys(recipe.environment).length > 0 ? <em className="recipe-environment-badge" data-recipe-environment-badge="true" style={{ marginLeft: 6, padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(182, 217, 87, 0.45)", color: "#b6d957", fontStyle: "normal", fontSize: 11 }}>{recipeEnvironmentBadge(recipe)}</em> : null}</span>{recipe.id === value ? <Check size={14} /> : null}</header>
+              <header>{recipe.icon ? <img src={recipe.icon} alt="" style={{ width: 24, height: 24, objectFit: "contain" }} /> : null}<span><strong>{recipe.name}</strong><small>{recipe.domain === "misc" ? `简易制作 · ${recipe.duration}s/批` : <><Clock3 size={11} />{recipe.duration}s</>}</small>{recipe.environment && Object.keys(recipe.environment).length > 0 ? <em className="recipe-environment-badge" data-recipe-environment-badge="true" style={{ marginLeft: 6, padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(182, 217, 87, 0.45)", color: "#b6d957", fontStyle: "normal", fontSize: 11 }}>{recipeEnvironmentBadge(recipe)}</em> : null}{hintCountByRecipe && (hintCountByRecipe[recipe.id] ?? 0) > 0 ? <em className="recipe-briefing-hint" data-recipe-briefing-hint={hintCountByRecipe[recipe.id]} style={{ marginLeft: 6, padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(240, 179, 90, 0.5)", color: "#f0b35a", fontStyle: "normal", fontSize: 11 }}>⚠ {hintCountByRecipe[recipe.id]} 条提示</em> : null}</span>{recipe.id === value ? <Check size={14} /> : null}</header>
               <div><span>{recipe.inputs.length ? recipe.inputs.map((input) => <i title={`${getItem(input.itemId).name} ×${input.amount}`} key={input.itemId}><ItemGlyph itemId={input.itemId} /><b>{input.amount}</b></i>) : <em>连续</em>}</span><ArrowRight size={13} /><span>{recipe.outputs.length ? recipe.outputs.map((output) => <i title={`${getItem(output.itemId).name} ×${output.amount}`} key={output.itemId}><ItemGlyph itemId={output.itemId} /><b>{output.amount}</b></i>) : <em>流程</em>}</span></div>
             </button>)}
             {filtered.length === 0 ? <p className="catalog-picker-empty"><PackageOpen size={20} />{emptyHint && recipes.length === 0 ? emptyHint : "没有匹配的配方"}</p> : null}
