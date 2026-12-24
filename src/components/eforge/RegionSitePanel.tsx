@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import type { GameState, PlanetId } from "../../game/types";
-import type { EforgeExtractorRule } from "../../eforge/types";
+import type { EforgeExtractorRule, RegionBaseSlot } from "../../eforge/types";
 import { ITEMS } from "../../game/content";
 import {
   getCreatureZone,
@@ -15,6 +15,7 @@ import {
 import type { EforgeRegionBaseReadout, EforgeRegionNodeReadout } from "../../game/eforge/regionReadModel";
 import { collectEforgeHints } from "../../game/eforge/briefing";
 import { getEforgeOutpostReadModel } from "../../game/eforge/outpost";
+import { getEforgeBaseSlots, getEforgeDriveModuleLockReason } from "../../game/eforge/flags";
 
 export interface RegionSitePanelProps {
   state: GameState;
@@ -23,7 +24,7 @@ export interface RegionSitePanelProps {
   onCommit: (updater: (current: GameState) => GameState) => boolean | void;
   onNotice?: (message: string) => void;
   onEnterBase?: (planetId: PlanetId) => void;
-  onOpenLink?: (request: { kind: "logistics" | "power"; siteId: string }) => void;
+  onOpenLink?: (request: { kind: "logistics" | "power"; siteId?: string; fromBaseSlot?: RegionBaseSlot }) => void;
   /** M7：打开据点面板（订单 / 调度券 / 商店）。 */
   onOpenOutpost?: () => void;
 }
@@ -93,6 +94,11 @@ function itemName(itemId: string): string {
   return (ITEMS as unknown as Record<string, { name?: string } | undefined>)[itemId]?.name ?? itemId;
 }
 
+/** 基地槽位显示名（主基地 / 前哨一号 / 前哨二号）。 */
+function baseSlotLabel(slot: RegionBaseSlot): string {
+  return getEforgeBaseSlots().find((base) => base.slot === slot)?.name ?? slot;
+}
+
 function costText(rule: EforgeExtractorRule): string {
   return Object.entries(rule.cost).map(([itemId, amount]) => `${itemName(itemId)}×${amount}`).join(" + ");
 }
@@ -116,6 +122,9 @@ export function RegionSitePanel({
   const creatureTable = creature?.table ?? [];
   const [replacing, setReplacing] = useState(false);
   const candidates = isSite && (!extractor || replacing) ? getExtractorCandidates(state, node.id) : [];
+  // M8：电驱模块开关对所有 moduleAllowed 采集站开放，但需 ef_t_module 科技或据点商店模块解锁。
+  const moduleLockReason = getEforgeDriveModuleLockReason(state);
+  const moduleLocked = Boolean(moduleLockReason) && !extractor?.moduleOn;
 
   const commit = (updater: (current: GameState) => GameState, successMessage?: string) => {
     const accepted = onCommit(updater);
@@ -194,9 +203,14 @@ export function RegionSitePanel({
             <>
               <div data-extractor-status={extractor.status} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <span>{extractor.rule?.name ?? extractor.buildingId}</span>
-                <span style={{ color: extractor.status === "running" ? "#8fd6c8" : "#f0b35a" }}>{extractor.statusLabel}</span>
+                <span style={{ color: extractor.status === "running" || extractor.status === "grid_tie" ? "#8fd6c8" : "#f0b35a" }}>{extractor.statusLabel}</span>
               </div>
-              {isCreature ? (
+              {node.type === "geothermal" ? (
+                <div data-geothermal-injection={extractor.injectionKw ?? 0} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <span>并网注入 {extractor.injectionKw ?? 0}/{extractor.powerInjectionKw ?? 0} kW</span>
+                  <span>{extractor.injectionKw && extractor.injectionKw > 0 ? "已并入基地电网" : "未并网（需从基地拉一条电力线到该点）"}</span>
+                </div>
+              ) : isCreature ? (
                 <>
                   <div data-creature-buffer-total={extractor.buffer} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <span>当前物品 {creature?.currentSlotItemId ? itemName(creature.currentSlotItemId) : "—"}</span>
@@ -215,6 +229,9 @@ export function RegionSitePanel({
                     <span>缓冲 {extractor.buffer}/{extractor.bufferCapacity}</span>
                     <span>供电 {Math.round(extractor.supplyFactor * 100)}%</span>
                     <span>产出 {extractor.actualRatePerMin.toFixed(1)}/{extractor.theoreticalRatePerMin.toFixed(1)} 每分钟</span>
+                    {extractor.rule?.moduleAllowed ? (
+                      <span data-extractor-module-readout={extractor.moduleOn ? "on" : "off"}>模块 {extractor.moduleOn ? "开（×1.5）" : "关"}</span>
+                    ) : null}
                   </div>
                   <div style={{ height: 5, borderRadius: 3, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
                     <i style={{ display: "block", height: "100%", width: `${Math.round(extractor.progressRatio * 100)}%`, background: "#8fd6c8" }} />
@@ -242,11 +259,15 @@ export function RegionSitePanel({
                     更换设备
                   </button>
                 ) : null}
-                {isCreature && extractor.rule?.moduleAllowed ? (
+                {extractor.rule?.moduleAllowed ? (
                   <button
                     type="button"
-                    style={buttonStyle}
+                    style={moduleLocked ? { ...buttonStyle, opacity: 0.55, cursor: "not-allowed" } : buttonStyle}
                     data-extractor-module-toggle="true"
+                    data-extractor-module-on={extractor.moduleOn ? "true" : "false"}
+                    data-extractor-module-locked={moduleLocked ? "true" : undefined}
+                    title={moduleLocked ? moduleLockReason ?? undefined : undefined}
+                    disabled={Boolean(moduleLocked)}
                     onClick={() => commit((current) => setExtractorModule(current, node.id, !extractor.moduleOn), extractor.moduleOn ? "已关闭电驱模块" : "已开启电驱模块（速度 ×1.5、耗电 ×2）")}
                   >
                     电驱模块：{extractor.moduleOn ? "开" : "关"}
@@ -261,6 +282,11 @@ export function RegionSitePanel({
                   {isCreature ? "拆除收集器" : "拆除采集站"}
                 </button>
               </div>
+              {moduleLocked ? (
+                <small data-extractor-module-lock-reason="true" style={{ opacity: 0.75 }}>
+                  {moduleLockReason}
+                </small>
+              ) : null}
             </>
           ) : (
             <>
@@ -424,6 +450,22 @@ export function RegionSitePanel({
                 <button type="button" data-enter-base="true" style={buttonStyle} onClick={() => onEnterBase?.(baseReadout.planetId)}>
                   进入基地
                 </button>
+                <button
+                  type="button"
+                  data-base-open-link="true"
+                  style={buttonStyle}
+                  onClick={() => onOpenLink?.({ kind: "logistics", fromBaseSlot: baseReadout.slot })}
+                >
+                  基地间调拨…
+                </button>
+                <button
+                  type="button"
+                  data-base-open-power-link="true"
+                  style={buttonStyle}
+                  onClick={() => onOpenLink?.({ kind: "power", fromBaseSlot: baseReadout.slot })}
+                >
+                  向其它基地送电…
+                </button>
               </div>
               {baseReadout.gates.length === 0 ? (
                 <span style={{ opacity: 0.75 }}>尚未建造接入港：进入基地后，在集成核心辖区内放置接入港（3×3），再回区域图绑定物流干线。</span>
@@ -433,9 +475,35 @@ export function RegionSitePanel({
                   <span>接入港 #{index + 1}</span>
                   <span>{gate.bound ? "已绑定" : "空闲"}</span>
                   <span>缓冲 {gate.buffer.reduce((sum, slot) => sum + slot.count, 0)} 件</span>
+                  {gate.outBuffer.length > 0 ? (
+                    <span data-gate-out-buffer={gate.entityId} data-gate-out-full={gate.outFull ? "true" : "false"} style={{ color: gate.outFull ? "#f0b35a" : undefined }}>
+                      出港 {gate.outBuffer.reduce((sum, slot) => sum + slot.count, 0)} 件
+                    </span>
+                  ) : null}
                   <small style={{ opacity: 0.75 }}>({Math.round(gate.x)}, {Math.round(gate.y)})</small>
                 </div>
               ))}
+              {baseReadout.baseLinks.length > 0 ? (
+                <div data-base-links={baseReadout.baseLinks.length} style={{ display: "flex", flexDirection: "column", gap: 4, borderTop: "1px solid rgba(120,200,190,0.22)", paddingTop: 6 }}>
+                  <strong>基地间链接</strong>
+                  {baseReadout.baseLinks.map((entry) => (
+                    <div key={entry.link.id} data-base-link={entry.link.id} data-base-link-kind={entry.link.kind} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <span>{entry.link.kind === "logistics" ? "物流" : "电力"} · {entry.tierName}</span>
+                      <span>
+                        {entry.link.from.kind === "base" ? baseSlotLabel(entry.link.from.slot) : ""} →{" "}
+                        {entry.link.to.kind === "base" ? baseSlotLabel(entry.link.to.slot) : ""}
+                      </span>
+                      {entry.itemId ? <span>{itemName(entry.itemId)}</span> : null}
+                      <span>
+                        {entry.link.kind === "logistics"
+                          ? `${entry.actual}/${entry.capacity} 件/分`
+                          : `${Math.round(entry.injectionKw ?? 0)}/${Math.round(entry.capacity)} kW（需求 ${Math.round(entry.demandKw ?? 0)}）`}
+                      </span>
+                      {entry.blocked ? <span style={{ color: "#f0b35a" }}>受阻</span> : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </>
           ) : (
             <span style={{ opacity: 0.75 }}>{lockReason ?? "该基地尚未解锁"}</span>
@@ -472,7 +540,7 @@ export function RegionSitePanel({
 
       {node.type === "geothermal" && unlocked ? (
         <section style={cardStyle} data-geothermal-note="true">
-          <span style={{ opacity: 0.8 }}>地热口：建造地热发电站并经电力线并网（并网注入在后续里程碑接入）。</span>
+          <span style={{ opacity: 0.8 }}>地热口：建造地热发电站（电力·二期）并经电力线并网；启用后按额定 300 kW 注入基地电网，单条电力线注入封顶 min(300, 档位容量)。</span>
         </section>
       ) : null}
     </div>

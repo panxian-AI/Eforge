@@ -157,9 +157,96 @@ export const EFORGE_RECIPES: EforgeRecipeDef[] = [
   mk("ef_smelt_burnt_copper", "灼铜块（酸气氛围）", "ef_smelter", 4, "精炼（酸气）", [["ef_copper_nugget", 1], ["ef_gas_acid", 1]], [["ef_copper_enr2", 1]], "ef_t_wuling2", "P2", "1.2", "placeholder", { acid: 1 }),
   // ── 表 10 · 反应池 R1 / R3 / R7 / R8（50 kW，2s，30/min） ──
   mk("ef_react_r1", "液化息壤", "ef_reactor", 2, "反应", [["ef_xiranite_powder", 1], ["ef_water", 1]], [["ef_liquid_xiranite", 1]], "ef_t_wuling1", "P0", "base", "verified"),
+  // M8 补齐 R2（表 10 双输出：液化息壤 + 污水 → 壤晶废液 + 惰性壤晶废液），R2 → R3 / R6 的壤晶线自此可达。
+  mk("ef_react_r2", "壤晶废液 + 惰性壤晶废液", "ef_reactor", 2, "反应", [["ef_liquid_xiranite", 1], ["ef_liquid_sewage", 1]], [["ef_liquid_xiranite_poly", 1], ["ef_liquid_xiranite_lowpoly", 1]], "ef_t_wuling1", "P1", "1.2", "derived"),
   mk("ef_react_r3", "壤晶 + 污水", "ef_reactor", 2, "反应", [["ef_liquid_xiranite_poly", 2], ["ef_blueiron_powder", 1]], [["ef_xiranite_poly", 1], ["ef_liquid_sewage", 1]], "ef_t_wuling1", "P1", "1.2", "derived"),
   mk("ef_react_r7", "锦草溶液", "ef_reactor", 2, "反应", [["ef_plant_grass_powder_1", 1], ["ef_water", 1]], [["ef_liquid_plant_grass_1", 1]], "ef_t_wuling1", "P0", "base", "verified"),
   mk("ef_react_r8", "芽针溶液", "ef_reactor", 2, "反应", [["ef_plant_grass_powder_2", 1], ["ef_water", 1]], [["ef_liquid_plant_grass_2", 1]], "ef_t_wuling1", "P0", "base", "verified"),
+  // ── M8 · 表 10 R4 / R5 / R6（扩容反应池与反应池共用本表，2s / 30/min ✅） ──
+  mk("ef_react_r4", "赤铜溶液", "ef_reactor", 2, "反应", [["ef_copper_powder", 1], ["ef_liquid_acid", 1]], [["ef_liquid_copper", 1]], "ef_t_wuling3", "P1", "1.2", "verified"),
+  mk("ef_react_r5", "赫铜块 + 污水", "ef_reactor", 2, "反应", [["ef_liquid_copper_enr", 2], ["ef_blueiron_powder", 1]], [["ef_copper_enr", 1], ["ef_liquid_sewage", 1]], "ef_t_wuling3", "P1", "1.2", "verified"),
+  mk("ef_react_r6", "液化重息壤", "ef_reactor", 2, "反应", [["ef_xiranite_enr_powder", 1], ["ef_liquid_acid", 1]], [["ef_liquid_xiranite_enr", 1]], "ef_t_wuling3", "P1", "1.2", "verified"),
+  // ── M8 · 表 9 提纯机（赤铜溶液×4 → 赫铜溶液×1 + 沉积酸×1，2s / 30/min ✅） ──
+  mk("ef_purify_copper", "赫铜溶液 + 沉积酸（提纯）", "ef_purifier", 2, "提纯", [["ef_liquid_copper", 4]], [["ef_liquid_copper_enr", 1], ["ef_liquid_acid", 1]], "ef_t_wuling3", "P1", "1.2", "verified"),
+  // ── M8 · 表 5 中容武陵电池（原料含武陵线中间体，比例 ⚠️ 占位） ──
+  mk("ef_pack_wuling_mid_battery", "中容武陵电池", "ef_packager", 10, "封装", [["ef_copper_enr_cmpt", 10], ["ef_originium_enr_powder", 15]], [["ef_wuling_mid_battery", 1]], "ef_t_wuling3", "P1", "1.2", "placeholder"),
+  // 高容武陵电池：wiki 原文「衡息壤×5 + 致密源石粉末×20 → 1」（10s，6/min），原料属 1.5 明晦线（P2）。
+  mk("ef_pack_wuling_high_battery", "高容武陵电池", "ef_packager", 10, "封装", [["ef_xiranite_enr_heng", 5], ["ef_originium_enr_powder", 20]], [["ef_wuling_high_battery", 1]], "ef_t_wuling3", "P1", "1.5", "derived"),
+  // ── M8 · 表 6 武陵药剂线（锦草软饮 / 芽针针剂，10s 6/min ✅ wiki 直接给出） ──
+  mk("ef_pack_drink_grass", "锦草软饮", "ef_packager", 10, "封装", [["ef_iron_part", 10], ["ef_fbottle_iron_grass_1", 5]], [["ef_food_bottled_food_4", 1]], "ef_t_fill", "P1", "base", "verified"),
+  mk("ef_pack_drink_grass_2", "优质锦草软饮", "ef_packager", 10, "封装", [["ef_copper_cmpt", 10], ["ef_fbottle_copper_grass_1", 5]], [["ef_food_bottled_food_5", 1]], "ef_t_wuling2", "P1", "1.1", "verified"),
+  mk("ef_pack_inject_grass", "芽针针剂", "ef_packager", 10, "封装", [["ef_iron_part", 10], ["ef_fbottle_iron_grass_2", 5]], [["ef_food_bottled_rec_hp_4", 1]], "ef_t_fill", "P1", "base", "verified"),
+  mk("ef_pack_inject_grass_2", "优质芽针针剂", "ef_packager", 10, "封装", [["ef_copper_cmpt", 10], ["ef_fbottle_copper_grass_2", 5]], [["ef_food_bottled_rec_hp_5", 1]], "ef_t_wuling2", "P1", "1.1", "verified"),
+  // ── M8 · 表 3 塑形机 · 赤铜耐压罐（wiki 原文：赤铜块×2 + 惰气×1 → 耐压罐×1，2s ✅） ──
+  // 惰气来自惰气泉 + 气体收集泵，故门槛落在 `ef_t_gas`；满罐灌装/拆解需要 `ef_gasjar_*` 物品，
+  // 本里程碑不新增物品（保持 290 主表口径），整条登记 placeholder-list.md 的 unreachable-pending。
+  mk("ef_shape_copper_jar", "赤铜耐压罐", "ef_shaper", 2, "塑形", [["ef_copper_nugget", 2], ["ef_gas_inert", 1]], [["ef_copper_jar", 1]], "ef_t_gas", "P1", "1.5", "verified"),
+  // ── M8 · 表 3 配件机 / 塑形机（赫铜线已在武陵三期段；灼铜线属 P2 占位） ──
+  mk("ef_parts_copper_enr", "赫铜零件", "ef_parts", 2, "零件", [["ef_copper_enr", 1]], [["ef_copper_enr_cmpt", 1]], "ef_t_wuling3", "P1", "1.2", "derived"),
+  mk("ef_shape_copper_enr_bottle", "赫铜瓶", "ef_shaper", 2, "塑形", [["ef_copper_enr", 2]], [["ef_copper_enr_bottle", 1]], "ef_t_wuling3", "P1", "1.2", "derived"),
+  mk("ef_winder_copper_enr", "赫铜装备原件", "ef_winder", 10, "装备原件", [["ef_copper_enr_cmpt", 10], ["ef_xiranite_enr_powder", 10]], [["ef_equip_script_4_2", 1]], "ef_t_wuling3", "P1", "1.2", "derived"),
+  // ── M8 · 气体工业（表 9 固气转化机：息壤气×1 ⇄ 息壤×1，2s ⚠️ 占位；两条配方实现双向） ──
+  mk("ef_conv_sg_to_xiranite", "息壤气 → 息壤", "ef_conv_sg", 2, "固气转化", [["ef_gas_xiranite", 1]], [["ef_xiranite_powder", 1]], "ef_t_gas", "P2", "1.3", "placeholder"),
+  mk("ef_conv_sg_to_gas", "息壤 → 息壤气", "ef_conv_sg", 2, "固气转化", [["ef_xiranite_powder", 1]], [["ef_gas_xiranite", 1]], "ef_t_gas", "P2", "1.3", "placeholder"),
+  // ── M8 · 气体反应炉 / 废料处理机 / 平衡炉 / 明晦炉 / 分影明晦炉：配方未公开，整条 P2 占位（minimal 1 入 1 出，⚠️） ──
+  mk("ef_react_gas_steam", "水蒸气", "ef_gas_reactor", 2, "气体反应", [["ef_water", 1]], [["ef_gas_water", 1]], "ef_t_gas", "P2", "1.3", "placeholder"),
+  mk("ef_react_gas_xiranite_enr", "重息壤气", "ef_gas_reactor", 2, "气体反应", [["ef_xiranite_enr_powder", 1]], [["ef_gas_xiranite_enr", 1]], "ef_t_gas", "P2", "1.3", "placeholder"),
+  mk("ef_react_gas_copper", "气态赤铜", "ef_gas_reactor", 2, "气体反应", [["ef_copper_nugget", 1]], [["ef_gas_copper", 1]], "ef_t_gas", "P2", "1.3", "placeholder"),
+  mk("ef_waste_sewage", "废液处理", "ef_waste", 2, "废液处理", [["ef_liquid_xiranite_lowpoly", 1]], [["ef_liquid_sewage", 1]], "ef_t_array", "P2", "1.5", "placeholder"),
+  mk("ef_balance_heng", "衡铜", "ef_balance", 2, "明晦中和", [["ef_copper_ming", 1]], [["ef_copper_enr_heng", 1]], "ef_t_array", "P2", "1.5", "placeholder"),
+  mk("ef_magic1_ming", "明状息壤", "ef_magic1", 2, "阵列", [["ef_xiranite_powder", 1]], [["ef_xiranite_ming", 1]], "ef_t_array", "P2", "1.5", "placeholder"),
+  mk("ef_magic2_hui", "晦状息壤", "ef_magic2", 2, "分影明晦", [["ef_xiranite_ming", 1]], [["ef_xiranite_hui", 1]], "ef_t_array", "P2", "1.5", "placeholder"),
+  // ── M8 · 农场 9 作物（采种 / 种植，2s，同构 ⚠️；并入现有采种机 / 种植机） ──
+  ...([
+    ["corp_potato", "平薯", "ef_corp_potato_1", "ef_corp_potato_seed_1", "平薯块茎"],
+    ["corp_tomato", "茄果", "ef_corp_tomato_1", "ef_corp_tomato_seed_1", "茄果种子"],
+    ["corp_cabbage", "青菜", "ef_corp_cabbage_1", "ef_corp_cabbage_seed_1", "青菜种子"],
+    ["corp_sugarcane", "脆蔗", "ef_corp_sugarcane_1", "ef_corp_sugarcane_seed_1", "脆蔗种子"],
+    ["corp_bean", "球豆", "ef_corp_bean_1", "ef_corp_bean_seed_1", "球豆种子"],
+    ["corp_mushroom", "多味菇", "ef_corp_mushroom_1", "ef_corp_mushroom_seed_1", "多味菇孢子"],
+    ["corp_strawberry", "青叶莓", "ef_corp_strawberry_1", "ef_corp_strawberry_seed_1", "青叶莓种子"],
+    ["corp_whitegourd", "白瓜", "ef_corp_whitegourd_1", "ef_corp_whitegourd_seed_1", "白瓜种子"],
+    ["corp_canolaflower", "籽油花", "ef_corp_canolaflower_1", "ef_corp_canolaflower_seed_1", "籽油花种子"],
+  ] as const).flatMap(([key, label, crop, seed, seedLabel]) => [
+    mk(`ef_seed_${key}`, `${seedLabel}（采种）`, "ef_seeder", 2, "采种", [[crop, 1]], [[seed, 2]], "ef_t_agri", "P2", "agri", "placeholder"),
+    mk(`ef_plant_${key}`, `${label}（种植）`, "ef_planter", 2, "种植", [[seed, 1]], [[crop, 1]], "ef_t_agri", "P2", "agri", "placeholder"),
+  ]),
+  // 种植副产：平薯 → 平薯叶、球豆 → 球豆壳。计划书口径是「每 N 次确定性副产」，但配方模型没有计数器，
+  // 这里用「作物 ×2 → 副产 ×1」的独立配方近似（⚠️ 占位，等价于 1/2 产出率），不引入随机数。
+  mk("ef_plant_potato_leaf", "平薯叶（副产）", "ef_planter", 2, "种植", [["ef_corp_potato_1", 2]], [["ef_byproduct_potato_1", 1]], "ef_t_agri", "P2", "agri", "placeholder"),
+  mk("ef_plant_bean_shell", "球豆壳（副产）", "ef_planter", 2, "种植", [["ef_corp_bean_1", 2]], [["ef_byproduct_bean_1", 1]], "ef_t_agri", "P2", "agri", "placeholder"),
+  // ── M8 · 农场食品中间体（粉碎机 / 反应池，同构 ⚠️；一百三十香配方未公开，登记 unreachable-pending） ──
+  mk("ef_crush_flour", "面粉", "ef_crusher", 2, "粉碎", [["ef_plant_sp_1", 1]], [["ef_ingredient_flour_1", 2]], "ef_t_agri", "P2", "agri", "placeholder"),
+  mk("ef_crush_paprika", "辣椒粉", "ef_crusher", 2, "粉碎", [["ef_plant_sp_2", 1]], [["ef_ingredient_paprika_1", 2]], "ef_t_agri", "P2", "agri", "placeholder"),
+  mk("ef_crush_starch", "淀粉", "ef_crusher", 2, "粉碎", [["ef_corp_potato_1", 1]], [["ef_ingredient_starch_1", 2]], "ef_t_agri", "P2", "agri", "placeholder"),
+  mk("ef_crush_sugar", "砂糖", "ef_crusher", 2, "粉碎", [["ef_corp_sugarcane_1", 1]], [["ef_ingredient_sugar_1", 2]], "ef_t_agri", "P2", "agri", "placeholder"),
+  mk("ef_crush_byproduct_potato", "平薯叶粉末", "ef_crusher", 2, "粉碎", [["ef_byproduct_potato_1", 1]], [["ef_byproduct_potato_moss_1", 2]], "ef_t_agri", "P2", "agri", "placeholder"),
+  mk("ef_crush_byproduct_bean", "球豆壳粉末", "ef_crusher", 2, "粉碎", [["ef_byproduct_bean_1", 1]], [["ef_byproduct_bean_moss_1", 2]], "ef_t_agri", "P2", "agri", "placeholder"),
+  // 变种粉末：P1 混天配方（ef_simple_07 / ef_simple_09）的原料，补上粉碎来源以满足 P1 可达性。
+  mk("ef_crush_grass_spc_1", "蓬茸锦草粉末", "ef_crusher", 2, "粉碎", [["ef_plant_grass_spc_1", 1]], [["ef_plant_grass_spc_powder_1", 2]], "ef_t_plant", "P1", "base", "derived"),
+  mk("ef_crush_grass_spc_2", "荆刺芽针粉末", "ef_crusher", 2, "粉碎", [["ef_plant_grass_spc_2", 1]], [["ef_plant_grass_spc_powder_2", 2]], "ef_t_plant", "P1", "base", "derived"),
+  // ── M8 · 表 10 R9 / R10 / R11（反应池与扩容反应池共用，2s ⚠️ 农场线） ──
+  mk("ef_react_r9", "菜籽油", "ef_reactor", 2, "反应", [["ef_corp_canolaflower_1", 1], ["ef_water", 1]], [["ef_ingredient_oil_1", 1]], "ef_t_agri", "P2", "agri", "placeholder"),
+  mk("ef_react_r10", "饱食饲料", "ef_reactor", 2, "反应", [["ef_byproduct_potato_moss_1", 1], ["ef_water", 1]], [["ef_ranch_fodder_1", 1]], "ef_t_agri", "P2", "agri", "placeholder"),
+  mk("ef_react_r11", "双效饱食饲料", "ef_reactor", 2, "反应", [["ef_byproduct_bean_moss_1", 1], ["ef_water", 1]], [["ef_ranch_fodder_2", 1]], "ef_t_agri", "P2", "agri", "placeholder"),
+  // ── M8 · 表 6 拆解机（任意满瓶 ×1 → 空瓶 ×1 + 内容液 ×1，2s ✅ 同构）──
+  // 与 24 条液体灌装配方一一对称；输出空瓶本就在订单物品池中（由塑形机产出），
+  // 内容液是 fluid 不进订单池，因此不改变 §4.7 订单物品池的集合。
+  ...([
+    ["glass", "紫晶质瓶", "ef_glass_bottle"],
+    ["iron", "蓝铁瓶", "ef_iron_bottle"],
+    ["glassenr", "高晶质瓶", "ef_glass_enr_bottle"],
+    ["ironenr", "钢质瓶", "ef_iron_enr_bottle"],
+    ["copper", "赤铜瓶", "ef_copper_bottle"],
+    ["copperenr", "赫铜瓶", "ef_copper_enr_bottle"],
+  ] as const).flatMap(([bp, bn, bottle]) => ([
+    ["water", "清水", "ef_water"],
+    ["grass_1", "锦草溶液", "ef_liquid_plant_grass_1"],
+    ["grass_2", "芽针溶液", "ef_liquid_plant_grass_2"],
+    ["xiranite", "液化息壤", "ef_liquid_xiranite"],
+  ] as const).map(([lp, ln, liquid]) =>
+    mk(`ef_dismantle_${bp}_${lp}`, `${bn}（${ln}）拆解`, "ef_dismantler", 2, "拆解",
+      [[`ef_fbottle_${bp}_${lp}`, 1]], [[bottle, 1], [liquid, 1]], "ef_t_fill", "P0", "base", "derived"))),
   // ── C6 · 研究数据（研发站 ef_research，本作原创占位） ──
   mk("ef_research_basic", "工业数据·基础", "ef_research", 6, "研究", [["ef_originium_powder", 4], ["ef_crystal_shell", 2]], [["ef_research_data_basic", 2]], "ef_t_basic", "P0", "base", "placeholder"),
   mk("ef_research_advanced", "工业数据·进阶", "ef_research", 8, "研究", [["ef_research_data_basic", 1], ["ef_amethyst_part", 2]], [["ef_research_data_advanced", 1]], "ef_t_basic", "P0", "base", "placeholder"),

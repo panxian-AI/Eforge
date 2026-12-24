@@ -8,13 +8,14 @@ import { ForagePanel } from "../../components/eforge/ForagePanel";
 import { RegionLinkDialog } from "../../components/eforge/RegionLinkDialog";
 import { RegionMapView } from "../../components/eforge/RegionMapView";
 import { RegionSitePanel } from "../../components/eforge/RegionSitePanel";
-import { placeBuilding } from "../engine";
+import { placeBuilding, setActivePlanet } from "../engine";
 import { getEforgeRegionReadModel, getEforgeRegionNodeReadout } from "./regionReadModel";
 import {
   createRegionLink,
   harvestAllReadyForage,
   harvestForageSpot,
   placeExtractor,
+  setExtractorModule,
   type HarvestOk,
 } from "./region";
 import type { BuildingId, FactoryEntity, GameState, TechId } from "../types";
@@ -72,7 +73,8 @@ interface CreatureRigOptions {
 
 /** 主基地核心 + 接入港 + 牙兽群栖地生物收集器（可选）+ 电力线（可选）+ 物流干线（可选）。 */
 function creatureRig(options: CreatureRigOptions = {}): GameState {
-  let state = createEforgeInitialState();
+  // M8：电驱模块开关需 ef_t_module 或据点商店模块解锁，这里直接给科技，保持既有断言口径。
+  let state = withTechs(createEforgeInitialState(), ["ef_t_module"]);
   state = withTray(state, { ef_iron_part: 200, ef_amethyst_part: 200, ef_crystal_shell: 100 });
   state = place(state, "ef_core", 0, 0);
   state = place(state, "ef_gate", 300, 0);
@@ -658,5 +660,334 @@ describe("M3 追加 · 野采点与生物聚集区 UI（ForagePanel / RegionSite
     expect(twoMarkup).toContain('<option value="verdant"');
     expect(twoMarkup).toContain(">前哨一号</option>");
     expect(twoMarkup).toContain('<option value="home"');
+  });
+});
+
+describe("M8 · 地热并网与多基地 UI（RegionSitePanel / RegionLinkDialog / GateInspector / BaseSwitcher）", () => {
+  beforeEach(() => {
+    resetEforgeBootstrapForTests();
+    bootstrapEforgeContent();
+  });
+
+  function geoRig(linked = true): GameState {
+    let state = createEforgeInitialState();
+    state = withTray(state, { ef_iron_part: 200, ef_amethyst_part: 200, ef_crystal_shell: 100 });
+    state = withTechs(state, ["ef_t_power2"]);
+    state = place(state, "ef_core", 0, 0);
+    state = placeExtractor(state, "geo_1", "ef_geothermal");
+    if (linked) {
+      state = createRegionLink(state, {
+        kind: "power",
+        tier: 2,
+        from: { kind: "base", slot: "home" },
+        to: { kind: "site", siteId: "geo_1" },
+      });
+    }
+    return state;
+  }
+
+  it("RegionSitePanel：地热发电站显示并网注入读数（未接电力线 0/300，并网后 300/300 并网中）", () => {
+    const unlinked = geoRig(false);
+    const unlinkedReadout = getEforgeRegionNodeReadout(unlinked, "geo_1")!;
+    expect(unlinkedReadout.extractor!.status).toBe("idle");
+    const unlinkedMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={unlinked} readout={unlinkedReadout} onCommit={() => {}} />,
+    );
+    expect(unlinkedMarkup).toContain('data-geothermal-injection="0"');
+    expect(unlinkedMarkup).toContain("并网注入 0/300 kW");
+    expect(unlinkedMarkup).toContain("未并网");
+    expect(unlinkedMarkup).toContain('data-geothermal-note="true"');
+
+    const linked = geoRig(true);
+    const linkedReadout = getEforgeRegionNodeReadout(linked, "geo_1")!;
+    expect(linkedReadout.extractor!.status).toBe("grid_tie");
+    const linkedMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={linked} readout={linkedReadout} onCommit={() => {}} />,
+    );
+    expect(linkedMarkup).toContain('data-extractor-status="grid_tie"');
+    expect(linkedMarkup).toContain("并网中");
+    expect(linkedMarkup).toContain('data-geothermal-injection="300"');
+    expect(linkedMarkup).toContain("并网注入 300/300 kW");
+    expect(linkedMarkup).toContain("已并入基地电网");
+    // 电力线读数：并网链接 factor 1
+    expect(linkedMarkup).toContain("供电 100%");
+  });
+
+  it("RegionLinkDialog：地热口并网提示 + 解锁前哨后可选供电基地（主基地/前哨一号）", () => {
+    const state = geoRig(false);
+    const markup = renderToStaticMarkup(
+      <RegionLinkDialog state={state} kind="power" siteId="geo_1" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(markup).toContain('data-link-geothermal-note="true"');
+    expect(markup).toContain("地热口并网");
+    expect(markup).toContain("min(300 kW, 档位容量)");
+    // 单基地时不出现基地选择器
+    expect(markup).not.toContain('data-link-base-picker="true"');
+
+    const two = withBaseSlots(withTechs(state, ["ef_t_power2"]), 2);
+    const twoMarkup = renderToStaticMarkup(
+      <RegionLinkDialog state={two} kind="power" siteId="geo_1" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(twoMarkup).toContain('data-link-base-picker="true"');
+    expect(twoMarkup).toContain('data-link-base-slot="home"');
+    expect(twoMarkup).toContain('data-link-base-slot="verdant"');
+    expect(twoMarkup).toContain("前哨一号");
+  });
+
+  it("GateInspector：基地端链接描述改用基地槽位名（前哨一号）；主基地保持「主基地」", () => {
+    let state = withBaseSlots(withTray(createEforgeInitialState(), { ef_iron_part: 200, ef_amethyst_part: 200, ef_crystal_shell: 100 }), 2);
+    state = withTechs(state, ["ef_t_power2"]);
+    state = place(state, "ef_core", 0, 0);
+    state = place(state, "ef_gate", 300, 0);
+    const gateId = gateOf(state).id;
+    state = placeExtractor(state, "res_originium_1", "ef_miner");
+    state = createRegionLink(state, {
+      kind: "logistics",
+      tier: 1,
+      from: { kind: "site", siteId: "res_originium_1" },
+      to: { kind: "base", slot: "home", gateId },
+      itemId: "ef_originium_ore",
+    });
+    const markup = renderToStaticMarkup(<GateInspector state={state} entity={gateOf(state)} />);
+    expect(markup).toContain("入港干线：源矿点 A → 主基地（物流 · 源矿）");
+
+    // 切换到前哨一号：放置核心 + 接入港，造基地端链接后描述显示「前哨一号」而不是 base_verdant
+    let outpost = setActivePlanet(state, "verdant");
+    outpost = place(outpost, "ef_core", 0, 0);
+    outpost = place(outpost, "ef_gate", 300, 0);
+    outpost = setActivePlanet(outpost, "home");
+    // 直接构造一条指向前哨一号的物流链接（占前哨一号的接入港）
+    const outpostGate = outpost.entities.find((entity) => entity.planetId === "verdant" && String(entity.buildingId) === "ef_gate")!;
+    outpost = {
+      ...outpost,
+      eforge: {
+        ...outpost.eforge!,
+        region: {
+          ...outpost.eforge!.region,
+          links: [
+            ...outpost.eforge!.region.links,
+            {
+              id: "link_99",
+              kind: "logistics",
+              tier: 1,
+              enabled: true,
+              from: { kind: "site", siteId: "res_amethyst_1" },
+              to: { kind: "base", slot: "verdant", gateId: outpostGate.id },
+              itemId: "ef_amethyst_ore",
+              acc: 0,
+            },
+          ],
+        },
+      },
+      entities: outpost.entities.map((entity) => entity.id === outpostGate.id ? { ...entity, inLinkId: "link_99" } : entity),
+    };
+    const outpostGateLoaded = outpost.entities.find((entity) => entity.id === outpostGate.id)!;
+    const outpostMarkup = renderToStaticMarkup(<GateInspector state={outpost} entity={outpostGateLoaded} />);
+    expect(outpostMarkup).toContain("入港干线：紫晶矿点 A → 前哨一号（物流 · 紫晶矿）");
+    expect(outpostMarkup).not.toContain("base_verdant");
+  });
+});
+
+describe("M8 · 基地↔基地链接 UI（RegionLinkDialog / RegionSitePanel / GateInspector）", () => {
+  beforeEach(() => {
+    resetEforgeBootstrapForTests();
+    bootstrapEforgeContent();
+  });
+
+  function twoBaseRig(): { state: GameState; homeGateId: string; verdantGateId: string } {
+    let state = withBaseSlots(withTray(createEforgeInitialState(), {
+      ef_iron_part: 200, ef_amethyst_part: 200, ef_crystal_shell: 100,
+    }), 2);
+    state = withTechs(state, ["ef_t_power2"]);
+    state = place(state, "ef_core", 0, 0);
+    state = place(state, "ef_gate", 300, 0);
+    const homeGateId = gateOf(state).id;
+    state = setActivePlanet(state, "verdant");
+    state = place(state, "ef_core", 0, 0);
+    state = place(state, "ef_gate", 300, 0);
+    state = setActivePlanet(state, "home");
+    const verdantGateId = state.entities.find((entity) =>
+      entity.planetId === "verdant" && String(entity.buildingId) === "ef_gate")!.id;
+    return { state, homeGateId, verdantGateId };
+  }
+
+  it("RegionLinkDialog（基地↔基地物流）：两端基地/gate/物品选择；无空闲 gate 跳转；确认后绑定两端 gate", () => {
+    const { state, homeGateId, verdantGateId } = twoBaseRig();
+    const markup = renderToStaticMarkup(
+      <RegionLinkDialog state={state} kind="logistics" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(markup).toContain('data-link-mode="base-base"');
+    expect(markup).toContain('data-link-source-base="true"');
+    expect(markup).toContain('data-link-target-base="true"');
+    expect(markup).toContain('data-link-source-slot="home"');
+    expect(markup).toContain('data-link-target-slot="verdant"');
+    expect(markup).toContain('data-link-item-picker="true"');
+    expect(markup).toContain(`data-link-source-gate="${homeGateId}"`);
+    expect(markup).toContain(`data-link-target-gate="${verdantGateId}"`);
+    expect(markup).toContain("出港缓冲（1 槽 ≤ 50）");
+    // 不再是 site↔base 的「基地端接入港」按钮组
+    expect(markup).not.toContain('data-link-gate="');
+
+    // 确认建立：两端 gate 绑定（源 outLinkId / 目标 inLinkId）
+    const created = createRegionLink(state, {
+      kind: "logistics",
+      tier: 1,
+      from: { kind: "base", slot: "home", gateId: homeGateId },
+      to: { kind: "base", slot: "verdant", gateId: verdantGateId },
+      itemId: "ef_iron_part",
+    });
+    const link = created.eforge!.region.links.find((entry) => entry.from.kind === "base" && entry.to.kind === "base")!;
+    expect(created.entities.find((entity) => entity.id === homeGateId)!.outLinkId).toBe(link.id);
+    expect(created.entities.find((entity) => entity.id === verdantGateId)!.inLinkId).toBe(link.id);
+
+    // 源基地已无空闲 gate → 显示无空闲 gate 提示与跳转按钮
+    const noFree = renderToStaticMarkup(
+      <RegionLinkDialog state={created} kind="logistics" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(noFree).toContain('data-link-no-free-gate="true"');
+    expect(noFree).toContain('data-link-no-free-gate-side="source"');
+    expect(noFree).toContain('data-link-go-base="true"');
+    expect(noFree).toContain("前往主基地");
+    expect(noFree).toContain("主基地没有空闲的接入港");
+  });
+
+  it("RegionLinkDialog（基地↔基地电力）：不占 gate、仅两端基地选择、显示口径说明", () => {
+    const { state } = twoBaseRig();
+    const markup = renderToStaticMarkup(
+      <RegionLinkDialog state={state} kind="power" onClose={() => {}} onCommit={() => {}} />,
+    );
+    expect(markup).toContain('data-link-mode="base-base"');
+    expect(markup).toContain('data-link-base-power-note="true"');
+    expect(markup).not.toContain("data-link-item-picker");
+    expect(markup).not.toContain("data-link-gate=");
+    expect(markup).toContain("基地↔基地电力线不占接入港");
+  });
+
+  it("RegionSitePanel：基地节点提供基地间调拨/送电入口与基地间链接读数；GateInspector 显示出港缓冲", () => {
+    const { state, homeGateId, verdantGateId } = twoBaseRig();
+    let linked = createRegionLink(state, {
+      kind: "logistics",
+      tier: 1,
+      from: { kind: "base", slot: "home", gateId: homeGateId },
+      to: { kind: "base", slot: "verdant", gateId: verdantGateId },
+      itemId: "ef_iron_part",
+    });
+    // 出港缓冲放 40 件精炼中间体
+    linked = {
+      ...linked,
+      entities: linked.entities.map((entity) =>
+        entity.id === homeGateId ? { ...entity, inputs: { ...entity.inputs, ef_iron_part: 40 } as FactoryEntity["inputs"] } : entity),
+    };
+    const homeReadout = getEforgeRegionReadModel(linked).bases.find((base) => base.slot === "home")!;
+    const markup = renderToStaticMarkup(
+      <RegionSitePanel state={linked} readout={getEforgeRegionNodeReadout(linked, "base_home")!} baseReadout={homeReadout} onCommit={() => {}} />,
+    );
+    expect(markup).toContain('data-base-open-link="true"');
+    expect(markup).toContain("基地间调拨");
+    expect(markup).toContain('data-base-open-power-link="true"');
+    expect(markup).toContain("向其它基地送电");
+    expect(markup).toContain('data-base-links="1"');
+    expect(markup).toContain('data-base-link-kind="logistics"');
+    expect(markup).toContain('data-gate-out-buffer="' + homeGateId + '"');
+    expect(markup).toContain("出港 40 件");
+
+    // GateInspector 显示出港缓冲（1 槽 ≤50）
+    const gateMarkup = renderToStaticMarkup(<GateInspector state={linked} entity={linked.entities.find((entity) => entity.id === homeGateId)!} />);
+    expect(gateMarkup).toContain('data-gate-out-buffer="true"');
+    expect(gateMarkup).toContain('data-gate-out-buffer-summary="true"');
+    expect(gateMarkup).toContain("出港干线：");
+    expect(gateMarkup).toContain('data-gate-out-buffer-item="ef_iron_part"');
+    expect(gateMarkup).toContain("40/50");
+  });
+});
+
+describe("M8 · 电驱模块 UI（RegionSitePanel 开关泛化到所有 moduleAllowed 采集站）", () => {
+  beforeEach(() => {
+    resetEforgeBootstrapForTests();
+    bootstrapEforgeContent();
+  });
+
+  /** 源矿点 A 电驱矿机 + 主基地核心/接入港 + 物流/电力线；可选电驱解锁方式。 */
+  function minerRig(options: { tech?: boolean; driveModule?: boolean } = {}): GameState {
+    let state = createEforgeInitialState();
+    if (options.tech) state = withTechs(state, ["ef_t_module"]);
+    if (options.driveModule) state = { ...state, eforge: { ...state.eforge!, modules: { ...state.eforge!.modules, drive_module: true } } };
+    state = withTray(state, { ef_iron_part: 100, ef_amethyst_part: 100, ef_crystal_shell: 100 });
+    state = place(state, "ef_core", 0, 0);
+    state = place(state, "ef_gate", 300, 0);
+    const gateId = gateOf(state).id;
+    state = placeExtractor(state, "res_originium_1", "ef_miner");
+    state = createRegionLink(state, {
+      kind: "logistics",
+      tier: 1,
+      from: { kind: "site", siteId: "res_originium_1" },
+      to: { kind: "base", slot: "home", gateId },
+      itemId: "ef_originium_ore",
+    });
+    state = createRegionLink(state, { kind: "power", tier: 1, from: { kind: "base", slot: "home" }, to: { kind: "site", siteId: "res_originium_1" } });
+    return state;
+  }
+
+  it("非生物采集站（电驱矿机）也渲染电驱模块开关与读数行；科技解锁后按钮可用", () => {
+    const unlocked = minerRig({ tech: true });
+    const readout = getEforgeRegionNodeReadout(unlocked, "res_originium_1")!;
+    const markup = renderToStaticMarkup(
+      <RegionSitePanel state={unlocked} readout={readout} onCommit={() => {}} />,
+    );
+    expect(markup).toContain('data-extractor-module-toggle="true"');
+    expect(markup).toContain('data-extractor-module-on="false"');
+    expect(markup).toContain("电驱模块：关");
+    // 读数行也带模块状态（原先仅生物收集器有）
+    expect(markup).toContain('data-extractor-module-readout="off"');
+    expect(markup).toContain("模块 关");
+    // 已解锁 → 无锁定标记、无锁定文案
+    expect(markup).not.toContain('data-extractor-module-locked="true"');
+    expect(markup).not.toContain('data-extractor-module-lock-reason="true"');
+  });
+
+  it("未解锁时按钮禁用并显示锁定原因；据点商店购买 drive_module 也能解锁", () => {
+    const locked = minerRig();
+    const lockedReadout = getEforgeRegionNodeReadout(locked, "res_originium_1")!;
+    const lockedMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={locked} readout={lockedReadout} onCommit={() => {}} />,
+    );
+    expect(lockedMarkup).toContain('data-extractor-module-locked="true"');
+    expect(lockedMarkup).toContain('data-extractor-module-lock-reason="true"');
+    expect(lockedMarkup).toContain("未解锁：需工业计划「电驱模块」或据点商店购买电驱模块");
+    expect(lockedMarkup).toMatch(/data-extractor-module-toggle="true"[^>]*disabled/);
+
+    // 商店模块（无科技）→ 解锁
+    const byShop = minerRig({ driveModule: true });
+    const shopReadout = getEforgeRegionNodeReadout(byShop, "res_originium_1")!;
+    const shopMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={byShop} readout={shopReadout} onCommit={() => {}} />,
+    );
+    expect(shopMarkup).not.toContain('data-extractor-module-locked="true"');
+    expect(shopMarkup).not.toContain('data-extractor-module-lock-reason="true"');
+  });
+
+  it("开启后读数行显示「模块 开（×1.5）」；不支持模块的采集站（水泵）不渲染开关", () => {
+    const on = setExtractorModule(minerRig({ tech: true }), "res_originium_1", true);
+    const onReadout = getEforgeRegionNodeReadout(on, "res_originium_1")!;
+    const onMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={on} readout={onReadout} onCommit={() => {}} />,
+    );
+    expect(onMarkup).toContain('data-extractor-module-on="true"');
+    expect(onMarkup).toContain("电驱模块：开");
+    expect(onMarkup).toContain('data-extractor-module-readout="on"');
+    expect(onMarkup).toContain("模块 开（×1.5）");
+
+    // 水泵 moduleAllowed = false
+    let pumpState = withTechs(createEforgeInitialState(), ["ef_t_module"]);
+    pumpState = withTray(pumpState, { ef_iron_part: 200, ef_amethyst_part: 200, ef_crystal_shell: 100 });
+    pumpState = place(pumpState, "ef_core", 0, 0);
+    pumpState = place(pumpState, "ef_gate", 300, 0);
+    pumpState = placeExtractor(pumpState, "res_water_1", "ef_pump");
+    const pumpReadout = getEforgeRegionNodeReadout(pumpState, "res_water_1")!;
+    const pumpMarkup = renderToStaticMarkup(
+      <RegionSitePanel state={pumpState} readout={pumpReadout} onCommit={() => {}} />,
+    );
+    expect(pumpMarkup).not.toContain('data-extractor-module-toggle="true"');
+    expect(pumpMarkup).not.toContain('data-extractor-module-readout=');
   });
 });

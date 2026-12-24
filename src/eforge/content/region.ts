@@ -243,14 +243,15 @@ export const EFORGE_REGION_RULES: EforgeRegionRules = {
     { id: "res_water_2", type: "resource", x: 62, y: 72, resource: "ef_water", purity: 1, name: "清水泉 B" },
     { id: "res_water_3", type: "resource", x: 76, y: 74, resource: "ef_water", purity: 1, name: "清水泉 C" },
     // ── 沉积酸泉 2（武陵工业·三期解锁，M6/M8 开放） ──
-    { id: "res_acid_1", type: "resource", x: 108, y: 54, resource: "ef_precip_acid", purity: 1, requiredTechId: "ef_t_wuling3", requiredTechName: "武陵工业·三期", name: "沉积酸泉 A" },
-    { id: "res_acid_2", type: "resource", x: 120, y: 52, resource: "ef_precip_acid", purity: 1, requiredTechId: "ef_t_wuling3", requiredTechName: "武陵工业·三期", name: "沉积酸泉 B" },
+    // resource 必须是真实物品 id（沉积酸 = ef_liquid_acid）；M8 修正历史上写成 ef_precip_acid 的悬空 id。
+    { id: "res_acid_1", type: "resource", x: 108, y: 54, resource: "ef_liquid_acid", purity: 1, requiredTechId: "ef_t_wuling3", requiredTechName: "武陵工业·三期", name: "沉积酸泉 A" },
+    { id: "res_acid_2", type: "resource", x: 120, y: 52, resource: "ef_liquid_acid", purity: 1, requiredTechId: "ef_t_wuling3", requiredTechName: "武陵工业·三期", name: "沉积酸泉 B" },
     // ── 惰气泉 2（气体工业解锁） ──
-    { id: "res_inert_1", type: "resource", x: 100, y: 10, resource: "ef_inert_gas", purity: 1, requiredTechId: "ef_t_gas", requiredTechName: "气体工业", name: "惰气泉 A" },
-    { id: "res_inert_2", type: "resource", x: 120, y: 18, resource: "ef_inert_gas", purity: 1, requiredTechId: "ef_t_gas", requiredTechName: "气体工业", name: "惰气泉 B" },
+    { id: "res_inert_1", type: "resource", x: 100, y: 10, resource: "ef_gas_inert", purity: 1, requiredTechId: "ef_t_gas", requiredTechName: "气体工业", name: "惰气泉 A" },
+    { id: "res_inert_2", type: "resource", x: 120, y: 18, resource: "ef_gas_inert", purity: 1, requiredTechId: "ef_t_gas", requiredTechName: "气体工业", name: "惰气泉 B" },
     // ── 息壤气泉 2（气体工业解锁） ──
-    { id: "res_xirang_1", type: "resource", x: 12, y: 70, resource: "ef_xirang_gas", purity: 1, requiredTechId: "ef_t_gas", requiredTechName: "气体工业", name: "息壤气泉 A" },
-    { id: "res_xirang_2", type: "resource", x: 44, y: 72, resource: "ef_xirang_gas", purity: 1, requiredTechId: "ef_t_gas", requiredTechName: "气体工业", name: "息壤气泉 B" },
+    { id: "res_xirang_1", type: "resource", x: 12, y: 70, resource: "ef_gas_xiranite", purity: 1, requiredTechId: "ef_t_gas", requiredTechName: "气体工业", name: "息壤气泉 A" },
+    { id: "res_xirang_2", type: "resource", x: 44, y: 72, resource: "ef_gas_xiranite", purity: 1, requiredTechId: "ef_t_gas", requiredTechName: "气体工业", name: "息壤气泉 B" },
     // ── 地热口 2 ──
     { id: "geo_1", type: "geothermal", x: 58, y: 60, name: "地热口 A" },
     { id: "geo_2", type: "geothermal", x: 88, y: 70, name: "地热口 B" },
@@ -327,7 +328,7 @@ export const EFORGE_REGION_RULES: EforgeRegionRules = {
       buildingId: "ef_pump2",
       name: "二型耐酸水泵",
       shortName: "耐酸水泵",
-      accepts: [{ nodeType: "resource", resource: "ef_precip_acid" }],
+      accepts: [{ nodeType: "resource", resource: "ef_liquid_acid" }],
       powerDemandKw: 10,
       baseRatePerMin: 20,
       requiredTechId: "ef_t_wuling3",
@@ -338,7 +339,7 @@ export const EFORGE_REGION_RULES: EforgeRegionRules = {
       buildingId: "ef_gas_pump",
       name: "气体收集泵",
       shortName: "集气泵",
-      accepts: [{ nodeType: "resource", resource: "ef_inert_gas" }, { nodeType: "resource", resource: "ef_xirang_gas" }],
+      accepts: [{ nodeType: "resource", resource: "ef_gas_inert" }, { nodeType: "resource", resource: "ef_gas_xiranite" }],
       powerDemandKw: 10,
       baseRatePerMin: 20,
       requiredTechId: "ef_t_gas",
@@ -353,6 +354,8 @@ export const EFORGE_REGION_RULES: EforgeRegionRules = {
       powerDemandKw: 0,
       baseRatePerMin: 0,
       selfPowered: true,
+      // ⚠️ 占位：§4.2.4 地热口注入上限 300 kW（单链接按档位封顶 min(300, capacity)）
+      powerInjectionKw: 300,
       requiredTechId: "ef_t_power2",
       requiredTechName: "电力·二期",
       cost: { ef_iron_part: 10, ef_crystal_shell: 10 },

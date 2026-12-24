@@ -7,18 +7,25 @@ import {
   getEntityPowerFactor,
   placeBuilding,
   removeEntity,
+  setActivePlanet,
   setEntityEnabled,
   setEntityPowerPriority,
+  settleCompletedResearchBoundaries,
+  selectTechnology,
 } from "../engine";
+import { getTechnology } from "../content";
+import { getEforgeBaseLockReason, getEforgeBaseSlotMax, isEforgeBaseSlotUnlocked } from "./flags";
 import { hashGameState, runDeterminismCheck } from "../benchmark";
 import { exportGame, importGame } from "../storage";
 import {
   EXTRACTOR_BUFFER_CAPACITY,
+  allocateEforgePowerLinks,
   computeRegionSiteSupplyFactors,
   createRegionLink,
   getEforgeRegionRules,
   getExtractorCandidates,
   getExtractorLockReason,
+  getGeothermalInjectionKw,
   getRegionExtractorRule,
   getRegionLinkTierRule,
   getRegionNode,
@@ -39,7 +46,7 @@ import {
 } from "./region";
 import { getEforgeRegionReadModel, getEforgeRegionNodeReadout } from "./regionReadModel";
 import { getEforgePowerReadModel } from "./power";
-import { getGateBuffer, getGateFreeCapacityForItem } from "./gates";
+import { getGateBuffer, getGateFreeCapacityForItem, getGateRemovalBlockReason } from "./gates";
 import type { BuildingId, FactoryEntity, GameState, TechId } from "../types";
 
 function withStock(state: GameState, buildingId: string, count: number): GameState {
@@ -64,6 +71,14 @@ function withTray(state: GameState, items: Record<string, number>): GameState {
     ...state,
     tray: tray as GameState["tray"],
     planetTrays: { ...state.planetTrays, home: { ...tray } as GameState["planetTrays"][keyof GameState["planetTrays"]] },
+  };
+}
+
+/** 直接抬升已解锁基地槽位（跳过科技流程；科技路径由 4c 覆盖）。 */
+function withBaseSlots(state: GameState, unlockedBaseSlots: 1 | 2 | 3): GameState {
+  return {
+    ...state,
+    eforge: { ...state.eforge!, region: { ...state.eforge!.region, unlockedBaseSlots } },
   };
 }
 
@@ -518,6 +533,351 @@ describe("M3 · C10 区域图与资源链接一期（§4.2.9 验收 1–3、5、
     expect(stockOf(freedAfter.entities.find((entity) => entity.id === rig.gateId)!.outputs, "ef_originium_ore")).toBe(40);
   });
 
+  /* ────────────────────────── 4b. 地热并网（M8） ────────────────────────── */
+
+  it("供电（验收 4 · M8 地热并网）：地热发电站经电力线注入 importSupplyKw = min(300, 档位容量)；停用/拆链/未解锁归零", () => {
+    expect(getExtractorLockReason(createEforgeInitialState(), getRegionExtractorRule("ef_geothermal")!))
+      .toBe("未解锁：需工业计划「电力·二期」");
+    expect(getGeothermalInjectionKw(createEforgeInitialState(), "geo_1")).toBe(0);
+
+    // 建站：ef_t_power2 + 10 铁零件 + 10 晶壳（主基地核心 + 足够库存）
+    let state = withTray(place(createEforgeInitialState(), "ef_core", 0, 0), RICH_TRAY);
+    state = withTech(state, "ef_t_power2");
+    const before = state;
+    state = placeExtractor(state, "geo_1", "ef_geothermal");
+    expect(state.eforge!.region.extractors.geo_1.buildingId).toBe("ef_geothermal");
+    expect(stockOf(state.tray, "ef_iron_part")).toBe(stockOf(before.tray, "ef_iron_part") - 10);
+    expect(getGeothermalInjectionKw(state, "geo_1")).toBe(300);
+
+    // 未接电力线：并网注入 0
+    expect(allocateEforgePowerLinks(state).demands.size).toBe(0);
+    let model = getEforgeRegionReadModel(state);
+    let geoReadout = model.nodes.find((entry) => entry.node.id === "geo_1")!;
+    expect(geoReadout.extractor!.status).toBe("idle");
+    expect(geoReadout.extractor!.statusLabel).toBe("待机");
+    expect(geoReadout.extractor!.powerInjectionKw).toBe(300);
+    expect(geoReadout.extractor!.injectionKw).toBe(0);
+    expect(model.alerts.some((alert) => alert.code === "extractor_no_power")).toBe(false);
+
+    // 接一条 Mk.I 电力线（100 kW）到主基地：注入封顶 100 kW
+    const geoRequest = (tier: 1 | 2 | 3): RegionLinkRequest => ({
+      kind: "power", tier, from: { kind: "base", slot: "home" }, to: { kind: "site", siteId: "geo_1" },
+    });
+    let linked = createRegionLink(state, geoRequest(1));
+    let alloc = allocateEforgePowerLinks(linked);
+    const linkId = linked.eforge!.region.links[linked.eforge!.region.links.length - 1].id;
+    expect(alloc.demands.get("home")).toEqual({ exportLinks: [], importSupplyKw: 100 });
+    expect(alloc.geothermalLinks.get(linkId)).toEqual({ basePlanetId: "home", capacityKw: 100, injectionKw: 100 });
+    expect(getEforgePowerReadModel(linked, "home", alloc.demands.get("home")).plan.generationKw).toBe(300);
+
+    model = getEforgeRegionReadModel(linked);
+    geoReadout = model.nodes.find((entry) => entry.node.id === "geo_1")!;
+    expect(geoReadout.extractor!.status).toBe("grid_tie");
+    expect(geoReadout.extractor!.statusLabel).toBe("并网中");
+    expect(geoReadout.extractor!.injectionKw).toBe(100);
+    expect(geoReadout.powerLinks[0].factor).toBe(1);
+    expect(geoReadout.powerLinks[0].injectionKw).toBe(100);
+    expect(geoReadout.logisticsLinks).toEqual([]);
+    expect(model.alerts.some((alert) => alert.code === "extractor_no_power")).toBe(false);
+    expect(model.alerts.some((alert) => alert.code === "fauna_no_link")).toBe(false);
+
+    // 主基地核心在网：advanceSimulation 后电网总发电 = 200（核心）+ 100（并网注入）
+    const stepped = advanceSimulation(linked, 1);
+    expect(stepped.planetMetrics.home.generationKw).toBe(300);
+    expect(stepped.powerGridMetrics.home["grid-a"].generationKw).toBe(300);
+
+    // 停用地热站：注入归零、demands 为空、状态 disabled
+    const disabled = setExtractorEnabled(linked, "geo_1", false);
+    expect(getGeothermalInjectionKw(disabled, "geo_1")).toBe(0);
+    expect(allocateEforgePowerLinks(disabled).demands.size).toBe(0);
+    expect(allocateEforgePowerLinks(disabled).geothermalLinks.size).toBe(0);
+    const disabledReadout = getEforgeRegionReadModel(disabled).nodes.find((entry) => entry.node.id === "geo_1")!;
+    expect(disabledReadout.extractor!.status).toBe("disabled");
+    expect(disabledReadout.extractor!.injectionKw).toBe(0);
+    expect(disabledReadout.powerLinks[0].factor).toBe(0);
+
+    // 重新启用（采集站 + 链接）+ 升到 Mk.II（300 kW）：注入 300 kW
+    const tier2 = createRegionLink(setRegionLinkEnabled(setExtractorEnabled(disabled, "geo_1", true), linkId, true), geoRequest(2));
+    expect(tier2.eforge!.region.links.filter((link) => link.kind === "power")).toHaveLength(2);
+    // 第一条链接（Mk.I）先按链接 id 顺序分配 100，第二条 Mk.II 分到剩余 200
+    const alloc2 = allocateEforgePowerLinks(tier2);
+    expect(alloc2.demands.get("home")).toEqual({ exportLinks: [], importSupplyKw: 300 });
+    expect(alloc2.geothermalLinks.size).toBe(2);
+    expect(Array.from(alloc2.geothermalLinks.values()).map((entry) => entry.injectionKw).sort((a, b) => a - b)).toEqual([100, 200]);
+    expect(getEforgeRegionReadModel(tier2).nodes.find((entry) => entry.node.id === "geo_1")!.extractor!.injectionKw).toBe(300);
+
+    // 单条 Mk.II 300 kW 即满额 300
+    let solo = setRegionLinkEnabled(linked, linkId, false);
+    solo = createRegionLink(solo, geoRequest(2));
+    const soloLink = solo.eforge!.region.links[solo.eforge!.region.links.length - 1].id;
+    expect(allocateEforgePowerLinks(solo).geothermalLinks.get(soloLink)).toEqual({ basePlanetId: "home", capacityKw: 300, injectionKw: 300 });
+
+    // 拆链后归零
+    const removed = removeRegionLink(solo, soloLink);
+    expect(allocateEforgePowerLinks(removed).demands.size).toBe(0);
+  });
+
+  it("供电（验收 4 · M8 地热并网）：外送负载优先级 3 先削（并网注入折入 constantGeneration，不影响优先级）；地热口与外送共存", () => {
+    // 主基地核心 200 kW；20 台精炼炉优先级 1（100 kW）+ 40 台精炼炉优先级 3（200 kW）+ 外送 5 kW + 地热注入 100 kW
+    const rig = siteRig();
+    let state = withStock(rig.state, "ef_smelter", 60);
+    state = withStock(state, "ef_geothermal", 1);
+    state = withTech(state, "ef_t_power2");
+    state = withTray(state, RICH_TRAY);
+    state = placeExtractor(state, "geo_1", "ef_geothermal");
+    state = createRegionLink(state, { kind: "power", tier: 1, from: { kind: "base", slot: "home" }, to: { kind: "site", siteId: "geo_1" } });
+    const smeltersBefore = state.entities.filter((entity) => String(entity.buildingId) === "ef_smelter").length;
+    // 优先级 1：20 台精炼炉 = 100 kW；优先级 3：40 台精炼炉 = 200 kW；外送 5 kW
+    state = place(state, "ef_smelter", 600, 0, 20);
+    state = place(state, "ef_smelter", 900, 0, 40);
+    const smelters = state.entities.filter((entity) => String(entity.buildingId) === "ef_smelter");
+    expect(smelters.length).toBeGreaterThanOrEqual(smeltersBefore + 2);
+    const p1 = smelters[smeltersBefore];
+    const p3 = smelters[smelters.length - 1];
+    state = setEntityPowerPriority(state, p1.id, 1);
+    state = setEntityPowerPriority(state, p3.id, 3);
+    state = setInputs(state, p1.id, { ef_blueiron_ore: 5000 });
+    state = setInputs(state, p3.id, { ef_blueiron_ore: 5000 });
+
+    const demand = preparePowerDemands(state).get("home")!;
+    expect(demand.exportLinks).toEqual([{ id: "link_2", capacityKw: 100, demandKw: 5 }]);
+    expect(demand.importSupplyKw).toBe(100);
+    const plan = getEforgePowerReadModel(state, "home", demand).plan;
+    // 发电 = 核心 200 + 并网 100 = 300；需求 = 100 + 200 + 外送 5 = 305
+    expect(plan.generationKw).toBe(300);
+    expect(plan.demandKw).toBe(305);
+    // 优先级 1 满供 100；剩 200 给优先级 3（200）+ 外送 5 → 200/205
+    const expectedFactor = 200 / 205;
+    expect(plan.networks[0].factorByPriority[1]).toBe(1);
+    expect(plan.networks[0].factorByPriority[3]).toBeCloseTo(expectedFactor, 4);
+    expect(plan.factorByEntity.get(p1.id)).toBe(1);
+    expect(plan.factorByEntity.get(p3.id)).toBeCloseTo(expectedFactor, 4);
+    expect(plan.exportLinkFactorByLinkId.get("link_2")).toBeCloseTo(expectedFactor, 4);
+
+    const model = getEforgeRegionReadModel(state);
+    expect(model.supplyFactors.get("res_originium_1")).toBeCloseTo(expectedFactor, 4);
+    // 并网链接不进外送负载表，地热站读数仍为并网中
+    const geoReadout = model.nodes.find((entry) => entry.node.id === "geo_1")!;
+    expect(geoReadout.extractor!.status).toBe("grid_tie");
+    expect(geoReadout.extractor!.injectionKw).toBe(100);
+    expect(model.alerts.some((alert) => alert.code === "extractor_no_power")).toBe(false);
+
+    // 实际模拟 1 秒：并网注入提高 factor
+    const stepped = advanceSimulation(state, 1);
+    expect(getEntityPowerFactor(stepped, stepped.entities.find((entity) => entity.id === p3.id)!)).toBeCloseTo(expectedFactor, 4);
+  });
+
+  /* ────────────────────────── 4c. 多基地（M8） ────────────────────────── */
+
+  it("多基地（M8）：unlockedBaseSlots=2 解锁 verdant；基地间电网与负载隔离；ef_t_outpost 保底解锁到 2；多基地只跑已解锁槽位", () => {
+    // 主基地：核心 + 采集站 + 外送负载（5 kW），资源点无电力线（缺电）
+    const rig = siteRig({ power: false });
+    const homeBefore = preparePowerDemands(rig.state).size;
+    expect(homeBefore).toBe(0);
+
+    // 完成前哨基地科技（模拟 selectTechnology + 进度结算 → completeTechnology 保底 unlockedBaseSlots=2）
+    const outpostTech = getTechnology("ef_t_outpost" as TechId)!;
+    let researching = withTech(rig.state, ...outpostTech.prerequisites as string[]);
+    researching = selectTechnology(researching, "ef_t_outpost" as TechId);
+    expect(researching.research.selectedTechId).toBe("ef_t_outpost");
+    const progress: Record<string, number> = {};
+    for (const cost of outpostTech.costs) progress[cost.itemId] = cost.amount;
+    researching = { ...researching, research: { ...researching.research, progressByTech: { ...researching.research.progressByTech, ["ef_t_outpost" as TechId]: progress } } };
+    const settled = settleCompletedResearchBoundaries(researching);
+    expect(settled.research.completedTechIds).toContain("ef_t_outpost");
+    expect(settled.eforge!.region.unlockedBaseSlots).toBe(2);
+    expect(isEforgeBaseSlotUnlocked(settled, "verdant")).toBe(true);
+    expect(isEforgeBaseSlotUnlocked(settled, "prairie")).toBe(false);
+    expect(getEforgeBaseSlotMax(settled)).toBe(2);
+    expect(getEforgeBaseLockReason(settled, "verdant")).toBeNull();
+    expect(getEforgeBaseLockReason(settled, "prairie")).toBe("未解锁：需前哨基地");
+
+    // 幂等：再次调用 completeTechnology 边界不降级
+    expect(settleCompletedResearchBoundaries(settled)).toBe(settled);
+
+    // 在 verdant 建第二座核心（200 kW）+ 接入港；主基地停电不影响 verdant 电网
+    let twoBases = withTray(settled, RICH_TRAY);
+    expect(twoBases.entities.filter((entity) => String(entity.buildingId) === "ef_core")).toHaveLength(1);
+    twoBases = setActivePlanet(twoBases, "verdant");
+    twoBases = place(twoBases, "ef_core", 0, 0);
+    twoBases = place(twoBases, "ef_gate", 300, 0);
+    twoBases = setActivePlanet(twoBases, "home");
+    expect(twoBases.entities.filter((entity) => String(entity.buildingId) === "ef_core")).toHaveLength(2);
+    expect(twoBases.entities.filter((entity) => entity.planetId === "verdant")).toHaveLength(2);
+
+    // 每个基地拿到自己的 demands：home 无外送/并网，verdant 也无
+    expect(preparePowerDemands(twoBases).size).toBe(0);
+    const readModel = getEforgeRegionReadModel(twoBases);
+    expect(readModel.bases.map((base) => [base.slot, base.unlocked])).toEqual([["home", true], ["verdant", true], ["prairie", false]]);
+    expect(readModel.bases.find((base) => base.slot === "verdant")!.totalGates).toBe(1);
+
+    // home 的采集站缺电告警不波及 verdant；两个基地都有各自的核心发电
+    const stepped = advanceSimulation(twoBases, 1);
+    expect(stepped.planetMetrics.home.generationKw).toBe(200);
+    expect(stepped.planetMetrics.verdant.generationKw).toBe(200);
+    // 无实体星球（未解锁的 prairie / 上游 legacy 星球）不被跑：metrics 保持初始值而非每步重写
+    expect(stepped.planetMetrics.prairie.generationKw).toBe(createEforgeInitialState().planetMetrics.prairie.generationKw);
+    expect(stepped.planetMetrics.ashen.generationKw).toBe(createEforgeInitialState().planetMetrics.ashen.generationKw);
+  });
+
+  /* ────────────────────────── 4d. 基地↔基地链接（M8） ────────────────────────── */
+
+  it("基地↔基地（M8）：两端各占空闲接入港、出港缓冲 1 槽 ≤50、40/min 调拨、删除拦截、告警与电力线", () => {
+    // 主基地 + 前哨一号（verdant）各一座核心 + 一座接入港
+    let state = withTray(createEforgeInitialState(), RICH_TRAY);
+    state = withBaseSlots(state, 2);
+    state = place(state, "ef_core", 0, 0);
+    state = place(state, "ef_gate", 300, 0);
+    const homeGateId = entityByBuilding(state, "ef_gate").id;
+    state = setActivePlanet(state, "verdant");
+    state = place(state, "ef_core", 0, 0);
+    state = place(state, "ef_gate", 300, 0);
+    state = setActivePlanet(state, "home");
+    const verdantGateId = state.entities.filter((entity) => entity.planetId === "verdant" && String(entity.buildingId) === "ef_gate")[0].id;
+
+    // ── 预览校验 ──
+    const baseBase = (over: Partial<RegionLinkRequest> = {}): RegionLinkRequest => ({
+      kind: "logistics",
+      tier: 1,
+      from: { kind: "base", slot: "home", gateId: homeGateId },
+      to: { kind: "base", slot: "verdant", gateId: verdantGateId },
+      itemId: "ef_iron_part",
+      ...over,
+    });
+    expect(previewRegionLink(state, baseBase()).ok).toBe(true);
+    expect(previewRegionLink(state, baseBase({ from: { kind: "base", slot: "home", gateId: homeGateId }, to: { kind: "base", slot: "home", gateId: homeGateId } })).reason)
+      .toBe("基地↔基地干线需连接两个不同的基地");
+    expect(previewRegionLink(state, baseBase({ itemId: undefined })).reason).toBe("请选择基地↔基地调拨的物品");
+    expect(previewRegionLink(state, baseBase({ from: { kind: "base", slot: "home" } })).reason).toBe("请选择源基地的出港接入港");
+    expect(previewRegionLink(state, baseBase({ to: { kind: "base", slot: "verdant" } })).reason).toBe("请选择目标基地的入港接入港");
+    // 归属错误：把对方基地的接入港填到自己这一侧（需要第三座 gate 才能避开「共用同一座」拦截）
+    state = place(state, "ef_gate", 600, 0);
+    const homeGate2Id = state.entities.filter((entity) => entity.planetId === "home" && String(entity.buildingId) === "ef_gate")[1].id;
+    expect(previewRegionLink(state, baseBase({ from: { kind: "base", slot: "home", gateId: verdantGateId }, to: { kind: "base", slot: "verdant", gateId: homeGate2Id } })).reason)
+      .toBe("源基地接入港不存在或不属于该基地");
+    expect(previewRegionLink(state, baseBase({ to: { kind: "base", slot: "verdant", gateId: homeGate2Id } })).reason)
+      .toBe("目标基地接入港不存在或不属于该基地");
+
+    // ── 建链：两端各绑一座 gate（源 outLinkId / 目标 inLinkId） ──
+    state = createRegionLink(state, baseBase());
+    const link = state.eforge!.region.links.find((entry) => entry.from.kind === "base" && entry.to.kind === "base")!;
+    expect(link.itemId).toBe("ef_iron_part");
+    expect(link.acc).toBe(0);
+    const homeGate = () => state.entities.find((entity) => entity.id === homeGateId)!;
+    const verdantGate = () => state.entities.find((entity) => entity.id === verdantGateId)!;
+    expect(homeGate().outLinkId).toBe(link.id);
+    expect(homeGate().inLinkId).toBeUndefined();
+    expect(verdantGate().inLinkId).toBe(link.id);
+    expect(verdantGate().outLinkId).toBeUndefined();
+
+    // 两端都已占用 → 再建一条同 gate 的链接被拦
+    expect(previewRegionLink(state, baseBase({ itemId: "ef_amethyst_part" })).reason)
+      .toBe("该接入港已绑定物流干线，请选择其它空闲接入港");
+
+    // ── 出港缓冲（entity.inputs，1 槽 ≤ 50） → 目标入港缓冲（outputs，4 槽×50） ──
+    state = setInputs(state, homeGateId, { ef_iron_part: 40 });
+    runRegionPhase(state, 60);
+    // 档位 120/min，但源端只有 40 件：一分钟搬完 40 件（≈40/min）
+    expect(stockOf(state.entities.find((entity) => entity.id === homeGateId)!.inputs, "ef_iron_part")).toBe(0);
+    expect(stockOf(state.entities.find((entity) => entity.id === verdantGateId)!.outputs, "ef_iron_part")).toBe(40);
+
+    // 满速：清空目标入港缓冲，源端放 200 件，20 秒按 120/min 搬 40 件
+    state = setGateOutputs(state, verdantGateId, {});
+    state = setInputs(state, homeGateId, { ef_iron_part: 200 });
+    runRegionPhase(state, 20);
+    expect(stockOf(state.entities.find((entity) => entity.id === homeGateId)!.inputs, "ef_iron_part")).toBe(160);
+    expect(stockOf(state.entities.find((entity) => entity.id === verdantGateId)!.outputs, "ef_iron_part")).toBe(40);
+
+    // ── 读模型：baseLinks 两端各挂一份，读数按 linkId 唯一 ──
+    const model = getEforgeRegionReadModel(state);
+    const homeReadout = model.bases.find((base) => base.slot === "home")!;
+    const verdantReadout = model.bases.find((base) => base.slot === "verdant")!;
+    expect(homeReadout.baseLinks.map((entry) => entry.link.id)).toContain(link.id);
+    expect(verdantReadout.baseLinks.map((entry) => entry.link.id)).toContain(link.id);
+    const baseLinkReadout = homeReadout.baseLinks.find((entry) => entry.link.id === link.id)!;
+    expect(baseLinkReadout.capacity).toBe(120);
+    expect(baseLinkReadout.sourceGateId).toBe(homeGateId);
+    expect(baseLinkReadout.targetGateId).toBe(verdantGateId);
+    expect(baseLinkReadout.valid).toBe(true);
+
+    // ── 出港缓冲满告警（1 槽 50） ──
+    let fullState = setInputs(state, homeGateId, { ef_iron_part: 50 });
+    const fullModel = getEforgeRegionReadModel(fullState);
+    const fullAlert = fullModel.alerts.find((alert) => alert.code === "gate_out_buffer_full")!;
+    expect(fullAlert).toBeDefined();
+    expect(fullAlert.message).toContain("出港缓冲已满");
+    expect(fullAlert.message).toContain("50/50");
+    expect(fullModel.bases.find((base) => base.slot === "home")!.gates[0].outFull).toBe(true);
+
+    // ── 删除已绑定的接入港被拦截（两端各一条） ──
+    expect(getGateRemovalBlockReason(fullState, homeGateId))
+      .toContain("主基地");
+    expect(getGateRemovalBlockReason(fullState, verdantGateId))
+      .toContain("前哨一号");
+    expect(removeEntity(fullState, homeGateId)).toBe(fullState);
+    expect(removeEntity(fullState, verdantGateId)).toBe(fullState);
+
+    // ── 目标 gate 缺失 → missing_gate；删链后两端解绑 ──
+    let brokenState: GameState = {
+      ...fullState,
+      entities: fullState.entities.filter((entity) => entity.id !== verdantGateId),
+    };
+    const brokenModel = getEforgeRegionReadModel(brokenState);
+    const missingAlerts = brokenModel.alerts.filter((alert) => alert.code === "missing_gate");
+    expect(missingAlerts).toHaveLength(1);
+    expect(missingAlerts[0].message).toContain("主基地 → 前哨一号");
+    expect(brokenModel.bases.find((base) => base.slot === "home")!.baseLinks[0].valid).toBe(false);
+
+    const unlinked = removeRegionLink(fullState, link.id);
+    expect(unlinked.eforge!.region.links.some((entry) => entry.id === link.id)).toBe(false);
+    expect(unlinked.entities.find((entity) => entity.id === homeGateId)!.outLinkId).toBeUndefined();
+    expect(unlinked.entities.find((entity) => entity.id === verdantGateId)!.inLinkId).toBeUndefined();
+    // 拆链后出港缓冲货物仍在（由玩家处理），但不再搬运
+    runRegionPhase(unlinked, 60);
+    expect(stockOf(unlinked.entities.find((entity) => entity.id === homeGateId)!.inputs, "ef_iron_part")).toBe(50);
+
+    // ── 基地↔基地电力线：源基地优先级 3 外送、目标基地并网注入 ──
+    // home 加一台 3 级负载把电吃紧：先建一条基地↔基地电力线，确认不占 gate
+    let powerState = createRegionLink(state, {
+      kind: "power",
+      tier: 1,
+      from: { kind: "base", slot: "home" },
+      to: { kind: "base", slot: "verdant" },
+    });
+    const powerLink = powerState.eforge!.region.links.find((entry) => entry.kind === "power" && entry.from.kind === "base" && entry.to.kind === "base")!;
+    expect(powerLink).toBeDefined();
+    // 不占 gate：两座 gate 的绑定仍是那条物流干线
+    expect(powerState.entities.find((entity) => entity.id === homeGateId)!.outLinkId).toBe(link.id);
+    expect(powerState.entities.find((entity) => entity.id === verdantGateId)!.inLinkId).toBe(link.id);
+
+    // 目标基地无缺口（自身 200 kW 发电 ≥ 需求）→ 不产生外送需求
+    expect(allocateEforgePowerLinks(powerState).baseLinks.has(powerLink.id)).toBe(false);
+    const noDeficit = preparePowerDemands(powerState);
+    expect(noDeficit.get("home")?.exportLinks ?? []).toHaveLength(0);
+
+    // verdant 加一排精炼炉（每台 5 kW，敞开输入后计需求）超过 200 kW 核心发电 → 出现缺口，home 开始外送
+    powerState = setActivePlanet(powerState, "verdant");
+    powerState = place(powerState, "ef_smelter", 400, 0, 50);
+    powerState = setActivePlanet(powerState, "home");
+    // 给这些精炼炉喂原料，使 machineWantsPower 为真（否则待机需求为 0）
+    powerState = {
+      ...powerState,
+      entities: powerState.entities.map((entity) =>
+        entity.planetId === "verdant" && String(entity.buildingId) === "ef_smelter"
+          ? { ...entity, inputs: { ...entity.inputs, ef_blueiron_ore: 200 } as FactoryEntity["inputs"] }
+          : entity),
+    };
+    const allocations = allocateEforgePowerLinks(powerState);
+    const powerAllocation = allocations.baseLinks.get(powerLink.id)!;
+    expect(powerAllocation).toBeDefined();
+    expect(powerAllocation.sourceSlot).toBe("home");
+    expect(powerAllocation.targetSlot).toBe("verdant");
+    expect(powerAllocation.demandKw).toBeGreaterThan(0);
+    expect(powerAllocation.demandKw).toBeLessThanOrEqual(100);
+    expect(allocations.demands.get("home")!.exportLinks.some((entry) => entry.id === powerLink.id)).toBe(true);
+    expect(allocations.demands.get("verdant")!.importSupplyKw).toBeCloseTo(powerAllocation.injectionKw, 6);
+  });
+
   /* ────────────────────────── 5. 嵌合校验 ────────────────────────── */
 
   it("嵌合（验收 5）：链接预览/绑定/空闲接入港/重复绑定/解绑；删除已绑定接入港被拦截", () => {
@@ -675,7 +1035,12 @@ describe("M3 · C10 区域图与资源链接一期（§4.2.9 验收 1–3、5、
   });
 
   it("电驱模块开关：moduleOn 需求翻倍（5→10 kW）、产出 ×1.5（40→60/min）；不支持模块的采集站忽略", () => {
-    const rig = siteRig();
+    // M8 同步：setExtractorModule 现在要求 ef_t_module 科技或据点商店 drive_module 解锁（交接 §5 第 6 条）。
+    // 前后值：原「任何状态都可直接开启」→ 现「需解锁后才可开启」，关闭始终允许。
+    const locked = siteRig();
+    expect(setExtractorModule(locked.state, "res_originium_1", true)).toBe(locked.state);
+
+    const rig = siteRig({ tech: ["ef_t_module"] });
     const withModule = setExtractorModule(rig.state, "res_originium_1", true);
     expect(withModule).not.toBe(rig.state);
     expect(withModule.eforge!.region.extractors.res_originium_1.moduleOn).toBe(true);
@@ -699,6 +1064,16 @@ describe("M3 · C10 区域图与资源链接一期（§4.2.9 验收 1–3、5、
     // 水泵不支持模块：原样返回
     const pumpRig = siteRig({ siteId: "res_water_1", extractor: "ef_pump" });
     expect(setExtractorModule(pumpRig.state, "res_water_1", true)).toBe(pumpRig.state);
+
+    // 另一条解锁路径：据点商店购买 drive_module（无 ef_t_module 科技）也能开启
+    const shopUnlocked = siteRig();
+    const withShopModule: GameState = {
+      ...shopUnlocked.state,
+      eforge: { ...shopUnlocked.state.eforge!, modules: { ...shopUnlocked.state.eforge!.modules, drive_module: true } },
+    };
+    const shopOn = setExtractorModule(withShopModule, "res_originium_1", true);
+    expect(shopOn).not.toBe(withShopModule);
+    expect(shopOn.eforge!.region.extractors.res_originium_1.moduleOn).toBe(true);
   });
 
   /* ────────────────────────── 7. 确定性 ────────────────────────── */

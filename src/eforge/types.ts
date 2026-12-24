@@ -72,6 +72,8 @@ export interface EforgeExtractorRule {
   moduleAllowed?: boolean;
   /** 自供能（不需要电力线）：水驱矿机 / 便携源石矿机。 */
   selfPowered?: boolean;
+  /** 并网注入功率 kW（地热发电站：启用后经电力线向基地电网注入，M8）。 */
+  powerInjectionKw?: number;
   requiredTechId?: string;
   requiredTechName?: string;
   /** 建站成本（从出资基地核心仓库扣料；拆除全额返还）。 */

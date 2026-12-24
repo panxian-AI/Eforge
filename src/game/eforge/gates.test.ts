@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bootstrapEforgeContent, resetEforgeBootstrapForTests } from "../../eforge/index";
 import { createEforgeInitialState } from "../../eforge/createInitialState";
-import { placeBuilding, removeEntities, removeEntity } from "../engine";
+import { advanceSimulation, connectBelt, placeBuilding, removeEntities, removeEntity } from "../engine";
 import {
   addItemsToGate,
   getGateBuffer,
@@ -14,7 +14,7 @@ import {
   isGateBufferFull,
 } from "./gates";
 import { createRegionLink, placeExtractor, removeRegionLink } from "./region";
-import type { BuildingId, FactoryEntity, GameState } from "../types";
+import type { BuildingId, FactoryEntity, GameState, ItemId } from "../types";
 
 function withStock(state: GameState, buildingId: string, count: number): GameState {
   const key = buildingId as BuildingId;
@@ -163,5 +163,58 @@ describe("M3 · C10 接入港 ef_gate（4 槽 × 50 缓冲 / 绑定 / 删除拦�
     expect(removed.entities.some((entity) => entity.id === gateId)).toBe(false);
     expect(removed.construction.ef_gate).toBe(2);
     expect(stockOf(removed.tray, "ef_originium_ore")).toBe(120 + 12);
+  });
+
+  it("M8 口径统一：传送带往接入港输入口送货 → 只进出港缓冲（entity.inputs，1 槽 ≤50，accepts any）；满 50 或槽被其它物品占用即停收", () => {
+    let state = withTray(place(createEforgeInitialState(), "ef_core", 0, 0), {
+      ef_iron_part: 200,
+      ef_amethyst_part: 200,
+      ef_crystal_shell: 100,
+    });
+    state = place(state, "ef_gate", 300, 0);
+    state = place(state, "ef_smelter", 420, 0);
+    const gate = state.entities.find((entity) => String(entity.buildingId) === "ef_gate")!;
+    const smelter = state.entities.find((entity) => String(entity.buildingId) === "ef_smelter")!;
+    // 精炼炉默认配方产出蓝铁块；用带子把它送到接入港输入口（出港缓冲）
+    state = connectBelt(state, smelter.id, gate.id, "ef_blueiron_ingot" as ItemId);
+    const belt = state.belts.find((entry) => entry.source === smelter.id && entry.target === gate.id)!;
+    expect(belt).toBeDefined();
+
+    // 给精炼炉塞蓝铁矿并推进：带子把蓝铁块送进接入港 inputs（出港缓冲），不写 outputs（入港缓冲）
+    state = {
+      ...state,
+      entities: state.entities.map((entity) =>
+        entity.id === smelter.id
+          ? { ...entity, inputs: { ...entity.inputs, ef_blueiron_ore: 200 } as FactoryEntity["inputs"] }
+          : entity),
+    };
+    for (let i = 0; i < 12; i += 1) state = advanceSimulation(state, 1);
+    const loaded = state.entities.find((entity) => entity.id === gate.id)!;
+    const inInputs = stockOf(loaded.inputs, "ef_blueiron_ingot");
+    const inOutputs = stockOf(loaded.outputs, "ef_blueiron_ingot");
+    expect(inInputs).toBeGreaterThan(0);
+    expect(inInputs).toBeLessThanOrEqual(50);
+    expect(inOutputs).toBe(0);
+
+    // 继续推进到出港缓冲超过 50 件的时间：读数停在 50（不会按实体 inputCapacity=200 继续塞）
+    // 精炼炉 2 秒 1 件（30/min），120 秒共产 60 件，足以把 1 槽顶满。
+    for (let i = 0; i < 120; i += 1) state = advanceSimulation(state, 1);
+    const capped = state.entities.find((entity) => entity.id === gate.id)!;
+    expect(stockOf(capped.inputs, "ef_blueiron_ingot")).toBe(50);
+
+    // 槽里已有蓝铁块时，换另一种物品（紫晶零件）送货被拒收：仍只有 1 槽
+    state = place(state, "ef_parts", 700, 0);
+    const parts = state.entities.find((entity) => String(entity.buildingId) === "ef_parts")!;
+    state = {
+      ...state,
+      entities: state.entities.map((entity) =>
+        entity.id === parts.id
+          ? { ...entity, inputs: { ...entity.inputs, ef_amethyst_fiber: 20 } as FactoryEntity["inputs"] }
+          : entity),
+    };
+    state = connectBelt(state, parts.id, gate.id, "ef_amethyst_part" as ItemId);
+    for (let i = 0; i < 10; i += 1) state = advanceSimulation(state, 1);
+    const afterOther = state.entities.find((entity) => entity.id === gate.id)!;
+    expect(Object.keys(afterOther.inputs).filter((key) => stockOf(afterOther.inputs, key) > 0)).toEqual(["ef_blueiron_ingot"]);
   });
 });

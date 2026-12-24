@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -9,6 +10,11 @@ import { expect, test, type Page } from "@playwright/test";
  *   兽肉缓冲涨到 50/50 → 收集器「堵塞」+ 告警；重新启用干线恢复；
  *   停用电力线 → 收集器未通电，恢复后复工。
  */
+
+const SAVE_KEY = "dsp-idle-network.save.v1";
+// M8 同步：子块 6 起电驱模块需 `ef_t_module` 科技或据点商店 `drive_module` 解锁后才能开启（交接 §5 第 6 条）。
+// F10 后续要「回区域图开电驱模块」，故用一份「新局 + ef_t_module 已完成」的夹具存档启动。
+const MODULE_UNLOCKED_SAVE = fs.readFileSync(new URL("./fixtures/m8-module-unlocked-save.json", import.meta.url), "utf8");
 
 const REGION_TILE = 64;
 const REGION_WORLD_TILES = { width: 128, height: 80 };
@@ -40,6 +46,32 @@ async function startNewGame(page: Page): Promise<string[]> {
   await expect(page.locator(".start-menu")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: /开始游戏/ }).first().click();
   await expect(page.locator('[data-eforge-hud="true"]')).toBeVisible({ timeout: 30_000 });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(400);
+  return pageErrors;
+}
+
+/** M8 同步：用「新局 + ef_t_module 已完成」的夹具存档继续游戏（电驱模块已解锁）。 */
+async function startWithModuleUnlockedSave(page: Page): Promise<string[]> {
+  await page.addInitScript(({ saveKey, save }) => {
+    window.localStorage.setItem("dsp-idle-network.release-notes.seen.v1", "2026-12-07-v1.3.19");
+    window.localStorage.setItem("dsp-idle-network.onboarding.v1", "dismissed");
+    window.localStorage.setItem(saveKey, save);
+  }, { saveKey: SAVE_KEY, save: MODULE_UNLOCKED_SAVE });
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator(".start-menu")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /继续游戏|开始游戏/ }).first().click();
+  // 夹具 savedAt 固定在基准时刻前：离线结算弹窗出现时跳过（与 m4-huntian-flow.spec.ts 同做法）。
+  const skipOffline = page.getByRole("button", { name: /放弃离线收益/ });
+  if (await skipOffline.waitFor({ state: "visible", timeout: 15_000 }).then(() => true).catch(() => false)) {
+    await skipOffline.click();
+    await page.getByRole("button", { name: /再次确认：收益为 0|保守跳过本次收益/ }).click({ timeout: 10_000 });
+    await page.getByRole("button", { name: /确认结算/ }).click({ timeout: 90_000 });
+  }
+  await expect(page.locator('[data-eforge-hud="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".workspace-loading")).toHaveCount(0, { timeout: 60_000 });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(400);
   return pageErrors;
@@ -106,7 +138,7 @@ test("M3 追加 W8：区域图点荞花野采点 → 主基地仓库 +2 → 顶�
 test("M3 追加 F10：牙兽群栖地生物收集器 + 电力线 + 兽肉/刺鼻干肉两条干线 → 接入港两类入库 → 堵满提示堵塞 → 拔电停", async ({ page }) => {
   // 电驱模块 ×1.5 下：刺鼻干肉首件约 43 秒；停用兽肉干线后缓冲 50/50 约 4.5 分钟（20 格循环第 0–11 格为兽肉，每格 3.33 秒）。
   test.setTimeout(600_000);
-  const pageErrors = await startNewGame(page);
+  const pageErrors = await startWithModuleUnlockedSave(page);
 
   // 1. 主基地：协议核心 + 2 个接入港（两条单物品干线各绑一个接入港）
   const pane = page.locator(".react-flow__pane");

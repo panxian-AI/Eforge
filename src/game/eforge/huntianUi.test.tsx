@@ -102,20 +102,31 @@ describe("M4 · 混天合成器 UI 接线（配方下拉分组 / 空配方提示
     expect(markup).toContain('data-tech-group="拓展"');
     expect(markup).not.toContain("data-tier=");
     expect((markup.match(/data-tech-id="ef_t_/g) ?? [])).toHaveLength(20);
-    expect((markup.match(/data-planned="true"/g) ?? [])).toHaveLength(7);
+    // M8：20 个科技节点全部开放可研，“后续开放”标记清零（M4 时 7 个、M6 剩 6 个、M8 收尾 0 个）。
+    expect((markup.match(/data-planned="true"/g) ?? [])).toHaveLength(0);
+    expect(markup).not.toContain("后续开放");
     // 基础 11 含「混天合成」且可研究；解锁项解析为中文名（ef_huntian → 混天合成器）。
     const huntianMatch = markup.match(/data-tech-id="ef_t_huntian"[\s\S]*?<\/button>/);
     expect(huntianMatch?.[0]).toContain("混天合成");
     expect(huntianMatch?.[0]).toContain("混天合成器");
     expect(huntianMatch?.[0]).not.toContain("后续开放");
-    // M6 起武陵二期已开放可研；武陵三期为「后续开放」。
+    // M6 起武陵二期已开放可研；M8 起武陵三期同样开放可研。
     const wuling2Match = markup.match(/data-tech-id="ef_t_wuling2"[\s\S]*?<\/button>/);
     expect(wuling2Match?.[0]).not.toContain('data-planned="true"');
     expect(wuling2Match?.[0]).not.toContain("后续开放");
     const wuling3Match = markup.match(/data-tech-id="ef_t_wuling3"[\s\S]*?<\/button>/);
-    expect(wuling3Match?.[0]).toContain('data-planned="true"');
-    expect(wuling3Match?.[0]).toContain("后续开放");
-    expect(wuling3Match?.[0]).toContain("disabled");
+    expect(wuling3Match?.[0]).not.toContain('data-planned="true"');
+    expect(wuling3Match?.[0]).not.toContain("后续开放");
+    // M8：气体工业 / 阵列工业 / 农场 / 电驱 / 前哨同样解除「后续开放」，解锁项正常显示。
+    for (const techId of ["ef_t_gas", "ef_t_array", "ef_t_agri", "ef_t_module", "ef_t_outpost"]) {
+      const match = markup.match(new RegExp(`data-tech-id="${techId}"[\\s\\S]*?</button>`));
+      expect(match?.[0], `${techId} 节点缺失`).toBeDefined();
+      expect(match?.[0]).not.toContain('data-planned="true"');
+      expect(match?.[0]).not.toContain("后续开放");
+    }
+    const gasMatch = markup.match(/data-tech-id="ef_t_gas"[\s\S]*?<\/button>/);
+    expect(gasMatch?.[0]).toContain("气体收集泵");
+    expect(gasMatch?.[0]).toContain("固气转化机");
     // 头部分类库存显示 3 档研究数据（不是 legacy 六矩阵）。
     expect((markup.match(/class="matrix-stock"/g) ?? [])).toHaveLength(3);
     expect(markup).not.toContain("无限等级");

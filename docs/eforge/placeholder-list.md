@@ -51,3 +51,102 @@
 ## 5. 口径偏差说明（M4）
 
 §4.6 第 15 类「药剂 / 成品」25 项清单未列 §4.7 表 12 的 17 条 misc 配方所引用的 3 个物品：`ef_bottled_insec1_2`（刻术铁瓶）、`ef_bottled_insec2_2`（附术铁瓶）、`ef_plant_moss_spc_powder_2`（柑实冲剂）。为满足审计 A2「每条 misc 配方输入 itemId 存在」，将其作为 `EFORGE_MISC_DERIVED_ITEMS` 单独注册（不计入 290 主表，与 `PENDING_SOURCE_ITEMS` 同处理方式）。
+
+## 6. M8 追加（武陵三期，子块 2）
+
+- **新增设备 2 台**（`source: "placeholder"`，数值 ⚠️）：`ef_reactor_lg` 扩容反应池（chemical、50 kW ⚠️、3×3；「2 并行、6 入 4 出」端口与并发数未在引擎中单独实现，仅登记）与 `ef_purifier` 提纯机（chemical、50 kW ⚠️、3×3）。
+- **配比 / 数值 ⚠️**：`ef_pack_wuling_mid_battery` 中容武陵电池（赫铜零件×10 + 致密源石粉末×15，10s，比例待核）；`ef_parts_copper_enr` / `ef_shape_copper_enr_bottle` / `ef_winder_copper_enr` 赫铜零件 / 瓶 / 装备原件（按表 3 / 表 7 同构推算）。
+- **`recipePolicies` 白名单**：`ef_purifier` → 仅 `ef_purify_copper`；`ef_reactor` / `ef_reactor_lg` → 表 10 R1/R2/R3/R4–R11。
+
+## 7. M8 追加（气体 / 阵列 / 农场 / 拓展，子块 3）
+
+### 7.1 新增设备（`source: "placeholder"`，数值 ⚠️）
+
+- **chemical 6 台**（3×3、`ef_iron_part ×10 + ef_copper_cmpt ×5 + ef_crystal_shell ×5`、耗电 ⚠️）：`ef_conv_sg` 固气转化机（20 kW、P1、1.3、`ef_t_gas`）、`ef_gas_reactor` 气体反应炉（50 kW、P2、1.3、`ef_t_gas`）、`ef_waste` 废料处理机（30 kW、P2、1.5、`ef_t_array`）、`ef_balance` 平衡炉（50 kW、P2、1.5、`ef_t_array`）、`ef_magic1` 明晦炉（50 kW、P2、1.5、`ef_t_array`）、`ef_magic2` 分影明晦炉（50 kW、P2、1.5、`ef_t_array`）。
+- **`ef_rebuild_port` 重建供应端口**（kind `station`，3×3，P2、1.5、`ef_t_array`）：计划书写 `special`，内容包校验只接受 `machine/miner/power/storage/splitter/station` 六种，归 `station`；「吞重建物资 → 建设值」的换算与重建物资物品均未实现，仅声明建筑。
+- **`ef_relay_x` 息壤中继器**（`power`，1×3，P1、1.1、`ef_t_outpost`）：`EFORGE_POWER_RULES.nodes` 规则 `linkRadius: 80, coverRadius: 8` ⚠️ 近似（计划书只给「80 格内自动连接」）。
+- **`ef_pole_x` 息壤供电桩**（`power`，1×1，P1、1.1、`ef_t_outpost`）：规则 `linkRadius: 80, coverRadius: 30` ⚠️ 近似（「30 格内供电」用覆盖半径近似，未区分「仅对息壤供电桩与设备」）。
+- 新增设备全部在 `recipePolicies` 中显式列出自身配方（`ef_conv_sg` 2 条、`ef_gas_reactor` 3 条、`ef_waste` / `ef_balance` / `ef_magic1` / `ef_magic2` 各 1 条），避免按 `chemical` family 串入其它设备配方。
+
+### 7.2 新增配方（⚠️ P2 占位 / 同构推算）
+
+- 气体线：`ef_conv_sg` 双向 `ef_conv_sg_to_xiranite` / `ef_conv_sg_to_gas`（息壤气×1 ⇄ 息壤×1，2s ⚠️）；`ef_gas_reactor` 三条 minimal 占位 `ef_react_gas_steam`（水×1→水蒸气×1）、`ef_react_gas_xiranite_enr`（重息壤×1→重息壤气×1）、`ef_react_gas_copper`（赤铜块×1→气态赤铜×1）—— 原配方未公开，三组仅作「已声明未可达」占位，P2 补齐时替换。
+- 阵列线：`ef_waste_sewage`（惰性壤晶废液×1→污水×1）、`ef_balance_heng`（明状赤铜×1→衡铜×1）、`ef_magic1_ming`（息壤×1→明状息壤×1）、`ef_magic2_hui`（明状息壤×1→晦状息壤×1）—— 全部 minimal 占位。
+- 农场线（`ef_t_agri`，P2 / `agri`）：9 作物采种/种植 18 条（`ef_seed_corp_*` / `ef_plant_corp_*`，2s 同构 ⚠️）；副产 2 条（`ef_plant_potato_leaf` 平薯×2→平薯叶×1、`ef_plant_bean_shell` 球豆×2→球豆壳×1，用「×2 → 副产×1」近似计划书的「每 N 次固定副产」，无随机数）；粉碎 6 条（`ef_crush_flour` 灰芦麦×1→面粉×2 ✅ 比例、`ef_crush_paprika` 苦叶椒→辣椒粉、`ef_crush_starch` 平薯→淀粉、`ef_crush_sugar` 脆蔗→砂糖、`ef_crush_byproduct_potato` 平薯叶→平薯叶粉末、`ef_crush_byproduct_bean` 球豆壳→球豆壳粉末，除面粉外均 1:2 同构 ⚠️）；R9 `ef_react_r9`（籽油花×1 + 清水×1 → 菜籽油×1）、R10 `ef_react_r10`（平薯叶粉末×1 + 清水×1 → 饱食饲料×1）、R11 `ef_react_r11`（球豆壳粉末×1 + 清水×1 → 双效饱食饲料×1）均 2s ⚠️（`ef_reactor` / `ef_reactor_lg` 共用）。
+- **`ef_ingredient_130spice` 一百三十香**：配方未公开，不造配方，留待 `unreachable-pending`。
+
+### 7.3 M8 顺带补齐（已验证 / 推导）
+
+- **R2 `ef_react_r2`**（表 10 双输出：液化息壤×1 + 污水×1 → 壤晶废液×1 + 惰性壤晶废液×1，2s，`ef_t_wuling1`、`derived`）：M4 遗漏此条导致壤晶线整条（壤晶 / 壤晶废液 / 惰性壤晶废液 / 重息壤 / 液化重息壤 / 赫铜装备原件）在闭包中不可达，M8 补上。
+- **武陵药剂线 4 条**（wiki 原文 10s，6/min，`verified`）：`ef_pack_drink_grass` 锦草软饮（铁制零件×10 + 蓝铁瓶·锦草溶液×5 → `ef_food_bottled_food_4`）、`ef_pack_inject_grass` 芽针针剂（铁制零件×10 + 蓝铁瓶·芽针溶液×5 → `ef_food_bottled_rec_hp_4`）挂 `ef_t_fill`；优质款 `ef_pack_drink_grass_2` / `ef_pack_inject_grass_2`（赤铜零件×10 + 赤铜瓶·溶液×5 → `_5`）挂 `ef_t_wuling2`。
+- **高容武陵电池** `ef_pack_wuling_high_battery`（衡息壤×5 + 致密源石粉末×20 → `ef_wuling_high_battery`×1，10s，`derived`，挂 `ef_t_wuling3`）：原料衡息壤属 1.5 明晦线，当前不可达（见 §7.4）。
+- **赤铜耐压罐** `ef_shape_copper_jar`（赤铜块×2 + 惰气×1 → `ef_copper_jar`×1，2s，`verified`，挂 `ef_t_gas`）。
+- **变种粉末 2 条** `ef_crush_grass_spc_1` / `ef_crush_grass_spc_2`（蓬茸锦草→蓬茸锦草粉末、荆刺芽针→荆刺芽针粉末，1:2，`derived`，挂 `ef_t_plant`）：P1 混天配方 `ef_simple_07` / `ef_simple_09` 的输入，补上后 P1 可达。
+- **拆解机 24 条** `ef_dismantle_<瓶>_<液>`（满瓶×1 → 空瓶×1 + 内容液×1，2s，`derived`，挂 `ef_t_fill`，与 24 条液体灌装配方对称）：与表 9「任意满瓶×1 → 空瓶×1 + 内容液×1，2s ✅」一致；只读输出空瓶 + 液体，不新增订单物品池条目（空瓶早已由塑形机产出、液体非 solid）。
+
+### 7.4 unreachable-pending（§8.1 第 2 条：已声明未可达清单，M8 收尾定稿）
+
+闭包可达性（开局物资 + 区域节点/聚集区/野采 + 全部已开放科技与配方，含 73 条混天）实测下的未可达物品，**共 73 项：P1 1 项 + P2 72 项**。以下清单与 `src/eforge/audit.test.ts` 第 13 条（M8 · `unreachable-pending` 双向校验）逐项一致，任一侧增删都会失败。
+
+- **P1（1 项）**
+  - `ef_wuling_high_battery` 高容武陵电池：配方 `ef_pack_wuling_high_battery` 已声明并挂 `ef_t_wuling3`，但输入 `ef_xiranite_enr_heng`（衡息壤）属 1.5 明晦线，本里程碑只能 P2 占位。
+  - 注：`ef_copper_jar` 赤铜耐压罐由 `ef_shape_copper_jar` 产出，在 `ef_t_gas` 闭包中可达，**不计入**。
+
+- **P2 · 农场线（28 项）**：`ef_t_agri` 已开放，但 9 种作物的**种子只能由作物采种产出、作物只能由种子种植产出**，形成互锁闭环，缺少外部初始来源（世界掉落 / 商店 / 开局物资），故整条农场线在闭包中不可达。
+  - 作物与种子 18 项：`ef_corp_potato_1` / `ef_corp_potato_seed_1`、`ef_corp_tomato_1` / `ef_corp_tomato_seed_1`、`ef_corp_cabbage_1` / `ef_corp_cabbage_seed_1`、`ef_corp_sugarcane_1` / `ef_corp_sugarcane_seed_1`、`ef_corp_bean_1` / `ef_corp_bean_seed_1`、`ef_corp_mushroom_1` / `ef_corp_mushroom_seed_1`、`ef_corp_strawberry_1` / `ef_corp_strawberry_seed_1`、`ef_corp_whitegourd_1` / `ef_corp_whitegourd_seed_1`、`ef_corp_canolaflower_1` / `ef_corp_canolaflower_seed_1`。
+  - 副产与副产粉末 4 项：`ef_byproduct_potato_1`、`ef_byproduct_potato_moss_1`、`ef_byproduct_bean_1`、`ef_byproduct_bean_moss_1`。
+  - 下游中间体 5 项：`ef_ingredient_starch_1`（淀粉）、`ef_ingredient_sugar_1`（砂糖）、`ef_ingredient_oil_1`（菜籽油）、`ef_ranch_fodder_1`（饱食饲料）、`ef_ranch_fodder_2`（双效饱食饲料）。
+  - 配方未公开 1 项：`ef_ingredient_130spice`（一百三十香，岛厂，不造配方）。
+  - **补 P2 的方式**：给 9 种种子（或作物）加一个开局/野采/商店来源即可整条闭合；属数据补齐，不改代码逻辑。
+
+- **P2 · 1.5 阵列 / 明晦 / 气体产物（24 项）**：整条链依赖明晦炉与分影明晦炉的**真实配比**（`ef_magic1_ming` / `ef_magic2_hui` 等现为 minimal 占位 1:1），占位配方自洽但缺外部入口（`ef_xiranite_ming` 需息壤粉末，其下游产物又反过来依赖明晦线）。
+  - 明晦 / 赤铜变体 10 项：`ef_copper_ming`、`ef_copper_hui`、`ef_copper_enr_heng`、`ef_copper_bright`、`ef_copper_xiranite_ming`、`ef_copper_xiranite_hui`、`ef_copper_bright_cube`、`ef_copper_enr2_cmpt`、`ef_copper_ming_cmpt`、`ef_copper_hui_cmpt`。
+  - 赤铜亮系零件 1 项：`ef_copper_bright_cmpt`。
+  - 息壤系 5 项：`ef_xiranite_enr_heng`（衡息壤）、`ef_xiranite_lowpoly`（低聚息壤）、`ef_muck_xiranite_1`、`ef_muck_xiranite_2`、`ef_muck_xiranite_3`。
+  - 气体产物 7 项：`ef_gas_copper_enr`、`ef_gas_copper_enr2`、`ef_gas_copper_enr_heng`、`ef_gas_xiranite_enr_heng`、`ef_gas_copper_bright_turbid`、`ef_gas_copper_bright_clear`、`ef_filter_core`。
+  - 其他 2 项：`ef_equip_script_4_3`（装备原件 4-3，配方未公开）、`ef_wuling_high_battery` 已在 P1 列出（此处不重复计数）。
+
+- **P2 · 非生物野获 7 项**：`ef_drop_ethillu_1`、`ef_drop_jzmonk_1`、`ef_drop_klbuds_1`、`ef_drop_lbmob_1`、`ef_drop_lbshamman_1`、`ef_drop_lbshield_1`、`ef_drop_mushbug_1`。这些是 `EFORGE_NON_FAUNA_DROP_IDS`（非生物掉落），当前无产出配方也无野采点，仅作为混天食品配方的输入占位。
+
+- **P2 · 混天食品 13 项**：`ef_food_agmelee_1_moss_1_lbmob_1_1`、`ef_food_agrange_1_lbshamman_bottled_1`、`ef_food_agrange_1_moss_2_lbmob_1_1`、`ef_food_ethillu_1_wgslime_1_wgthorns_1_1`、`ef_food_jzmonk_1_hsmob_1_1`、`ef_food_jzmonk_1_mushbug_spmushroom1_1`、`ef_food_klbuds_1_hsfly_1_1`、`ef_food_lbmob_1_dog_1_moss_1_1`、`ef_food_lbmob_1_lbshamman_1_sp_1_1`、`ef_food_lbmob_1_moss_2_bottled_1`、`ef_food_lbshamman_1_agmelee_1_1`、`ef_food_lbshield_1_slimeml_1_dog_1_1`、`ef_food_wgthorns_1_mushbug_spmushroom1_1`。均为 73 条混天配方中依赖上面 7 项非生物掉落（`EFORGE_PENDING_SOURCE_INPUTS`）的成品，输入不可达 → 成品不可达。
+
+- **统计口径**：73 = 1（P1）+ 28（农场）+ 24（阵列/明晦/气体）+ 7（非生物野获）+ 13（混天食品）。审计断言按 tier 分组：`P1 恰为 ["ef_wuling_high_battery"]`，`P2 恰为 72 项且与本节常量列表（`src/eforge/unreachablePending.ts`）逐项相等`。
+
+### 7.5 科技解锁口径（M8）
+
+- 20 个科技节点全部解除 `planned`（`data-planned="true"` 清零）：`ef_t_wuling3`、`ef_t_dismantle`、`ef_t_gas`、`ef_t_array`、`ef_t_agri`、`ef_t_module`、`ef_t_outpost` 均已可研。
+- `ef_t_dismantle` 解锁项 `["ef_dismantler", "ef_tank"]`；**口径**：拆解机建筑 `requiredTechId` 仍是 `ef_t_fill`、拆解配方也挂 `ef_t_fill`，本节点只负责储液罐 `ef_tank` 的门槛与反向索引（改了拆解机门槛会破 `pipes.test.ts` 的 `ef_t_fill` 语义）。
+- `ef_t_module` `unlocks: []`：无实体/配方解锁项，仅放开采集站 / 矿机 `moduleOn` 开关（`src/game/eforge/flags.ts` 的 `isEforgeExtractorModuleAllowed` 在子块 6 接线）；审计需接受空 unlocks。
+- `ef_t_wuling2.unlocks` 去掉了 `ef_winder_copper`（迁入 `ef_t_wuling3`）与 `ef_tank`（归 `ef_t_dismantle`），避免重复与错配；`ef_t_wuling3` 也去掉了重复的 `ef_parts_copper` / `ef_shape_copper_bottle`（其配方 `requiredTechId` 仍是 `ef_t_wuling2`，不改归属）。
+- `ef_t_outpost` 解锁 `["ef_relay_x", "ef_pole_x"]`（前哨槽位 ×2 / 基地↔基地链接由逻辑层绑定，见子块 1 决策）。
+
+
+## 8. M8 追加（地热并网 + 多基地，子块 4）
+
+- **地热并网注入 300 kW ⚠️ 占位**：`ef_geothermal` 规则 `powerInjectionKw: 300`（§4.2.4 上限值，社区/wiki 未公布精确值）；单条并网电力线注入封顶 `min(300, 档位容量)`（Mk.I 100 / Mk.II 300 / Mk.III 600），多条并网链接按链接 id 升序分配剩余注入。地热站不产出物品、不需物流干线，启用且接有启用的电力线即「并网中」。
+- **`geothermalGenerationKw` 口径**：`power.ts` 回显主电网（`primaryNetwork`）的 `importSupplyKw`；多电网分量下非主网络不享受并网注入（与外送链接同口径）。
+- **`ef_t_outpost` 槽位裁决（修订子块 1 计划）**：`completeTechnology` 完成 `ef_t_outpost` 时保底 `unlockedBaseSlots = max(当前, 2)`（前哨一号）；前哨二号仍需地区等级 L3 或商店 `shop_outpost_base`；`getEforgeBaseSlotMax(state)` 仅作展示上限（`ef_t_outpost` 完成至少 2）；`isEforgeBaseSlotUnlocked` 与 `getEforgeBaseLockReason`（「未解锁：需前哨基地」）不改，以免破坏大量直接注入 `unlockedBaseSlots: 2` 的既有测试。
+- **多基地引擎范围**：单核 `simulateStep` 只遍历已解锁基地槽位并跳过无实体基地；`advanceSimulationSessionMulticore` 仍按 `PLANET_LIST` 全量派发（子块 7 性能硬化再评估）。
+
+## 9. M8 追加（基地↔基地链接，子块 5）
+
+- **出港缓冲容量 50（`outputBufferPerSlot`）**：取自 §4.2.5 表「出港缓冲 1 槽 ≤ 50」的规则值（`content/region.ts` `gate.outputBufferPerSlot: 50`），非占位；实际搬运档位沿用 `linkTiers.logistics`（120 / 240 / 480 件/分）。
+- **基地↔基地电力线口径**：不占接入港；目标缺口 = 本地 `demandKw − generationKw`（含本地地热并网、不含其它基地线），单遍无环；源基地作为优先级 3 外送负载与 3 级设备共享供电比例；注入走目标 `importSupplyKw`（仅主电网消费）；`geothermalGenerationKw` 回显含基地↔基地注入。
+- **口径已统一（修遗留完成）**：传送带向接入港输入口送货，原按实体 `inputCapacity`（200）放行、实际只能装 1 槽 ≤50 件，多送静默丢失；同时 `transferLogisticsBuffers` 会把 `inputs` 立刻搬进 `outputs`，出港缓冲永远读不到货。现改为：`staticBeltTargetInputCapacity` 对 gate 返回 `undefined`（走 `targetFreeCapacity` 逐物品判定）、gate 分支用 `getGateOutFreeCapacityForItem`（出港缓冲）、新增 `remainingInputCapacity` 统一四处手动搬运、`transferLogisticsBuffers` 排除 gate、`getAcceptedInputs` 按出港缓冲槽内物品（空槽 accepts any）。**前后值：路由容量 200 → 1 槽 ≤50；`getAcceptedInputs` 由 `outputs` 物品 → 槽内物品/全物品。** 回归见 PROGRESS「M8 · 修遗留」。
+- **`ef_gate` 建筑描述**（`content/buildings.ts`）已补出港缓冲说明：「入港缓冲 4 槽×50（4 个输出口可接传送带拉货），出港缓冲 1 槽 ≤50（用传送带送入，供基地↔基地干线调拨）」。
+
+## 10. M8 追加（电驱模块，子块 6）
+
+- **`ef_t_module` 的 `unlocks: []`**：非占位缺失。该科技节点只放开采集站 `moduleOn` 开关（+50% 产出、耗电 ×2），不新增设备或配方，`unlocks` 为空是设计口径。
+- **解锁双路径**：`ef_t_module` 科技完成 **或** 据点商店 `shop_drive_module`（30 券）购买 `eforge.modules.drive_module`。后者是跳过科技的提前获得路径，两条并存、互不排斥。
+- **×2 耗电 / ×1.5 产出**为 M2 起既有实现（`getSiteExtractorDemandKw` / 读模型 `moduleMultiplier`），子块 6 只补门控与 UI 泛化，数值口径未改。
+- **未覆盖**：基地内生产设备（`ef_smelter` / `ef_crusher` 等）没有电驱开关；交接 §5 第 6 条也未要求，若后续要做「设备电驱」需另立耗电/产出口径。
+
+## 11. M8 追加（性能基线，子块 7）
+
+- **不是占位，是口径说明**：本节记录性能基线的规模偏差与未采集项，避免后续误把「夹具没到交接字面规模」当成偷工。
+- **档 B 规模硬上限**：交接 §7.1 写「200 采集站 / 60 物流干线 / 40 电力线」，实际取 26 / 34 / 26。原因是区域可建站节点只有 **30 个**（22 资源 + 6 生物 + 2 地热），且每节点仅 1 座采集站。交接的「200 采集站」实为掉落表条目数口径（同 `fauna.test.ts` F9 的「200 采集站条目」），不是可建站数。**若后续区域节点扩容，需重新采集并复核 §7.1 的 0.5 ms 阈值**（26 站实测 0.2235 ms/步，线性外推 200 站约 1.7 ms/步）。
+- **档 A 在途物品 800 → 600**：每条带子给 1 件在途即带子数上限；档 A 只有 600 带，凑不到 800。属夹具构造口径，不影响推进成本测量。
+- **未采集的性能项（M9 补）**：渲染 rAF / 切基地耗时 / 帧率 / 冷启动 / 新局进入 / 档 B 存档写读 / 稳态 RSS / 包体 zip。均依赖打包产物或浏览器采样，Node 侧 `advanceSimulation` 通道测不到。已列 `docs/eforge/perf.md` §4。
+- **`powerInjectionKw: 300` 仍是占位**（见 §8），性能夹具按该值构造地热并网，若数值变更需同步 `perf.md` 的电力口径说明。
+- **`ef_rebuild_port` kind `station`**、`ef_relay_x` / `ef_pole_x` 半径近似（见 §3）在性能夹具中未单独建模（不参与热路径），不构成基线偏差来源。

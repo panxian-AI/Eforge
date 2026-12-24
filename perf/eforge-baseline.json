@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2026-12-24T17:58:01.066Z",
+  "platform": "win32-x64",
+  "node": "v22.23.4",
+  "thresholds": {
+    "A": {
+      "meanMs": 25,
+      "p95Ms": 40,
+      "regionMeanMs": 0.5
+    },
+    "B": {
+      "meanMs": 35,
+      "p95Ms": 55,
+      "regionMeanMs": 0.5
+    }
+  },
+  "samples": [
+    {
+      "kind": "eforge-bench",
+      "profile": "A",
+      "steps": 600,
+      "meanMs": 3.947,
+      "p50Ms": 3.653,
+      "p95Ms": 5.122,
+      "maxMs": 6.169,
+      "totalMs": 2371.2,
+      "regionMeanMs": 0.0035,
+      "regionP95Ms": 0.0048,
+      "powerDemandMeanMs": 0.0018,
+      "regionPhaseMeanMs": 0.0017,
+      "entityCount": 387,
+      "beltCount": 600,
+      "extractorCount": 0,
+      "linkCount": 0
+    },
+    {
+      "kind": "eforge-bench",
+      "profile": "B",
+      "steps": 600,
+      "meanMs": 5.999,
+      "p50Ms": 5.578,
+      "p95Ms": 8.382,
+      "maxMs": 9.545,
+      "totalMs": 3752.3,
+      "regionMeanMs": 0.2539,
+      "regionP95Ms": 0.2944,
+      "powerDemandMeanMs": 0.0304,
+      "regionPhaseMeanMs": 0.2235,
+      "entityCount": 525,
+      "beltCount": 840,
+      "extractorCount": 26,
+      "linkCount": 60
+    }
+  ]
+}

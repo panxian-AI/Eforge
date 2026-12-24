@@ -32,6 +32,7 @@ const requiredFiles = [
   "scripts/gen-items.mts",
   "tests/eforge/m4-huntian-flow.spec.ts",
   "tests/eforge/fixtures/m4-huntian-save.json",
+  "tests/eforge/fixtures/m8-module-unlocked-save.json",
   "docs/eforge/sources.md",
   "docs/eforge/placeholder-list.md",
   "src/game/eforge/flags.ts",
@@ -59,6 +60,15 @@ const requiredFiles = [
   "src/components/eforge/BriefingPanel.tsx",
   "src/components/eforge/OutpostPanel.tsx",
   "src/components/eforge/EforgeOnboarding.tsx",
+  "src/game/eforge/gates.test.ts",
+  "src/game/eforge/module.test.ts",
+  "src/game/eforge/m8-demo.test.ts",
+  "src/eforge/unreachablePending.ts",
+  "src/game/eforge/perfFixture.ts",
+  "src/game/eforge/perfBenchmark.test.ts",
+  "scripts/bench-eforge.mjs",
+  "perf/eforge-baseline.json",
+  "docs/eforge/perf.md",
 ];
 for (const file of requiredFiles) if (!existsSync(join(root, file))) fail(`缺少必需文件：${file}`);
 

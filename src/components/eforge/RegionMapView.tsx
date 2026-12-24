@@ -38,9 +38,9 @@ const RESOURCE_COLORS: Record<string, string> = {
   ef_blueiron_ore: "#6f9fd8",
   ef_copper_ore: "#c97a4a",
   ef_water: "#5fb6e8",
-  ef_precip_acid: "#9ad15a",
-  ef_inert_gas: "#a7b6c8",
-  ef_xirang_gas: "#d8b86a",
+  ef_liquid_acid: "#9ad15a",
+  ef_gas_inert: "#a7b6c8",
+  ef_gas_xiranite: "#d8b86a",
 };
 
 /** 生物聚集区生态色（§4.2.8）：fang 褐、swarm 黄绿、shoal 蓝、herd 灰绿（ink/aroma 为 P2 预留）。 */
@@ -168,7 +168,7 @@ export function RegionMapView({ state, onClose, onEnterBase, onCommit, onNotice,
   const worldHeight = heightTiles * TILE;
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [view, setView] = useState({ zoom: 1, panX: 0, panY: 0 });
-  const [linkDialog, setLinkDialog] = useState<{ kind: "logistics" | "power"; siteId: string } | null>(null);
+  const [linkDialog, setLinkDialog] = useState<{ kind: "logistics" | "power"; siteId?: string; fromBaseSlot?: RegionBaseSlot } | null>(null);
   const [storageSlot, setStorageSlot] = useState<RegionBaseSlot>("home");
   const [foragePanelOpen, setForagePanelOpen] = useState(false);
   const [forageFocusSpecies, setForageFocusSpecies] = useState<string | null>(null);
@@ -782,6 +782,7 @@ export function RegionMapView({ state, onClose, onEnterBase, onCommit, onNotice,
           state={state}
           kind={linkDialog.kind}
           siteId={linkDialog.siteId}
+          fromBaseSlot={linkDialog.fromBaseSlot}
           onClose={() => setLinkDialog(null)}
           onCommit={onCommit}
           onNotice={onNotice}

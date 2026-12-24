@@ -52,6 +52,10 @@ const EFORGE_POWER_RULES: NonNullable<EforgeRules["power"]> = {
     { buildingId: "ef_heatpool", linkRadius: 100, coverRadius: 0, fuelGenerator: true },
     { buildingId: "ef_relay", linkRadius: 100, coverRadius: 0 },
     { buildingId: "ef_pole", linkRadius: 50, coverRadius: 12 },
+    // M8 · 表 C 增量（息壤电力网，P1）：中继器 80 格内自动连接、供电桩覆盖 30 格（当前规则只有 linkRadius/coverRadius，
+    // 「自动连接」语义按最大连线半径近似：息壤中继器 80/8、息壤供电桩 80/30），⚠️ 占位待 M10 细化。
+    { buildingId: "ef_relay_x", linkRadius: 80, coverRadius: 8 },
+    { buildingId: "ef_pole_x", linkRadius: 80, coverRadius: 30 },
   ],
   // §4.7 表 11 热能池燃料（效率 100%）：热值 = kW × 60 ÷ 每分钟消耗。
   fuels: [
@@ -226,8 +230,20 @@ export function buildEforgeManifest(): ContentPackManifest {
       group: technology.group,
     })),
     // 配方域隔离（P1-B）：仅 ef_huntian 允许 misc 域；工业机器缺省 industry。
+    // M8 白名单：每个新增 chemical 设备都显式列出自己的配方（policy 一旦存在即完全覆盖 family 匹配，
+    // 不加 policy 会按 family: "chemical" 继承其它设备全部配方，审计与 UI 都会串）。
     recipePolicies: [
       { buildingId: "ef_huntian", recipeIds: EFORGE_HUNTIAN_RECIPES.map((recipe) => recipe.id), domain: "misc" },
+      { buildingId: "ef_purifier", recipeIds: ["ef_purify_copper"] },
+      // 反应池与扩容反应池共用表 10 全表（R1/R3/R4–R11），不复制配方行。
+      { buildingId: "ef_reactor", recipeIds: ["ef_react_r1", "ef_react_r3", "ef_react_r4", "ef_react_r5", "ef_react_r6", "ef_react_r7", "ef_react_r8", "ef_react_r9", "ef_react_r10", "ef_react_r11"] },
+      { buildingId: "ef_reactor_lg", recipeIds: ["ef_react_r1", "ef_react_r3", "ef_react_r4", "ef_react_r5", "ef_react_r6", "ef_react_r7", "ef_react_r8", "ef_react_r9", "ef_react_r10", "ef_react_r11"] },
+      { buildingId: "ef_conv_sg", recipeIds: ["ef_conv_sg_to_xiranite", "ef_conv_sg_to_gas"] },
+      { buildingId: "ef_gas_reactor", recipeIds: ["ef_react_gas_steam", "ef_react_gas_xiranite_enr", "ef_react_gas_copper"] },
+      { buildingId: "ef_waste", recipeIds: ["ef_waste_sewage"] },
+      { buildingId: "ef_balance", recipeIds: ["ef_balance_heng"] },
+      { buildingId: "ef_magic1", recipeIds: ["ef_magic1_ming"] },
+      { buildingId: "ef_magic2", recipeIds: ["ef_magic2_hui"] },
     ],
     belts: [],
     beltOverrides: [

@@ -44,7 +44,9 @@ export type EforgeHintCode =
   | "extractor_no_power"
   | "link_full"
   | "gate_buffer_full"
-  | "no_free_gate";
+  | "no_free_gate"
+  | "gate_out_buffer_full"
+  | "base_link_no_source";
 
 export interface EforgeHint {
   code: EforgeHintCode;
@@ -76,6 +78,8 @@ const HINT_ORDER: EforgeHintCode[] = [
   "link_full",
   "gate_buffer_full",
   "no_free_gate",
+  "gate_out_buffer_full",
+  "base_link_no_source",
 ];
 
 const HINT_TITLES: Record<EforgeHintCode, string> = {
@@ -88,6 +92,8 @@ const HINT_TITLES: Record<EforgeHintCode, string> = {
   link_full: "干线已满",
   gate_buffer_full: "接入港缓冲满",
   no_free_gate: "无空闲接入港",
+  gate_out_buffer_full: "出港缓冲满",
+  base_link_no_source: "基地干线停机",
 };
 
 /* ────────────────────────── 小工具 ────────────────────────── */
@@ -340,6 +346,21 @@ export function collectEforgeHints(state: GameState, options: { planetId?: Plane
           baseSlot: base.slot,
         }, `${gate.entityId}`);
       }
+      // 出港缓冲（基地↔基地调拨的源端）满：只有被基地↔基地干线引用时才提示，避免误报。
+      if (gate.outFull) {
+        const linked = base.baseLinks.find((entry) => entry.link.kind === "logistics" && entry.sourceGateId === gate.entityId);
+        const outItemId = gate.outBuffer[0]?.itemId;
+        push({
+          code: "gate_out_buffer_full",
+          severity: "warning",
+          title: HINT_TITLES.gate_out_buffer_full,
+          message: `出港缓冲已满：${base.name}的接入港${outItemId ? `（${itemName(outItemId)}）` : ""}已达上限，基地↔基地干线暂停；在基地内用传送带把货物送走，或停用该调拨。`,
+          gateId: gate.entityId,
+          baseSlot: base.slot,
+          ...(linked ? { linkId: linked.link.id } : {}),
+          ...(outItemId ? { itemId: outItemId } : {}),
+        }, `${gate.entityId}`);
+      }
     }
     if (base.totalGates > 0 && base.freeGateCount === 0) {
       push({
@@ -349,6 +370,21 @@ export function collectEforgeHints(state: GameState, options: { planetId?: Plane
         message: `无空闲接入港：${base.name} 的 ${base.totalGates} 座接入港都已绑定；进入基地建造新的接入港后再回来绑定。`,
         baseSlot: base.slot,
       }, `${base.slot}`);
+    }
+    // 基地↔基地电力线：源基地供不上（有需求但注入为 0）。
+    for (const entry of base.baseLinks) {
+      if (entry.link.kind !== "power" || !entry.link.enabled || !entry.valid) continue;
+      if ((entry.demandKw ?? 0) <= EPSILON || (entry.injectionKw ?? 0) > EPSILON) continue;
+      if (entry.link.from.kind !== "base") continue;
+      if (entry.link.from.slot !== base.slot) continue;
+      push({
+        code: "base_link_no_source",
+        severity: "warning",
+        title: HINT_TITLES.base_link_no_source,
+        message: `基地电力线无出力：${base.name} 电网供电不足，无法向 ${endpointName(entry.link.to)} 注入（需求 ${Math.round(entry.demandKw ?? 0)} kW）；先在${base.name}补发电或降负载。`,
+        baseSlot: base.slot,
+        linkId: entry.link.id,
+      }, `${entry.link.id}`);
     }
   }
 
@@ -754,8 +790,43 @@ export function buildEforgeBriefing(
       demandKw: round(demandKw, 2),
     });
   }
-  links.sort((a, b) => (a.linkId < b.linkId ? -1 : a.linkId > b.linkId ? 1 : 0));
-  const bottlenecks = links.slice().sort((a, b) =>
+  // 基地↔基地（同一条链接挂在两端基地的 baseLinks 上，按 linkId 去重后只取一次）。
+  const seenBaseLinkIds = new Set<string>();
+  for (const entry of regionModel.bases.flatMap((base) => base.baseLinks)) {
+    const link = entry.link;
+    if (!link.enabled || seenBaseLinkIds.has(link.id)) continue;
+    seenBaseLinkIds.add(link.id);
+    if (link.kind === "logistics") {
+      links.push({
+        linkId: link.id,
+        kind: "logistics",
+        tierName: entry.tierName,
+        fromName: endpointName(link.from),
+        toName: endpointName(link.to),
+        ...(link.itemId ? { itemId: link.itemId, itemName: itemName(link.itemId) } : {}),
+        capacity: entry.capacity,
+        actual: round(entry.actual, 2),
+        utilization: round(Math.max(0, Math.min(1, entry.utilization)), 4),
+        blocked: entry.blocked,
+        unit: "件/分",
+      });
+      continue;
+    }
+    links.push({
+      linkId: link.id,
+      kind: "power",
+      tierName: entry.tierName,
+      fromName: endpointName(link.from),
+      toName: endpointName(link.to),
+      capacity: entry.capacity,
+      actual: round(entry.injectionKw ?? 0, 2),
+      utilization: round(Math.max(0, Math.min(1, entry.utilization)), 4),
+      blocked: entry.blocked,
+      unit: "kW",
+      demandKw: round(entry.demandKw ?? 0, 2),
+    });
+  }
+  links.sort((a, b) => (a.linkId < b.linkId ? -1 : a.linkId > b.linkId ? 1 : 0));  const bottlenecks = links.slice().sort((a, b) =>
     b.utilization - a.utilization ||
     b.capacity - a.capacity ||
     (a.linkId < b.linkId ? -1 : a.linkId > b.linkId ? 1 : 0));

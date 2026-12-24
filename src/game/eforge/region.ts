@@ -14,8 +14,19 @@ import type {
   RegionExtractorState,
   RegionLinkState,
 } from "../../eforge/types";
-import { getEforgeBaseSlotByPlanetId, getEforgeBaseSlots, getEforgeRules, isEforgeBaseSlotUnlocked } from "./flags";
-import { addItemsToGate, getGateFreeCapacityForItem, getGateInLinkId, getGateOutLinkId, isEforgeGate } from "./gates";
+import { getEforgeBaseSlotByPlanetId, getEforgeBaseSlots, getEforgeDriveModuleLockReason, getEforgeRules, isEforgeBaseSlotUnlocked, isEforgeDriveModuleUnlocked } from "./flags";
+import { getEforgePowerReadModel } from "./power";
+import {
+  addItemsToGate,
+  addItemsToGateOutBuffer,
+  getGateFreeCapacityForItem,
+  getGateInLinkId,
+  getGateOutBuffer,
+  getGateOutBufferItemId,
+  getGateOutLinkId,
+  isEforgeGate,
+  takeItemsFromGateOutBuffer,
+} from "./gates";
 
 /**
  * C10 · 区域图与资源链接一期（§4.2）。
@@ -404,6 +415,8 @@ export function setExtractorModule(state: GameState, siteId: string, enabled: bo
   if (!existing) return state;
   const rule = getRegionExtractorRule(existing.buildingId);
   if (!rule?.moduleAllowed) return state;
+  // M8：电驱模块需 `ef_t_module` 或据点商店 `drive_module` 解锁后才能开启（关闭不受限）。
+  if (enabled && !isEforgeDriveModuleUnlocked(state)) return state;
   if (Boolean(existing.moduleOn) === enabled) return state;
   const edit = beginRegionEdit(state);
   if (!edit) return state;
@@ -435,12 +448,34 @@ export interface RegionLinkPreview {
   gateId?: string;
 }
 
-function endpointBase(endpoint: RegionEndpoint): RegionBaseSlot | null {
-  return endpoint.kind === "base" ? endpoint.slot : null;
-}
-
 function endpointSiteId(endpoint: RegionEndpoint): string | null {
   return endpoint.kind === "site" ? endpoint.siteId : null;
+}
+
+function endpointNode(rules: EforgeRegionRules, endpoint: RegionEndpoint): EforgeRegionNodeRule | undefined {
+  if (endpoint.kind === "site") return rules.nodes.find((node) => node.id === endpoint.siteId);
+  return rules.nodes.find((node) => node.type === "base" && node.slot === endpoint.slot);
+}
+
+/** 接入港是否完全空闲（未绑定 inLinkId/outLinkId，也没有任何链接引用它）。 */
+function isGateFreeForLink(state: GameState, gate: FactoryEntity): boolean {
+  if (getGateInLinkId(gate) || getGateOutLinkId(gate)) return false;
+  return !state.eforge!.region.links.some((link) =>
+    (link.to.kind === "base" && link.to.gateId === gate.id) ||
+    (link.from.kind === "base" && link.from.gateId === gate.id));
+}
+
+function resolveGateForSlot(
+  state: GameState,
+  gateId: string | undefined,
+  slot: RegionBaseSlot,
+): { gate: FactoryEntity } | { reason: string } {
+  if (!gateId) return { reason: "请选择基地端的空闲接入港" };
+  const gate = state.entities.find((entity) => entity.id === gateId);
+  if (!gate || !isEforgeGate(gate) || gate.planetId !== getBaseSlotPlanetId(slot)) {
+    return { reason: "接入港不存在或不属于该基地" };
+  }
+  return { gate };
 }
 
 export function previewRegionLink(
@@ -463,11 +498,13 @@ export function previewRegionLink(
   if (!tierRule) return { ...fallback, reason: "链接档位不存在" };
   const baseEndpoint = request.from.kind === "base" ? request.from : request.to.kind === "base" ? request.to : null;
   const siteEndpoint = request.from.kind === "site" ? request.from : request.to.kind === "site" ? request.to : null;
+  const baseToBase = request.from.kind === "base" && request.to.kind === "base";
   const fundSlot: RegionBaseSlot = fundingSlot ?? baseEndpoint?.slot ?? "home";
   const cost = getRegionCostLines(state, fundSlot, tierRule.cost);
   const siteNode = siteEndpoint ? rules.nodes.find((node) => node.id === siteEndpoint.siteId) : undefined;
-  const baseNode = baseEndpoint ? rules.nodes.find((node) => node.type === "base" && node.slot === baseEndpoint.slot) : undefined;
-  const distanceTiles = siteNode && baseNode ? Math.hypot(siteNode.x - baseNode.x, siteNode.y - baseNode.y) : 0;
+  const fromNode = endpointNode(rules, request.from);
+  const toNode = endpointNode(rules, request.to);
+  const distanceTiles = fromNode && toNode ? Math.hypot(fromNode.x - toNode.x, fromNode.y - toNode.y) : 0;
   const tileSize = getEforgeRules()?.zone?.tileSize ?? 64;
   const basePreview: RegionLinkPreview = {
     ok: false,
@@ -482,6 +519,38 @@ export function previewRegionLink(
     return { ...basePreview, reason: `未解锁：需工业计划「${techName}」` };
   }
   if (!isEforgeBaseSlotUnlocked(state, getBaseSlotPlanetId(fundSlot))) return { ...basePreview, reason: "出资基地尚未解锁" };
+
+  // ── 基地 ↔ 基地（P1 调拨，§4.2.3） ──
+  if (baseToBase) {
+    const sourceSlot = request.from.kind === "base" ? request.from.slot : fundSlot;
+    const targetSlot = request.to.kind === "base" ? request.to.slot : fundSlot;
+    if (sourceSlot === targetSlot) return { ...basePreview, reason: "基地↔基地干线需连接两个不同的基地" };
+    if (!isEforgeBaseSlotUnlocked(state, getBaseSlotPlanetId(sourceSlot))) return { ...basePreview, reason: "源基地尚未解锁" };
+    if (!isEforgeBaseSlotUnlocked(state, getBaseSlotPlanetId(targetSlot))) return { ...basePreview, reason: "目标基地尚未解锁" };
+
+    if (request.kind === "power") {
+      // 基地↔基地电力线：不占接入港；源基地按外送负载（优先级 3）出力，目标基地按并网注入接收。
+      if (cost.some((line) => line.missing > 0)) return { ...basePreview, reason: `材料不足：${formatMissing(cost)}` };
+      return { ...basePreview, ok: true };
+    }
+
+    if (!request.itemId) return { ...basePreview, reason: "请选择基地↔基地调拨的物品" };
+    const sourceGateId = request.from.kind === "base" ? request.from.gateId : undefined;
+    const targetGateId = request.to.kind === "base" ? request.to.gateId : undefined;
+    if (!sourceGateId) return { ...basePreview, reason: "请选择源基地的出港接入港" };
+    if (!targetGateId) return { ...basePreview, reason: "请选择目标基地的入港接入港" };
+    if (sourceGateId === targetGateId) return { ...basePreview, reason: "源基地与目标基地不能共用同一座接入港" };
+    const sourceResolved = resolveGateForSlot(state, sourceGateId, sourceSlot);
+    if ("reason" in sourceResolved) return { ...basePreview, reason: "源基地接入港不存在或不属于该基地" };
+    const targetResolved = resolveGateForSlot(state, targetGateId, targetSlot);
+    if ("reason" in targetResolved) return { ...basePreview, reason: "目标基地接入港不存在或不属于该基地" };
+    if (!isGateFreeForLink(state, sourceResolved.gate) || !isGateFreeForLink(state, targetResolved.gate)) {
+      return { ...basePreview, reason: "该接入港已绑定物流干线，请选择其它空闲接入港", gateId: targetGateId };
+    }
+    if (cost.some((line) => line.missing > 0)) return { ...basePreview, reason: `材料不足：${formatMissing(cost)}`, gateId: targetGateId };
+    return { ...basePreview, ok: true, gateId: targetGateId };
+  }
+
   if (!baseEndpoint || !siteEndpoint) {
     return {
       ...basePreview,
@@ -556,10 +625,25 @@ export function createRegionLink(
   };
   if (request.kind === "logistics") {
     const siteId = endpointSiteId(request.from);
-    const node = siteId ? getRegionNode(siteId) : undefined;
-    link.itemId = request.itemId ?? node?.resource ?? "";
+    if (siteId) {
+      const node = getRegionNode(siteId);
+      link.itemId = request.itemId ?? node?.resource ?? "";
+    } else {
+      // 基地↔基地：物品由玩家手选（preview 已要求必填）。
+      link.itemId = request.itemId ?? "";
+    }
     link.acc = 0;
-    if (preview.gateId) {
+    if (request.from.kind === "base" && request.to.kind === "base") {
+      // 两端各占一个空闲接入港：源 gate 绑 outLinkId（出港），目标 gate 绑 inLinkId（入港）。
+      if (request.from.gateId) {
+        const sourceGate = cloneEntityInState(edit.next, request.from.gateId);
+        if (sourceGate) sourceGate.outLinkId = linkId;
+      }
+      if (request.to.gateId) {
+        const targetGate = cloneEntityInState(edit.next, request.to.gateId);
+        if (targetGate) targetGate.inLinkId = linkId;
+      }
+    } else if (preview.gateId) {
       const gate = cloneEntityInState(edit.next, preview.gateId);
       if (gate) gate.inLinkId = linkId;
     }
@@ -585,9 +669,14 @@ export function removeRegionLink(
   const edit = beginRegionEdit(state);
   if (!edit) return state;
   if (tierRule) applyBaseTrayDelta(edit.next, slot, costToDelta(tierRule.cost, 1));
-  if (link.kind === "logistics" && baseEndpoint?.gateId) {
-    const gate = cloneEntityInState(edit.next, baseEndpoint.gateId);
-    if (gate) {
+  if (link.kind === "logistics") {
+    // 解绑该链接引用的全部接入港（site↔base 仅目标 gate；base↔base 两端各一座）。
+    const gateIds = new Set<string>();
+    if (link.to.kind === "base" && link.to.gateId) gateIds.add(link.to.gateId);
+    if (link.from.kind === "base" && link.from.gateId) gateIds.add(link.from.gateId);
+    for (const gateId of gateIds) {
+      const gate = cloneEntityInState(edit.next, gateId);
+      if (!gate) continue;
       if (gate.inLinkId === linkId) delete gate.inLinkId;
       if (gate.outLinkId === linkId) delete gate.outLinkId;
     }
@@ -645,21 +734,71 @@ function resolvePowerLink(
 }
 
 /**
- * 基地阶段之前调用一次：汇总区域图对基地电网的外送/并网需求。
- * 每个资源点的采集站总需求按链接 id 顺序依次分配给各条外送电力线（每条封顶档位容量）。
+ * 地热发电站（§4.2.4）：启用且科技可用时经电力线并网注入基地电网。
+ * 返回该地热口的额定注入 kW（未建站 / 停用 / 科技未解锁为 0）。
  */
-export function preparePowerDemands(state: GameState): Map<PlanetId, EforgeRegionPowerDemand> {
-  const result = new Map<PlanetId, EforgeRegionPowerDemand>();
+export function getGeothermalInjectionKw(state: Pick<GameState, "eforge" | "research">, siteId: string): number {
+  const node = getRegionNode(siteId);
+  if (!node || node.type !== "geothermal" || !isRegionNodeUnlocked(state, node)) return 0;
+  const extractor = state.eforge?.region.extractors[siteId];
+  if (!extractor || !extractor.enabled) return 0;
+  const rule = getRegionExtractorRule(extractor.buildingId);
+  if (!rule || !extractorAcceptsNode(rule, node) || !isExtractorTechAvailable(state, rule)) return 0;
+  return Math.max(0, rule.powerInjectionKw ?? 0);
+}
+
+export interface EforgeBaseBasePowerAllocation {
+  linkId: string;
+  sourceSlot: RegionBaseSlot;
+  targetSlot: RegionBaseSlot;
+  sourcePlanetId: PlanetId;
+  targetPlanetId: PlanetId;
+  capacityKw: number;
+  /** 目标基地缺口决定的计划外送 kW（≤ 档位容量）。 */
+  demandKw: number;
+  /** 源基地电网按当前外送比例实际供给 kW（= demandKw × 源基地供电比例）。 */
+  injectionKw: number;
+}
+
+export interface EforgePowerLinkAllocations {
+  /** 每基地的电网耦合需求（外送负载 + 并网注入）。 */
+  demands: Map<PlanetId, EforgeRegionPowerDemand>;
+  /** 每条地热并网电力线本步的注入分配（供读模型展示；非地热/停用/无注入不在表内）。 */
+  geothermalLinks: Map<string, { basePlanetId: PlanetId; capacityKw: number; injectionKw: number }>;
+  /** 每条基地↔基地电力线本步的分配（供读模型展示；停用/无缺口不在表内）。 */
+  baseLinks: Map<string, EforgeBaseBasePowerAllocation>;
+}
+
+/**
+ * 汇总区域图对基地电网的耦合需求（纯函数、不落盘）。
+ * 外送：每个资源点的采集站总需求按链接 id 顺序依次分配给各条外送电力线（每条封顶档位容量）。
+ * 并网：地热发电站注入按链接 id 顺序依次分配到各条并网电力线（每条封顶 min(额定注入, 档位容量)）。
+ */
+export function allocateEforgePowerLinks(state: GameState): EforgePowerLinkAllocations {
+  const demands = new Map<PlanetId, EforgeRegionPowerDemand>();
+  const geothermalLinks = new Map<string, { basePlanetId: PlanetId; capacityKw: number; injectionKw: number }>();
+  const baseLinks = new Map<string, EforgeBaseBasePowerAllocation>();
   const rules = getEforgeRegionRules();
   const region = state.eforge?.region;
-  if (!rules || !region) return result;
+  if (!rules || !region) return { demands, geothermalLinks, baseLinks };
   const nodes = rules.nodes;
   const links = region.links
     .filter((link) => link.kind === "power" && link.enabled)
     .slice()
     .sort((a, b) => compareIds(a.id, b.id));
   const remainingBySite = new Map<string, number>();
+  const remainingInjectionBySite = new Map<string, number>();
+  const ensureDemand = (planetId: PlanetId): EforgeRegionPowerDemand => {
+    let entry = demands.get(planetId);
+    if (!entry) {
+      entry = { exportLinks: [], importSupplyKw: 0 };
+      demands.set(planetId, entry);
+    }
+    return entry;
+  };
   for (const link of links) {
+    // ── 基地↔基地电力线稍后统一结算（需要先汇总各地基本地外送/地热并网需求）──
+    if (link.from.kind === "base" && link.to.kind === "base") continue;
     const resolved = resolvePowerLink(link, nodes);
     if (!resolved) continue;
     if (!isRegionNodeUnlocked(state, resolved.siteNode)) continue;
@@ -667,6 +806,22 @@ export function preparePowerDemands(state: GameState): Map<PlanetId, EforgeRegio
     if (!isEforgeBaseSlotUnlocked(state, basePlanetId)) continue;
     const tierRule = getRegionLinkTierRule("power", link.tier);
     if (!tierRule) continue;
+
+    if (resolved.siteNode.type === "geothermal") {
+      // 并网注入：地热发电站不进入外送负载列表
+      let remainingInjection = remainingInjectionBySite.get(resolved.siteId);
+      if (remainingInjection === undefined) {
+        remainingInjection = getGeothermalInjectionKw(state, resolved.siteId);
+        remainingInjectionBySite.set(resolved.siteId, remainingInjection);
+      }
+      const injectionKw = Math.min(tierRule.capacity, Math.max(0, remainingInjection));
+      if (injectionKw <= EPSILON) continue;
+      remainingInjectionBySite.set(resolved.siteId, remainingInjection - injectionKw);
+      ensureDemand(basePlanetId).importSupplyKw += injectionKw;
+      geothermalLinks.set(link.id, { basePlanetId, capacityKw: tierRule.capacity, injectionKw });
+      continue;
+    }
+
     let remaining = remainingBySite.get(resolved.siteId);
     if (remaining === undefined) {
       remaining = getSiteExtractorDemandKw(state, resolved.siteId);
@@ -675,14 +830,75 @@ export function preparePowerDemands(state: GameState): Map<PlanetId, EforgeRegio
     const demandKw = Math.min(tierRule.capacity, Math.max(0, remaining));
     if (demandKw <= EPSILON) continue;
     remainingBySite.set(resolved.siteId, remaining - demandKw);
-    let entry = result.get(basePlanetId);
-    if (!entry) {
-      entry = { exportLinks: [], importSupplyKw: 0 };
-      result.set(basePlanetId, entry);
-    }
-    entry.exportLinks.push({ id: link.id, capacityKw: tierRule.capacity, demandKw });
+    ensureDemand(basePlanetId).exportLinks.push({ id: link.id, capacityKw: tierRule.capacity, demandKw });
   }
-  return result;
+
+  // ── 基地↔基地电力线（M8，§4.2.4「按并网/外送合并处理」）──
+  // 目标基地缺口先按「本地发电 + 本地地热并网 − 本地需求」算（不含其它基地线，避免链式环）；
+  // 源基地把本线当作优先级 3 外送负载（与采集站外送共享比例）。
+  for (const link of links) {
+    if (link.from.kind !== "base" || link.to.kind !== "base") continue;
+    const sourceSlot = link.from.slot;
+    const targetSlot = link.to.slot;
+    if (sourceSlot === targetSlot) continue;
+    const sourcePlanetId = getBaseSlotPlanetId(sourceSlot);
+    const targetPlanetId = getBaseSlotPlanetId(targetSlot);
+    if (!isEforgeBaseSlotUnlocked(state, sourcePlanetId) || !isEforgeBaseSlotUnlocked(state, targetPlanetId)) continue;
+    const tierRule = getRegionLinkTierRule("power", link.tier);
+    if (!tierRule || tierRule.capacity <= EPSILON) continue;
+    const capacityKw = tierRule.capacity;
+    const targetDeficitKw = computeBaseDeficitKw(state, targetPlanetId, demands.get(targetPlanetId));
+    const demandKw = Math.min(capacityKw, Math.max(0, targetDeficitKw));
+    // 目标基地无缺口（或链接停用）时不进表：读模型/简报不应出现 0 kW 的电力线行。
+    if (demandKw <= EPSILON) continue;
+    ensureDemand(sourcePlanetId).exportLinks.push({ id: link.id, capacityKw, demandKw });
+    baseLinks.set(link.id, {
+      linkId: link.id,
+      sourceSlot,
+      targetSlot,
+      sourcePlanetId,
+      targetPlanetId,
+      capacityKw,
+      demandKw,
+      injectionKw: 0,
+    });
+  }
+
+  // 回写：目标基地按并网注入（= 源基地实际外送 × 该链接供电比例）。
+  for (const link of links) {
+    const allocation = baseLinks.get(link.id);
+    if (!allocation) continue;
+    const sourceDemand = demands.get(allocation.sourcePlanetId);
+    const plan = getEforgePowerReadModel(state, allocation.sourcePlanetId, sourceDemand).plan;
+    const factor = Math.max(0, Math.min(1, plan.exportLinkFactorByLinkId.get(link.id) ?? 0));
+    const injectionKw = allocation.demandKw * factor;
+    allocation.injectionKw = injectionKw;
+    if (injectionKw > EPSILON) ensureDemand(allocation.targetPlanetId).importSupplyKw += injectionKw;
+  }
+  return { demands, geothermalLinks, baseLinks };
+}
+
+/**
+ * 某基地当前缺口 kW：本基地电网（内部发电 + 本地地热并网，不含基地↔基地输入）需求 − 发电。
+ * 供基地↔基地电力线决定目标侧并网需求；纯读，不落盘。
+ */
+function computeBaseDeficitKw(
+  state: GameState,
+  planetId: PlanetId,
+  baseDemand: EforgeRegionPowerDemand | undefined,
+): number {
+  const localDemand: EforgeRegionPowerDemand | undefined = baseDemand
+    ? { exportLinks: baseDemand.exportLinks, importSupplyKw: baseDemand.importSupplyKw }
+    : undefined;
+  const { plan } = getEforgePowerReadModel(state, planetId, localDemand);
+  return Math.max(0, plan.demandKw - plan.generationKw);
+}
+
+/**
+ * 基地阶段之前调用一次：汇总区域图对基地电网的外送/并网需求。
+ */
+export function preparePowerDemands(state: GameState): Map<PlanetId, EforgeRegionPowerDemand> {
+  return allocateEforgePowerLinks(state).demands;
 }
 
 /** 每个资源点的供电比例（0..1）：有效供电 = Σ 链接需求 × 该链接 supplyFactor。 */
@@ -739,6 +955,54 @@ export interface ResolvedRegionLogisticsLink {
   gate: FactoryEntity;
   itemId: string;
   tierRule: EforgeLinkTierRule;
+}
+
+export interface ResolvedBaseBaseLogisticsLink {
+  link: RegionLinkState;
+  sourceSlot: RegionBaseSlot;
+  targetSlot: RegionBaseSlot;
+  sourceGate: FactoryEntity;
+  targetGate: FactoryEntity;
+  itemId: string;
+  tierRule: EforgeLinkTierRule;
+}
+
+/**
+ * 基地↔基地物流干线解析（M8，§4.2.3 P1）：
+ * - `from` = 源基地 + 出港接入港（`outLinkId === link.id`）；`to` = 目标基地 + 入港接入港（`inLinkId === link.id`）。
+ * - 两端基地均已解锁、gate 真实存在且归属各自基地、物品非空。
+ */
+export function resolveBaseBaseLogisticsLink(state: GameState, link: RegionLinkState): ResolvedBaseBaseLogisticsLink | null {
+  const rules = getEforgeRegionRules();
+  if (!rules || !state.eforge || link.kind !== "logistics" || !link.enabled) return null;
+  const from = link.from;
+  const to = link.to;
+  if (from.kind !== "base" || to.kind !== "base") return null;
+  if (from.slot === to.slot) return null;
+  const sourcePlanetId = getBaseSlotPlanetId(from.slot);
+  const targetPlanetId = getBaseSlotPlanetId(to.slot);
+  if (!isEforgeBaseSlotUnlocked(state, sourcePlanetId) || !isEforgeBaseSlotUnlocked(state, targetPlanetId)) return null;
+  if (!from.gateId || !to.gateId || from.gateId === to.gateId) return null;
+  const sourceGate = state.entities.find((entity) => entity.id === from.gateId);
+  const targetGate = state.entities.find((entity) => entity.id === to.gateId);
+  if (!sourceGate || !targetGate || !isEforgeGate(sourceGate) || !isEforgeGate(targetGate)) return null;
+  if (sourceGate.planetId !== sourcePlanetId || targetGate.planetId !== targetPlanetId) return null;
+  if (getGateOutLinkId(sourceGate) !== link.id || getGateInLinkId(targetGate) !== link.id) return null;
+  const itemId = link.itemId;
+  if (!itemId || !ITEMS[itemId as keyof typeof ITEMS]) return null;
+  const tierRule = getRegionLinkTierRule("logistics", link.tier);
+  if (!tierRule) return null;
+  return { link, sourceSlot: from.slot, targetSlot: to.slot, sourceGate, targetGate, itemId, tierRule };
+}
+
+/** 是否基地↔基地物流干线（读模型 / 告警分支用）。 */
+export function isBaseBaseLogisticsLink(link: RegionLinkState): boolean {
+  return link.kind === "logistics" && link.from.kind === "base" && link.to.kind === "base";
+}
+
+/** 是否基地↔基地电力线。 */
+export function isBaseBasePowerLink(link: RegionLinkState): boolean {
+  return link.kind === "power" && link.from.kind === "base" && link.to.kind === "base";
 }
 
 export function resolveLogisticsLink(state: GameState, link: RegionLinkState): ResolvedRegionLogisticsLink | null {
@@ -806,7 +1070,8 @@ export function runRegionPhase(
     const rule = getRegionExtractorRule(extractor.buildingId);
     if (!rule || !extractorAcceptsNode(rule, node) || !isExtractorTechAvailable(state, rule)) continue;
     if (!extractor.enabled) continue;
-    if (node.type === "geothermal") continue; // 地热发电站并网在 M8 接入
+    // 地热发电站（M8）：不产出物品、不需要物流干线；注入功率由 preparePowerDemands 计入基地电网。
+    if (node.type === "geothermal") continue;
     if (!hasEnabledLogisticsFromSite(state, siteId)) continue;
     const demandKw = getSiteExtractorDemandKw(state, siteId);
     const factor = demandKw <= EPSILON ? 1 : (supplyFactors.get(siteId) ?? 0);
@@ -846,6 +1111,25 @@ export function runRegionPhase(
   const links = region.links.slice().sort((a, b) => compareIds(a.id, b.id));
   for (const link of links) {
     if (link.kind !== "logistics" || !link.enabled) continue;
+    if (isBaseBaseLogisticsLink(link)) {
+      // 基地↔基地调拨：源 gate 出港缓冲（inputs）→ 目标 gate 入港缓冲（outputs）。
+      const resolved = resolveBaseBaseLogisticsLink(state, link);
+      if (!resolved) continue;
+      const { sourceGate, targetGate, itemId, tierRule } = resolved;
+      const added = Math.round(tierRule.capacity * seconds * 1000 / 60);
+      let acc = Math.max(0, Math.floor(link.acc ?? 0)) + added;
+      const wanted = Math.floor(acc / 1000);
+      const available = Math.floor(Math.max(0, sourceGate.inputs[itemId as keyof typeof sourceGate.inputs] ?? 0));
+      const free = getGateFreeCapacityForItem(targetGate, itemId);
+      const moved = Math.min(wanted, available, free);
+      if (moved > 0) {
+        takeItemsFromGateOutBuffer(sourceGate, itemId, moved);
+        addItemsToGate(targetGate, itemId, moved);
+        acc -= moved * 1000;
+      }
+      link.acc = Math.min(acc, 999);
+      continue;
+    }
     const resolved = resolveLogisticsLink(state, link);
     if (!resolved) continue;
     const { extractor, gate, itemId, tierRule, siteNode } = resolved;

@@ -284,6 +284,7 @@ export function computeEforgePower(
   let connectedEntities = 0;
   let disconnectedEntities = 0;
   let generatorCount = 0;
+  let primaryImportSupplyKw = 0;
   const exportLinkFactorByLinkId = new Map<string, number>();
   for (const link of external?.exportLinks ?? []) exportLinkFactorByLinkId.set(link.id, 0);
 
@@ -308,6 +309,7 @@ export function computeEforgePower(
       ? external.exportLinks.reduce((sum, link) => sum + Math.min(link.capacityKw, link.demandKw), 0)
       : 0;
     const importSupply = ni === primaryNetwork && external ? Math.max(0, external.importSupplyKw) : 0;
+    if (ni === primaryNetwork) primaryImportSupplyKw = importSupply;
 
     // 恒定发电节点
     let constantGeneration = importSupply;
@@ -423,7 +425,8 @@ export function computeEforgePower(
     factor: totalDemand <= EPSILON ? 1 : totalSupplied / totalDemand,
     windGenerationKw: 0,
     solarGenerationKw: 0,
-    geothermalGenerationKw: 0,
+    // M8：地热并网注入经 EforgeRegionPowerDemand.importSupplyKw 折入 constantGeneration，在此回显
+    geothermalGenerationKw: round(primaryImportSupplyKw, 2),
     thermalGenerationKw: totalThermal,
     fusionGenerationKw: 0,
     artificialStarGenerationKw: 0,

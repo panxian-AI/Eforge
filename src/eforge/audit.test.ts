@@ -16,6 +16,15 @@ import {
   EFORGE_FORAGE_SPOTS,
 } from "./content/region";
 import { validateContentPack } from "../game/mods";
+import {
+  EFORGE_UNREACHABLE_PENDING_ALL,
+  EFORGE_UNREACHABLE_PENDING_P1,
+  EFORGE_UNREACHABLE_PENDING_P2,
+  EFORGE_UNREACHABLE_PENDING_P2_ARRAY,
+  EFORGE_UNREACHABLE_PENDING_P2_DROP,
+  EFORGE_UNREACHABLE_PENDING_P2_FARM,
+  EFORGE_UNREACHABLE_PENDING_P2_FOOD,
+} from "./unreachablePending";
 
 const root = process.cwd();
 const json: any = JSON.parse(readFileSync(join(root, "docs/data/recipes.json"), "utf8"));
@@ -127,8 +136,8 @@ describe("§8.1 内容审计（每次扩数据必绿）", () => {
   it("3. 设备白名单：配方与 recipePolicies / family 一致；每台生产设备至少有 1 条可解锁配方", () => {
     const manifest = buildEforgeManifest();
     const policies = new Map((manifest.recipePolicies ?? []).map((p) => [p.buildingId, new Set(p.recipeIds)]));
-    // 仅 ef_huntian 允许 misc 域
-    expect([...policies.keys()]).toEqual(["ef_huntian"]);
+    // 仅 ef_huntian 允许 misc 域；其余 policy 是 industry 白名单（M8：提纯机只做提纯配方、反应池与扩容反应池只做表 10 反应配方）
+    expect([...(manifest.recipePolicies ?? [])].filter((p) => p.domain === "misc").map((p) => p.buildingId)).toEqual(["ef_huntian"]);
     expect(manifest.recipePolicies![0].domain).toBe("misc");
     for (const recipe of EFORGE_HUNTIAN_RECIPES) {
       expect(policies.get("ef_huntian")!.has(recipe.id)).toBe(true);
@@ -141,7 +150,9 @@ describe("§8.1 内容审计（每次扩数据必绿）", () => {
     const functional = new Set(["ef_core", "ef_secondary_core", "ef_heatpool", "ef_relay", "ef_pole", "ef_gate", "ef_miner", "ef_miner2", "ef_miner_water", "ef_portable_miner", "ef_pump", "ef_geothermal", "ef_dismantler"]);
     for (const b of EFORGE_BUILDINGS) {
       if (b.kind !== "machine" || functional.has(b.id)) continue;
-      const count = EFORGE_ALL_RECIPES.filter((r) => r.buildingId === b.id).length;
+      // M8 追加：扩容反应池等多端口设备通过 recipePolicies 共用同族配方（不复制配方行），
+      // 因此「可解锁配方数」= 直接归属该 buildingId 的配方 ∪ policy 白名单内的配方。
+      const count = EFORGE_ALL_RECIPES.filter((r) => r.buildingId === b.id || policies.get(b.id)?.has(r.id)).length;
       expect(count, `设备 ${b.id} 缺少配方`).toBeGreaterThan(0);
     }
   });
@@ -211,7 +222,17 @@ describe("§8.1 内容审计（每次扩数据必绿）", () => {
     expect(EFORGE_FORAGE_SPOTS).toHaveLength(56);
     expect(EFORGE_FORAGE_SPOTS.every((spot) => !nodes.some((n) => n.id === spot.id))).toBe(true);
     for (const node of nodes.filter((n) => n.type === "resource")) {
+      // M8 追加：节点 resource 必须是真实物品 id（历史上 ef_precip_acid / ef_inert_gas / ef_xirang_gas
+      // 三个悬空 id 因为第 7 条只做"自洽匹配"而漏检，采集站产出会变成不存在的物品）。
+      expect(allItemIds.has(node.resource!), `节点 ${node.id} 的 resource ${node.resource} 不是物品 id`).toBe(true);
       expect(EFORGE_REGION_RULES.extractors.some((e) => e.accepts.some((a) => a.nodeType === "resource" && a.resource === node.resource))).toBe(true);
+    }
+    // M8 追加：采集站 accepts.resource 同样必须是真实物品 id
+    for (const extractor of EFORGE_REGION_RULES.extractors) {
+      for (const accept of extractor.accepts) {
+        if (accept.nodeType !== "resource" || !accept.resource) continue;
+        expect(allItemIds.has(accept.resource), `采集站 ${extractor.buildingId} 的 accepts.resource ${accept.resource} 不是物品 id`).toBe(true);
+      }
     }
     for (const node of nodes.filter((n) => n.type === "creature")) {
       expect(EFORGE_CREATURE_ZONES[node.id]).toBeDefined();
@@ -383,5 +404,93 @@ describe("§8.1 内容审计（每次扩数据必绿）", () => {
     expect(sourcesDoc).toContain("ef_smelt_copper_nugget");
     expect(sourcesDoc).toContain("ef_smelt_burnt_copper");
     expect(placeholderList).toContain("ef_gas_spreader");
+  });
+
+  it("13. M8 · unreachable-pending 双向校验：闭包实测不可达集合 = 登记清单（P1 1 项 + P2 72 项）", () => {
+    const reachable = closureReachable(allTechIds);
+    const unreachable = EFORGE_ALL_ITEMS.filter((item) => !reachable.has(item.id));
+    const p1 = unreachable.filter((item) => item.tier === "P1").map((item) => item.id).sort();
+    const p2 = unreachable.filter((item) => item.tier === "P2").map((item) => item.id).sort();
+
+    // ① 按 tier 与常量清单双向相等：实测多出 = 新增链路断了；实测少掉 = 补上了却忘销账。
+    expect(p1).toEqual([...EFORGE_UNREACHABLE_PENDING_P1].sort());
+    expect(p2).toEqual([...EFORGE_UNREACHABLE_PENDING_P2].sort());
+    expect([...p1, ...p2].sort()).toEqual([...EFORGE_UNREACHABLE_PENDING_ALL].sort());
+
+    // ② 清单自身结构：分组不重叠、合计 73、无 P0。
+    expect(EFORGE_UNREACHABLE_PENDING_P1).toHaveLength(1);
+    expect(EFORGE_UNREACHABLE_PENDING_P2).toHaveLength(72);
+    expect(EFORGE_UNREACHABLE_PENDING_ALL).toHaveLength(73);
+    expect(new Set(EFORGE_UNREACHABLE_PENDING_ALL).size).toBe(73);
+    expect(EFORGE_UNREACHABLE_PENDING_P2_FARM).toHaveLength(28);
+    expect(EFORGE_UNREACHABLE_PENDING_P2_ARRAY).toHaveLength(24);
+    expect(EFORGE_UNREACHABLE_PENDING_P2_DROP).toHaveLength(7);
+    expect(EFORGE_UNREACHABLE_PENDING_P2_FOOD).toHaveLength(13);
+    for (const id of EFORGE_UNREACHABLE_PENDING_ALL) {
+      expect(allItemIds.has(id), `清单里的 ${id} 不是真实物品 id`).toBe(true);
+      const item = EFORGE_ALL_ITEMS.find((i) => i.id === id)!;
+      expect(item.tier, `${id} 不应是 P0`).not.toBe("P0");
+    }
+
+    // ③ 清单必须逐项登记在 placeholder-list.md §7.4（玩家可见的说明不能漏）。
+    for (const id of EFORGE_UNREACHABLE_PENDING_ALL) {
+      expect(placeholderList.includes(id), `${id} 未登记 placeholder-list.md §7.4`).toBe(true);
+    }
+    expect(placeholderList).toContain("unreachable-pending");
+
+    // ④ 非生物野获组必须与内容表口径一致（不是随手抄的 7 个 id）。
+    expect([...EFORGE_UNREACHABLE_PENDING_P2_DROP].sort()).toEqual([...EFORGE_NON_FAUNA_DROP_IDS].sort());
+  });
+
+  it("14. M8 · 数据快照与解锁口径：设备 53 口径（47 − 3 非生产 + 9 采集站）、20 科技全部可研", () => {
+    // 设备口径（子块 1 定死，见 PROGRESS「设备 53 口径核对」）：
+    //   计划书 §4.7「53 种设备/设施」= 表 B 25 + 表 C 7 + 表 D 12 + 表 A 9 种区域采集站 = 53。
+    //   `EFORGE_BUILDINGS` 现 47 台，其中 `ef_research`（研发站）、`ef_splitter`、`ef_pipe_splitter`
+    //   是 eforge 自有的非生产件（计划书归在「物流件，不计入 53 种」），故：
+    //   47 − 3 + 9（采集站在 `EFORGE_REGION_RULES.extractors`，不占基地建筑位）= 53 ✅
+    expect(EFORGE_BUILDINGS).toHaveLength(47);
+    expect(EFORGE_REGION_RULES.extractors).toHaveLength(9);
+    const nonProduction = ["ef_research", "ef_splitter", "ef_pipe_splitter"];
+    for (const id of nonProduction) expect(allBuildingIds.has(id), `${id} 应存在于 EFORGE_BUILDINGS`).toBe(true);
+    expect(EFORGE_BUILDINGS.length - nonProduction.length + EFORGE_REGION_RULES.extractors.length).toBe(53);
+
+    // 物品 / 配方 / 科技 / 区域 / 野采 快照（有意增删时同步计划书与本条）
+    expect(EFORGE_ALL_ITEMS).toHaveLength(300);
+    expect(EFORGE_RECIPES).toHaveLength(196);
+    expect(EFORGE_HUNTIAN_RECIPES).toHaveLength(73);
+    expect(EFORGE_TECHNOLOGIES).toHaveLength(20);
+    expect(EFORGE_REGION_RULES.nodes).toHaveLength(36);
+    expect(EFORGE_FORAGE_SPOTS).toHaveLength(56);
+    expect(EFORGE_FORAGE_SPECIES).toHaveLength(20);
+
+    // 20 个科技全部可研（无 planned 残留），且 unlocks 全部指向已声明的建筑/配方/采集站
+    for (const tech of EFORGE_TECHNOLOGIES) {
+      expect(tech.planned, `科技 ${tech.id} 仍是 planned`).toBeUndefined();
+      for (const unlock of tech.unlocks ?? []) {
+        expect(
+          allBuildingIds.has(unlock)
+            || allRecipeIds.has(unlock)
+            || EFORGE_REGION_RULES.extractors.some((e) => e.buildingId === unlock),
+          `科技 ${tech.id} 解锁项 ${unlock} 未在内容中声明`,
+        ).toBe(true);
+      }
+    }
+
+    // `ef_t_module` 的 unlocks 为空是设计口径（只放开电驱开关，不新增设备/配方）
+    const moduleTech = EFORGE_TECHNOLOGIES.find((t) => t.id === "ef_t_module")!;
+    expect(moduleTech.unlocks ?? []).toEqual([]);
+    expect(moduleTech.planned).toBeUndefined();
+
+    // `ef_purifier` / `ef_reactor_lg` 归属：各自只做自己的配方，不复制表 10 反应行
+    const policies = new Map((buildEforgeManifest().recipePolicies ?? []).map((p) => [p.buildingId, p.recipeIds]));
+    expect(policies.get("ef_purifier")).toEqual(["ef_purify_copper"]);
+    expect(new Set(policies.get("ef_reactor_lg"))).toEqual(new Set(policies.get("ef_reactor")));
+
+    // M8 新增设备必须带 tier/version/source 且科技门槛指向已声明科技
+    for (const id of ["ef_conv_sg", "ef_gas_reactor", "ef_waste", "ef_balance", "ef_magic1", "ef_magic2", "ef_rebuild_port", "ef_relay_x", "ef_pole_x", "ef_reactor_lg", "ef_purifier"]) {
+      const building = EFORGE_BUILDINGS.find((b) => b.id === id)!;
+      expect(building, `M8 设备 ${id} 未登记`).toBeDefined();
+      expect(!building.requiredTechId || allTechIds.has(building.requiredTechId), `设备 ${id} 科技`).toBe(true);
+    }
   });
 });

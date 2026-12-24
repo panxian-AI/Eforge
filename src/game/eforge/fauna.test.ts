@@ -401,7 +401,7 @@ describe("M3 追加 · P1-A 生物聚集区与生物收集器（§4.2.9 F1–F9�
 
     const after = advanceSimulation(state, 600);
     // M7：初始状态新增 3 个据点订单（eforge.orders 纳入哈希），600 步内未到 20 分钟刷新点故订单不变
-    expect(normalizedHash(after)).toBe("1c8bdd8d");
+    expect(normalizedHash(after)).toBe("0e316b15"); // M8 子块3：订单物品池再扩充（气体/阵列/农场/赫铜/耐压罐/武陵药剂线等可解锁配方产物；前值 32a418d3）
 
     // 存档 roundtrip：buffers / slotIndex 精确保留，再跑 60 步哈希一致
     const mid = advanceSimulation(state, 137);

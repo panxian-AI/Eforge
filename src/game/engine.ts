@@ -1,7 +1,7 @@
 import { addContentPackResources, getContentRulesRef, getTechnologyMultiplier, isRecipeTechnologyAvailable } from "./contentRules";
-import { getEforgeRules, isEforgeBaseSlot, isEforgeBaseSlotUnlocked, isEforgeRules } from "./eforge/flags";
+import { getEforgeBaseSlots, getEforgeRules, isEforgeBaseSlot, isEforgeBaseSlotUnlocked, isEforgeRules } from "./eforge/flags";
 import { advancePipePhase, advancePipePhaseInPlace, getBusAttachBlockReason, getBusSourceBlockReason, getEffectiveBeltCapacity, getEforgeLogisticsRules, getPipeConnectionCheck, checkTunnelPairing, normalizePipeRateLimit, removePipesForEntity, runEforgeStoragePortPhase, isValidPipeRateLimit, isEforgeStoragePortEntity, isPipeItem } from "./eforge/pipes";
-import { getGateBuffer, getGateFreeCapacityForItem, getGateRemovalBlockReason, isEforgeGate } from "./eforge/gates";
+import { getGateBuffer, getGateOutBufferItemId, getGateOutFreeCapacityForItem, getGateRemovalBlockReason, isEforgeGate } from "./eforge/gates";
 import { isEforgeEntityCovered, isEforgePowerNode, runEforgePowerStep } from "./eforge/power";
 import {
   commitEnvironmentStep,
@@ -1693,6 +1693,18 @@ export function getEntityItemInputCapacity(state: GameState, entity: FactoryEnti
   return rated;
 }
 
+/**
+ * 目标还能接收多少件 `itemId`（与传送带 `targetFreeCapacity` 同口径）。
+ * M8：接入港输入口 = 出港缓冲（`entity.inputs`，1 槽 ≤ outputBufferPerSlot，accepts any），
+ * 不是实体 `inputCapacity`（200）——满 50 或槽已被其它物品占用即 0。
+ */
+function remainingInputCapacity(state: GameState, entity: FactoryEntity, itemId: ItemId): number {
+  if (isEforgeRules() && isEforgeGate(entity)) return getGateOutFreeCapacityForItem(entity, itemId);
+  const capacity = getEntityItemInputCapacity(state, entity, itemId);
+  const current = Math.floor((entity.inputs[itemId] ?? 0) + EPSILON);
+  return Math.floor(Math.max(0, capacity - current));
+}
+
 function stationSlotMode(station: FactoryEntity, slot: StationSlot, scope: StationLogisticsScope): StationLogisticsMode {
   if (station.buildingId === "orbital_collector") return scope === "remote" ? "supply" : "storage";
   return scope === "local" ? slot.localMode : slot.remoteMode;
@@ -2338,7 +2350,9 @@ function buildSimulationLookupContext(
     }
     if (entity.kind === "station") context.stations.push(entity);
     if (entity.buildingId === "orbital_collector") context.orbitalCollectors.push(entity);
-    if ((entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") && entity.buildingId !== "material_delivery_hub" && !isElevatorStation(entity) && !(isEforgeRules() && isEforgeStoragePortEntity(entity))) {
+    // 接入港的 inputs 是「出港缓冲」（基地↔基地干线取货口），不是待转存的临时区：
+    // 不能进 logisticsBufferEntities，否则 incoming 会被立刻搬进 outputs（入港缓冲）。
+    if ((entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") && entity.buildingId !== "material_delivery_hub" && !isElevatorStation(entity) && !(isEforgeRules() && isEforgeStoragePortEntity(entity)) && !(isEforgeRules() && isEforgeGate(entity))) {
       context.logisticsBufferEntities.push(entity);
     }
     if (entity.buildingId === "material_delivery_hub") context.materialDeliveryHubs.push(entity);
@@ -4698,6 +4712,8 @@ function transferLogisticsBuffers(state: GameState, lookup?: SimulationLookupCon
     if (isElevatorStation(entity)) continue;
     // M5：eforge 仓储口（存货口/取货口/协议箱）由 runEforgeStoragePortPhase 读写核心仓库，不走通用 inputs→outputs。
     if (isEforgeRules() && isEforgeStoragePortEntity(entity)) continue;
+    // 接入港 inputs 是出港缓冲（基地↔基地干线取货口），不参与 inputs→outputs 转存。
+    if (isEforgeRules() && isEforgeGate(entity)) continue;
     const slots = entity.kind === "station" && entity.buildingId !== "orbital_collector"
       ? ensureStationSlots(entity).filter((slot): slot is StationSlot & { itemId: ItemId } => Boolean(slot.itemId))
       : entity.storedItemId ? [{ ...emptyStationSlot(), itemId: entity.storedItemId }] : [];
@@ -4978,13 +4994,17 @@ function targetFreeCapacity(state: GameState, target: FactoryEntity, itemId: Ite
   if (quantumSupplySlot(target, itemId)) {
     return Math.max(0, quantumSupplyFreeCapacity(state, target, itemId, lookup) - stationInFlightCargo(target, itemId, lookup));
   }
-  if (isEforgeRules() && isEforgeGate(target)) return getGateFreeCapacityForItem(target, itemId);
+  // 接入港：输出口拉货（source 侧）用入港缓冲；输入口收货（target 侧）写出港缓冲 1 槽 ≤ outputBufferPerSlot。
+  if (isEforgeRules() && isEforgeGate(target)) return getGateOutFreeCapacityForItem(target, itemId);
   const capacity = getEntityItemInputCapacity(state, target, itemId);
   return Math.floor(Math.max(0, capacity - (target.inputs[itemId] ?? 0)) + EPSILON);
 }
 
 function staticBeltTargetInputCapacity(state: GameState, target: FactoryEntity, itemId: ItemId): number | undefined {
   if (target.buildingId === "material_delivery_hub" || target.buildingId === "micro_black_hole_connector" || isQuantumStation(target)) return undefined;
+  // 接入港输入口 = 出港缓冲（entity.inputs，1 槽 ≤ outputBufferPerSlot）。容量随「槽里已有哪种物品」变化，
+  // 不能静态缓存，返回 undefined 让路由走 targetFreeCapacity 的逐物品判定（M8 子块 5 口径统一）。
+  if (isEforgeRules() && isEforgeGate(target)) return undefined;
   return getEntityItemInputCapacity(state, target, itemId);
 }
 
@@ -7946,11 +7966,22 @@ function simulateStep(
   // 固定顺序：preparePowerDemands → 各基地 step → runRegionPhase（§4.2；M2 区域相位为空）。
   const regionPowerDemands = eforgeMode ? preparePowerDemands(state) : undefined;
   const powerByPlanet = new Map<PlanetId, PowerPlan>();
-  for (const planet of PLANET_LIST) {
+  // M8 · 多基地引擎：eforge 模式下只遍历已解锁基地槽位（1–3 个），无实体基地 O(1) 跳过；
+  // legacy 模式保持上游 PLANET_LIST 全量行为。
+  const stepPlanetIds: readonly PlanetId[] = eforgeMode
+    ? getEforgeBaseSlots().map((base) => base.planetId).filter((planetId) => isEforgeBaseSlotUnlocked(state, planetId))
+    : PLANET_LIST.map((planet) => planet.id);
+  for (const planetId of stepPlanetIds) {
+    if (eforgeMode) {
+      const planetEntityCount = lookup
+        ? (lookup.entitiesByPlanet.get(planetId)?.length ?? 0)
+        : state.entities.some((entity) => entity.planetId === planetId) ? 1 : 0;
+      if (planetEntityCount === 0) continue;
+    }
     const result = runPlanetSimulationPhase(
       state,
       seconds,
-      planet.id,
+      planetId,
       reception,
       beltStepReservation,
       lookup,
@@ -7958,10 +7989,10 @@ function simulateStep(
       batchPowerStorage,
       batchConstructionAutomation,
       contractExperiment,
-      regionPowerDemands?.get(planet.id),
+      regionPowerDemands?.get(planetId),
       environment,
     );
-    powerByPlanet.set(planet.id, result.powerPlan);
+    powerByPlanet.set(planetId, result.powerPlan);
   }
   if (eforgeMode) {
     // C4 步末：本步活跃发射器集合变化则 revision++，下一步生效（1 步延迟，无环依赖、确定性）。
@@ -11618,9 +11649,9 @@ export function moveEntityOutputToEntity(
   const total = Math.floor((source?.outputs[itemId] ?? 0) + EPSILON);
   const available = Math.max(0, total - stationReservedOutgoing(state, sourceId, itemId));
   if (!source || !target?.buildingId || available < 1 || !targetConsumes(state, target, itemId)) return state;
-  const capacity = getEntityItemInputCapacity(state, target, itemId);
+  const free = remainingInputCapacity(state, target, itemId);
   const current = Math.floor((target.inputs[itemId] ?? 0) + EPSILON);
-  const moved = Math.floor(Math.min(available, Math.max(0, capacity - current)));
+  const moved = Math.floor(Math.min(available, free));
   if (moved < 1) return state;
   const next = copyState(state);
   next.entities.find((item) => item.id === sourceId)!.outputs[itemId] = total - moved;
@@ -11641,9 +11672,9 @@ export function moveEntityInputToEntity(
   const target = state.entities.find((item) => item.id === targetId);
   const available = Math.floor((source?.inputs[itemId] ?? 0) + EPSILON);
   if (!source || !target?.buildingId || available < 1 || !targetConsumes(state, target, itemId)) return state;
-  const capacity = getEntityItemInputCapacity(state, target, itemId);
+  const free = remainingInputCapacity(state, target, itemId);
   const current = Math.floor((target.inputs[itemId] ?? 0) + EPSILON);
-  const moved = Math.floor(Math.min(available, Math.max(0, capacity - current)));
+  const moved = Math.floor(Math.min(available, free));
   if (moved < 1) return state;
   const next = copyState(state);
   next.entities.find((item) => item.id === sourceId)!.inputs[itemId] = available - moved;
@@ -11657,9 +11688,9 @@ export function moveTrayItemToEntity(state: GameState, targetId: string, itemId:
   const target = state.entities.find((item) => item.id === targetId);
   const available = Math.floor((state.tray[itemId] ?? 0) + EPSILON);
   if (!target?.buildingId || available < 1 || !targetConsumes(state, target, itemId)) return state;
-  const capacity = getEntityItemInputCapacity(state, target, itemId);
+  const free = remainingInputCapacity(state, target, itemId);
   const current = Math.floor((target.inputs[itemId] ?? 0) + EPSILON);
-  const moved = Math.floor(Math.min(available, Math.max(0, capacity - current)));
+  const moved = Math.floor(Math.min(available, free));
   if (moved < 1) return state;
   const next = copyState(state);
   next.tray[itemId] = available - moved;
@@ -11677,9 +11708,9 @@ export function dropCargoToEntity(state: GameState, entityId: string): GameState
   const target = next.entities.find((item) => item.id === entityId)!;
   const cargo = next.cargo;
   if (!cargo) return state;
-  const capacity = getEntityItemInputCapacity(next, target, cargo.itemId);
+  const free = remainingInputCapacity(next, target, cargo.itemId);
   const current = target.inputs[cargo.itemId] ?? 0;
-  const moved = Math.floor(Math.min(cargo.amount, Math.max(0, capacity - current)));
+  const moved = Math.floor(Math.min(cargo.amount, free));
   configureTargetItem(target, cargo.itemId);
   target.inputs[cargo.itemId] = Math.floor(current + moved);
   cargo.amount = Math.floor(cargo.amount - moved);
@@ -16397,7 +16428,13 @@ function completeTechnology(state: GameState, techId: TechId): void {
       if (!state.exploration.colonizedPlanetIds.includes(planetId)) state.exploration.colonizedPlanetIds.push(planetId);
     }
   }
-  if (isEforgeRules()) grantSystemBlueprintsForTechnology(state, techId);
+  if (isEforgeRules()) {
+    // M8：前哨基地科技完成时保底解锁前哨一号槽位（unlockedBaseSlots max(当前, 2)）。
+    if ((techId as string) === "ef_t_outpost" && state.eforge && state.eforge.region.unlockedBaseSlots < 2) {
+      state.eforge = { ...state.eforge, region: { ...state.eforge.region, unlockedBaseSlots: 2 } };
+    }
+    grantSystemBlueprintsForTechnology(state, techId);
+  }
 }
 
 /**
@@ -17262,7 +17299,12 @@ export function getAcceptedInputs(entity: FactoryEntity, state?: GameState): Ite
   if (entity.kind === "station" && entity.buildingId !== "orbital_collector") {
     return getStationSlots(entity).flatMap((slot) => slot.itemId ? [slot.itemId] : []);
   }
-  if (isEforgeRules() && isEforgeGate(entity)) return getGateBuffer(entity).map((slot) => slot.itemId as ItemId);
+  // 接入港：输入口 = 出港缓冲（entity.inputs，1 槽 ≤ outputBufferPerSlot，accepts any）→ 可接任意物品；
+  // 槽里已有物品时只能继续收该物品。入港缓冲（outputs）由 getProducedOutputs 作为可拉取来源。
+  if (isEforgeRules() && isEforgeGate(entity)) {
+    const occupied = getGateOutBufferItemId(entity);
+    return occupied ? [occupied as ItemId] : (Object.keys(ITEMS) as ItemId[]);
+  }
   if ((entity.kind === "storage" || entity.kind === "splitter" || entity.kind === "station") && entity.storedItemId) return [entity.storedItemId];
   if (entity.buildingId === "thermal_power_plant" && entity.fuelItemId) return [entity.fuelItemId];
   if (entity.recipeId === "matrix_research" && state) {
