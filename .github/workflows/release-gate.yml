@@ -101,7 +101,7 @@ jobs:
       - name: Verify provenance subject digests and source binding
         run: node scripts/release-gate.mjs verify-provenance --input artifacts/release-gate/provenance.intoto.json --expected-sha "$RELEASE_SHA"
       - name: Attest release-gate evidence
-        uses: actions/attest-build-provenance@96b4a1ef7235a096b17240c259729fdd70c83d45
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
         with:
           subject-path: artifacts/release-gate/**
       - name: Upload release-gate evidence
