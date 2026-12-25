@@ -289,7 +289,7 @@
   非输入态、无 `[role=dialog]` 时生效）。
 - **局限**：`J` 是切换语义（再按一次隐藏），与关闭按钮写同一份状态；输入框聚焦时不触发。
 
-### 15.4 本轮未完成：线上站尚未重新部署
+### 15.4 线上站已重新部署（16:12）
 
 - 新会话环境中 Cloudflare 凭据（`CLOUDFLARE_API_KEY` / `CLOUDFLARE_EMAIL`）已不在，`wrangler pages deploy`
   报 `CLOUDFLARE_API_TOKEN` 未设置；web `dist/` 已按最新代码重新构建（`npm run build:site`），
