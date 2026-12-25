@@ -1858,8 +1858,8 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
             </div>
             <section className="start-menu-project-note" aria-label="项目说明">
               <header><ShieldCheck size={16} /><strong>非官方同人作品 · 非商业</strong></header>
-              <p>《集成工造》是一款独立桌面工厂游戏：在有限的二维区域图上用采集站、物流干线与电力线把资源接进基地，再在每座基地无限大小的画布上合成、布线与供电。</p>
-              <p>本作与《明日方舟：终末地》官方及 DSPONLINE 项目均无关联；物品与设备名称仅用于描述玩法。无账号、无云存档、无排行榜、无内购。</p>
+              <p>《集成工造》是一款独立工厂游戏（网页版 / Windows 桌面版）：在有限的二维区域图上用采集站、物流干线与电力线把资源接进基地，再在每座基地无限大小的画布上合成、布线与供电。</p>
+              <p>本作与《明日方舟：终末地》官方及 DSPONLINE 项目均无关联；物品与设备名称仅用于描述玩法。无账号、无云存档、无内购；网页版排行榜只在本机算出综合分后同步昵称与分数，桌面版完全离线单机。</p>
             </section>
             <footer><button type="button" onClick={() => setView("saves")}><History size={15} />查看存档记录</button><button className="primary" type="button" disabled={busy || !localSaveIndexReady} onClick={continueSave ? () => void continueGame() : () => void requestNewGame()}><Play size={15} />{continueSave ? "进入工厂" : "建立工厂"}</button></footer>
           </div> : null}

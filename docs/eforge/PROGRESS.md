@@ -1113,3 +1113,61 @@
 - eforge 下 `fontScale`（字号设置）不再通过 zoom 生效 —— 已记入 `placeholder-list.md`。
 
 **下一步**：GitHub 新仓库 + README 致谢上游 + Release 发布 zip；随后做在线可玩站点（前端全本地计算，仅排行榜需联网）。
+
+---
+
+## 在线可玩站与排行榜（M9 收尾后追加，2026-12-25）
+
+用户需求：「先修问题，然后推送到新仓库，然后搞一个网站可以在线玩，计算都在本机进行」「网页只负责同步排行」。
+方案：**Cloudflare Pages 静态前端 + 同源 Pages Functions 排行榜（KV）**；昵称 + 单一综合分。
+
+**做了什么**
+- `src/eforge/score.ts`（新建）：综合分 v1 纯函数 `computeEforgeScore(state)`，只读 `totalProduced` /
+  `completedTechIds` / `eforge.{buildValue,regionLevel,modules}`，不新增存档字段。
+  公式：`累计产出件数 + 科技数×500 + 地区建设值 + 地区等级×2000 + 已解锁模块数×300`；不计可花费的调度券/库存；
+  带 `EFORGE_SCORE_FORMULA_VERSION = 1`。
+- `src/eforge/leaderboard.ts`（新建）：前端客户端 —— 昵称规范化（NFKC/去控制字符/折叠空白/码点截断 16）、
+  匿名 `clientId`（localStorage，仅用于「同设备只保留个人最佳」）、`fetchLeaderboard` / `submitLeaderboardScore`、
+  脏数据快照收敛；`VITE_LEADERBOARD_URL` 为空 = 同源 `/api/leaderboard`。
+- `src/components/eforge/LeaderboardPanel.tsx`（新建）：右侧抽屉 —— 我的综合分 + 5 项分项、昵称输入、提交/刷新、
+  榜首列表（自己高亮）、离线提示（排行榜连不上时游戏不受影响）。
+- `src/components/eforge/EforgeHud.tsx`（改）：HUD 新增「排行」按钮（`data-eforge-open-leaderboard`）；
+  桌面版按 M9 裁剪清单 `leaderboard` 由 `isEforgeDesktopTrimmed()` 隐藏。
+- `src/App.tsx`（改）：`eforgeLeaderboardOpen` 状态 + 面板挂载（桌面版不挂载）；简报 / 据点 / 排行互斥。
+- `src/components/StartMenu.tsx`（改）：首页说明「无排行榜」改为「网页版排行榜只在本机算出综合分后同步昵称与分数，桌面版完全离线单机」。
+- `worker/leaderboard/index.mjs`（新建）：排行榜处理器（`handleFetch`）—— `GET /api/health`、
+  `GET /api/leaderboard`、`POST /api/leaderboard`；昵称/分数/口径校验、每设备取最佳、同分先到在前、
+  前 200 名、同 IP 10 次/分钟限流、CORS。
+- `worker/leaderboard/index.test.mjs`（新建）：`node --test` 10 项（上榜/个人最佳/单设备一条/排序/校验/限流/上限/坏数据/503/404/405）。
+- `worker/leaderboard/wrangler.toml`（新建）：独立 Worker 部署配置（已写入 KV id `30458c6e…`）。
+- `functions/api/[[path]].js`（新建）：Pages Functions 入口，`onRequest → handleFetch(context.request, context.env)`（跨目录 import 可被 Pages 打包）。
+- `wrangler.toml`（新建，仓库根）：Pages 直传部署配置 `pages_build_output_dir = "dist"` + `[[kv_namespaces]] LEADERBOARD_KV`。
+- `package.json`：新增 `build:site`（`tsc -b --pretty false && cross-env VITE_APP_PLATFORM=web VITE_RELEASE_CHANNEL=stable vite build`，
+  绕开上游桌面发布门 `budget:startup` 等）；`check:eforge` 追加 `node --test worker/leaderboard/index.test.mjs`。
+- `src/vite-env.d.ts`：补 `VITE_LEADERBOARD_URL`。
+- `src/eforge/score.test.ts`（5 项）、`src/eforge/leaderboard.test.ts`（6 项）、`src/game/eforge/leaderboardUi.test.tsx`（2 项）。
+- `docs/eforge/site.md`（新建）：架构、公式、接口、校验、已部署资源、直传/Git/本地联调步骤、免费额度与限制。
+
+**部署与实测**
+- Cloudflare 账号 `9be4532e6bc293169db7048a21b0e92f`；新建 KV `eforge-leaderboard` = `30458c6e013a49eab515aa4e4e23733d`。
+- 独立 Worker `eforge-leaderboard` 已上传并开 `workers.dev`；用户经代理访问根路径得到 `{"ok":false,"error":"接口不存在"}`（符合预期，根路径不提供页面）。
+- Pages 项目 `eforge`：API 用 GitHub 源创建报 `8000011`（账号未装 Cloudflare Pages GitHub App，需浏览器授权），
+  改为 `wrangler pages deploy` 直传；项目 API 补过 `deployment_configs.kv_namespaces` 但直传 Functions 读不到
+  （`排行榜存储未配置`），**改为在仓库根 `wrangler.toml` 声明 KV 绑定后随包上传才生效**。
+- 最终部署 `b362df87` → <https://eforge.pages.dev>；抓取验证：首页 HTML 正常（标题「集成工造」、
+  启动菜单可见）、`GET /api/health` → `{"ok":true,...}`、`GET /api/leaderboard?limit=5` → `{"entries":[],"total":0,"updatedAt":null,"formula":1}`。
+- 沙箱代理对 `*.pages.dev` / `*.workers.dev` 返回 502、本机 DNS 对 `workers.dev` 被污染，**curl 不能直连线上域名**；
+  故线上 POST 未在沙箱实跑（由同一 `handleFetch` 的 10 项单测覆盖）。
+- 工具：`wrangler 4.177.0` 装到共享目录 `E:/tools/toolkit`（`node_modules` 78 MB → 266 MB，E 盘）；不写 C 盘。
+
+**质量门**
+- `npm run check:eforge` → `Test Files 28 passed | 1 skipped (29)` / `Tests 211 passed | 2 skipped (213)`（+13 项新增），
+  静态门通过，Worker `node --test` 10/10 通过。
+- `npm run build:site` → `dist/` 13 MB（201 文件），`vite build` 7.9 s。
+
+**未做 / 后续**
+- 用户在 Dashboard 走一次 Connect to Git 后可切到 push 自动构建（`site.md` §5.2）。
+- 线上 POST 与「排行」面板真浏览器 E2E 待人工/Playwright 补测（`placeholder-list.md` §14.3）。
+- 现有 M9 遗留（`smoke:eforge` 物流干线、冷启动实测、NSIS 实测）不变。
+
+**下一步**：提交并推送本次改动；人工浏览器验证排行提交；可选补 Playwright E2E。

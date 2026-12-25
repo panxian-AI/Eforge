@@ -6,6 +6,7 @@ import { buildStaticEnvironmentRuntime, formatEnvironmentMissing, getEntityEnvir
 import { getRecipe } from "../../game/content";
 import { collectEforgeHints } from "../../game/eforge/briefing";
 import { isEforgeGate } from "../../game/eforge/gates";
+import { isEforgeDesktopTrimmed } from "../../eforge/desktopTrim";
 import { BaseSwitcher } from "./BaseSwitcher";
 import { EforgeOnboarding } from "./EforgeOnboarding";
 import { GateInspector } from "./GateInspector";
@@ -22,13 +23,15 @@ export interface EforgeHudProps {
   onOpenBriefing?: () => void;
   onOpenOutpost?: () => void;
   onOpenTechnology?: () => void;
+  /** 在线排行榜入口（web 站；桌面版按 M9 裁剪清单始终隐藏）。 */
+  onOpenLeaderboard?: () => void;
 }
 
 /**
  * Eforge 顶部 HUD（M2/M3）：基地切换 + 当前基地电网读数（overlay 读数）+ 选中设备开关 + 接入港检视 + 区域图入口。
  * 仅展示派生读数（不落盘）。
  */
-export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity, onOpenRegion, environmentLayerOpen, onToggleEnvironmentLayer, onOpenBriefing, onOpenOutpost, onOpenTechnology }: EforgeHudProps) {
+export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEntityId, onToggleEntity, onOpenRegion, environmentLayerOpen, onToggleEnvironmentLayer, onOpenBriefing, onOpenOutpost, onOpenTechnology, onOpenLeaderboard }: EforgeHudProps) {
   const base = getEforgeBaseSlotByPlanetId(state.activePlanetId);
   const hintCount = collectEforgeHints(state, { planetId: state.activePlanetId }).length;
   const readModel = getEforgePowerReadModel(state, state.activePlanetId);
@@ -108,6 +111,18 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
             onClick={onOpenOutpost}
           >
             据点
+          </button>
+        ) : null}
+        {onOpenLeaderboard && !isEforgeDesktopTrimmed() ? (
+          <button
+            type="button"
+            className="eforge-open-leaderboard"
+            data-eforge-open-leaderboard="true"
+            title="打开综合分排行榜（本机计分，云端只存昵称与分数）"
+            style={{ padding: "2px 8px", borderRadius: 6, border: "1px solid rgba(120, 200, 190, 0.5)", background: "rgba(34, 78, 74, 0.35)", color: "#eaf7f4", cursor: "pointer", fontSize: 12 }}
+            onClick={onOpenLeaderboard}
+          >
+            排行
           </button>
         ) : null}
       </div>

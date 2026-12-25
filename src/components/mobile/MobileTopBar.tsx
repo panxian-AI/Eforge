@@ -3,6 +3,7 @@ import { getPlanet } from "../../game/content";
 import { getPlanetDisplayName } from "../../game/galaxy";
 import type { GameState } from "../../game/types";
 import type { MobileRoute } from "../../hooks/useMobileNavigation";
+import { isEforgeRules } from "../../game/eforge/flags";
 
 const WORKSPACE_TITLES = {
   technology: "科技树",
@@ -33,7 +34,7 @@ export function MobileTopBar({ game, route, alertCount, onBack, onOpenPlanet, on
     return (
       <header className="mobile-next-topbar mobile-next-topbar--workspace">
         <button type="button" onClick={onBack} aria-label={backLabel}><ChevronLeft size={22} /><span>返回</span></button>
-        <div><small>DSP极简网络</small><strong>{title}</strong></div>
+        <div><small>{isEforgeRules() ? "集成工造" : "DSP极简网络"}</small><strong>{title}</strong></div>
         <span className="mobile-next-topbar__spacer" aria-hidden="true" />
       </header>
     );

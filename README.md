@@ -55,6 +55,14 @@
 
 ## 运行
 
+### 在线版（浏览器直接玩）
+
+打开 **<https://eforge.pages.dev>** 即玩（PWA，断网可玩）：全部模拟、渲染、存档都在浏览器本机完成，
+网页只多做一件事——**综合分排行榜**：分数在本地实时算出，只上传「昵称 + 综合分」，
+不传存档、不传设备信息。计分口径与接口见 [docs/eforge/site.md](./docs/eforge/site.md)。
+
+桌面版（Electron）按离线单机定位不带排行榜入口。
+
 ### 桌面版（推荐）
 
 从 [Releases](https://github.com/panxian-AI/Eforge/releases) 下载 zip，解压后直接运行 `集成工造.exe`。
@@ -68,11 +76,12 @@
 ```bash
 npm install
 npm run dev          # 开发服务器
-npm run build        # 产出 dist/
+npm run build:site   # 产出可部署的 dist/（tsc + vite build，不含桌面发布门）
 npm run preview      # 预览构建产物
 ```
 
-浏览器版与桌面版共用同一套渲染层，区别只在桌面版额外裁掉了联网入口。
+浏览器版与桌面版共用同一套渲染层，区别只在桌面版额外裁掉了联网入口（含排行榜入口）。
+在线站的排行榜接口在 `functions/` + `worker/leaderboard/`，部署步骤见 [docs/eforge/site.md](./docs/eforge/site.md)。
 
 ### 自己打包桌面版
 
@@ -90,7 +99,7 @@ npm run smoke:eforge       # 冒烟测试（冷启动、标题、主流程、dat
 ## 开发
 
 ```bash
-npm run check:eforge       # 质量门：tsc + vitest(src/eforge, src/game/eforge) + 静态检查
+npm run check:eforge       # 质量门：tsc + vitest(src/eforge, src/game/eforge) + 静态检查 + Worker 单测
 npm run test:upstream:core # 上游契约硬门（8 文件 / 371 tests）
 npm run typecheck          # 仅类型检查
 ```
@@ -101,6 +110,7 @@ npm run typecheck          # 仅类型检查
 - [docs/eforge/sources.md](./docs/eforge/sources.md) —— 数据来源与版本分布
 - [docs/eforge/placeholder-list.md](./docs/eforge/placeholder-list.md) —— 占位项与已知限制
 - [docs/eforge/desktop.md](./docs/eforge/desktop.md) —— 桌面版构建与验收口径
+- [docs/eforge/site.md](./docs/eforge/site.md) —— 在线站、排行榜接口与部署
 - [docs/IMPLEMENTATION-PLAN.md](./docs/IMPLEMENTATION-PLAN.md) —— 总体实施计划
 
 ---

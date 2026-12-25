@@ -1,0 +1,10 @@
+# Cloudflare Pages 配置（静态站点 dist + Functions 同源排行榜接口）。
+# 部署：npx wrangler pages deploy dist --project-name eforge --branch main
+# 说明：直传部署时 Pages Functions 的 KV 绑定以本文件为准（只在 Dashboard 里配不生效于直传包）。
+name = "eforge"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "dist"
+
+[[kv_namespaces]]
+binding = "LEADERBOARD_KV"
+id = "30458c6e013a49eab515aa4e4e23733d"
