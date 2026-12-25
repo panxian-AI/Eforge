@@ -1281,3 +1281,9 @@
 **验证**：`npm run check:eforge` 通过；`tsc -b` 通过；`vitest run src/eforge src/game/eforge src/pwaServiceWorker.test.ts` → `31 passed | 1 skipped (32)` / `239 passed | 2 skipped (241)` + Worker 10/10。
 
 **打包同步**：`release-eforge/` 旧包（12-25 16:00）早于 `d6c60dc`（20:21），本轮修复后需重新 `npm run pack:eforge`。
+
+**线上部署（2026-12-26 00:47）**
+- `node scripts/build-eforge-split.mjs` → buildId `1.3.19+4900f2e746c0`，入口 `/assets/index-9PiFDg2V.js`，资源 188 个 / 11.47 MB。
+- `node scripts/publish-eforge-assets.mjs` → `panxian-AI/Eforge-assets@main` commit `01aedc47e3`（blobs uploaded 62 reused 129）；已确认 GitHub Pages `assets-manifest.json` 更新到新 buildId 且入口 200。
+- `wrangler pages deploy dist-shell --project-name eforge --branch main` → 部署完成，<https://eforge.pages.dev/version.json> 返回 `1.3.19+4900f2e746c0`。
+- 构建前需先 `mv dist-shell` / `dist-assets` 移走再跑拆分脚本（safe-delete shim 对旧目录易超时）。
