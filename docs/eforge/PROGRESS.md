@@ -1015,3 +1015,24 @@
 - `ef_ingredient_130spice` 配方未公开；阵列/明晦 24 项依赖 1.5 真实配比；非生物野获 7 项 + 混天食品 13 项依赖掉落来源；`ef_wuling_high_battery` P1 依赖衡息壤。
 - `npm run test` 全量既有环境敏感失败（`crypto.subtle`/`ReadableStream` 在 vmThreads 下不可用，基线对照已证非 M8 引入）。
 - M9 性能项（渲染 rAF/冷启动/内存/包体）、TypedArray 预分配（无证据）。
+
+## M9 · 桌面应用（Electron，进行中）
+
+### 子块 1 · eforge 桌面身份与便携数据目录（完成）
+
+**做了什么**
+- 新增 `desktop/eforge-desktop-identity.cjs`：
+  - `EFORGE_DESKTOP_IDENTITY`：`editionId: "eforge-v1"`、`appId/appUserModelId: "com.panxian.eforge"`、`productName: "集成工造"`、`executableName: "集成工造"`、`userDataDirectoryName: "data"`、`logsDirectoryName: "logs"`。
+  - `resolveEforgePortableRoot({ exePath, env })`：`PORTABLE_EXECUTABLE_DIR`（绝对路径）优先，否则 `dirname(exe)`。
+  - `initializeEforgeDesktopIdentity({ app, env, fileSystem, pathModule })`：在 Electron 读取任何 userData 之前，把 `userData` 指到 `<portableRoot>/data`、`sessionData` 指到 `<data>/session`、`logs` 指到 `<data>/logs`（三个目录先递归创建并 `lstat` 校验：必须是真实目录、拒绝符号链接、失败即抛——绝不回退到 Electron 默认的 C 盘用户目录），再 `app.setName("集成工造")`。
+  - `isEforgeDesktopPackage(metadata)`：仅 `metadata.desktopEditionId === "eforge-v1"` 为真（由 `eforge-builder.yml` 的 `extraMetadata` 注入）。
+- `desktop/main.cjs` 最小接线：在 `initializeDesktopEditionIdentity` 调用点加分支——eforge 打包产物走 `initializeEforgeDesktopIdentity`，上游 stable / performance 路径原样保留（不改 `performance-edition-identity.cjs`）。
+- 既有调用点核对：`desktop/main.cjs` 里 `resolveFixedNativeSaveRootPath(userDataPath, path, userDataDirectoryName)` 在 eforge 下 `basename(dataRoot) === "data" === userDataDirectoryName`，校验可通过；窗口标题与 `app.setAppUserModelId` 读取 `desktopRuntimeIdentity.productName/appUserModelId`，自动变为「集成工造」/ `com.panxian.eforge`。
+
+**证据**
+- `node --test desktop/eforge-desktop-identity.test.cjs` → `# tests 8 / # pass 8 / # fail 0`（常量、便携根优先序、无效环境变量回退、三目录创建与 setPath 调用、PORTABLE_EXECUTABLE_DIR 覆盖、目录联接拒绝、缺 API 拒绝、`isEforgeDesktopPackage`）。
+- `node --test desktop/performance-edition-identity.test.cjs` → 14 passed（上游身份测试未受影响）。
+- `node --check desktop/main.cjs` → exit 0。
+- `npm run check:eforge` → `Test Files 24 passed | 1 skipped (25)` / `Tests 193 passed | 2 skipped (195)`，静态门通过。
+
+**下一步**：子块 2 品牌切换与裁剪入口（云账号/云存档、排行榜、管理后台、公开站页、自动更新、PWA、Android、官网按钮、legacy 内容包管理器/作者工具）。

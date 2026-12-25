@@ -109,6 +109,13 @@ const {
 const {
   initializeDesktopEditionIdentity,
 } = require("./performance-edition-identity.cjs");
+// M9：eforge 桌面版身份（便携数据目录 + 「集成工造」品牌）。
+// 仅在打包产物 metadata.desktopEditionId === "eforge-v1" 时启用；
+// 上游 stable / performance 两个身份路径保持原样，不做任何改动。
+const {
+  initializeEforgeDesktopIdentity,
+  isEforgeDesktopPackage,
+} = require("./eforge-desktop-identity.cjs");
 const {
   createRendererNativeError,
   normalizeRendererNativeResult,
@@ -123,7 +130,11 @@ const { initializeShellRuntimePolicy } = require("./shell-runtime-policy.cjs");
 const packageMetadata = require("../package.json");
 
 const isDevelopment = Boolean(process.env.DSP_DESKTOP_DEV_URL);
-const desktopRuntimeIdentity = initializeDesktopEditionIdentity({
+// M9：eforge 打包产物走便携数据目录（portableRoot/data），不写 C 盘用户目录；
+// 其余（上游 stable / performance）走原有 initializeDesktopEditionIdentity。
+const desktopRuntimeIdentity = isEforgeDesktopPackage(packageMetadata)
+  ? initializeEforgeDesktopIdentity({ app, fileSystem: fs, pathModule: path })
+  : initializeDesktopEditionIdentity({
   metadata: packageMetadata,
   requestedEdition: isDevelopment ? process.env.DSP_DESKTOP_EDITION : undefined,
   app,
