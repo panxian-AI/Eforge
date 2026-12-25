@@ -1,9 +1,11 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { GameState, PlanetId } from "../../game/types";
 import {
+  EFORGE_ONBOARDING_TOGGLE_EVENT,
   dismissEforgeOnboarding,
   getEforgeOnboardingProgress,
   isEforgeOnboardingDismissed,
+  resetEforgeOnboarding,
 } from "../../game/eforge/onboarding";
 
 export interface EforgeOnboardingProps {
@@ -37,6 +39,17 @@ const cardStyle: CSSProperties = {
  */
 export function EforgeOnboarding({ state, onOpenRegion, onSwitchBase, onOpenTechnology }: EforgeOnboardingProps) {
   const [dismissed, setDismissed] = useState(() => isEforgeOnboardingDismissed());
+  // J 键（App 全局键位）派发切换事件：关闭后随时可再呼出，再按一次隐藏。
+  useEffect(() => {
+    const onToggle = () => setDismissed((current) => {
+      const next = !current;
+      if (next) dismissEforgeOnboarding();
+      else resetEforgeOnboarding();
+      return next;
+    });
+    window.addEventListener(EFORGE_ONBOARDING_TOGGLE_EVENT, onToggle);
+    return () => window.removeEventListener(EFORGE_ONBOARDING_TOGGLE_EVENT, onToggle);
+  }, []);
   const progress = getEforgeOnboardingProgress(state);
   const step = progress.current;
   if (dismissed || !step) return null;

@@ -2997,6 +2997,7 @@ export function HeaderControls({
 }) {
   const overflowMenu = usePopupMenu();
   const desktopTrimmed = isEforgeDesktopTrimmed();
+  const eforgeRules = isEforgeRules();
   const overflowOpen = overflowMenu.open;
   const nativeAuthority = game === null;
   const showConstructionCenter = constructionCenterVisible ?? Boolean(
@@ -3033,9 +3034,9 @@ export function HeaderControls({
           <Settings size={17} />
         </button>
         {!desktopTrimmed ? <button className={`header-action--overflowable${activeWorkspace === "galaxy" ? " active" : ""}`} type="button" onClick={onOpenGalaxy} title={activeWorkspace === "galaxy" ? "银河网络已打开，再次点击返回工厂" : "打开银河网络"} aria-label={activeWorkspace === "galaxy" ? "银河网络已打开，再次点击返回工厂" : "打开银河网络"} aria-pressed={activeWorkspace === "galaxy"}><Globe2 size={17} /></button> : null}
-        <button className={`header-action--overflowable${activeWorkspace === "campaign" ? " active" : ""}`} type="button" onClick={onOpenCampaign} title={activeWorkspace === "campaign" ? "主线任务已打开，再次点击返回工厂" : "打开主线任务中心"} aria-label={activeWorkspace === "campaign" ? "主线任务已打开，再次点击返回工厂" : "打开主线任务中心"} aria-pressed={activeWorkspace === "campaign"}><Flag size={17} /></button>
+        {!eforgeRules ? <button className={`header-action--overflowable${activeWorkspace === "campaign" ? " active" : ""}`} type="button" onClick={onOpenCampaign} title={activeWorkspace === "campaign" ? "主线任务已打开，再次点击返回工厂" : "打开主线任务中心"} aria-label={activeWorkspace === "campaign" ? "主线任务已打开，再次点击返回工厂" : "打开主线任务中心"} aria-pressed={activeWorkspace === "campaign"}><Flag size={17} /></button> : null}
         {showConstructionCenter ? <button className={`header-action--overflowable${activeWorkspace === "construction-center" ? " active" : ""}`} type="button" onClick={onOpenConstructionCenter} disabled={constructionCenterUnavailable} title={constructionCenterUnavailable ? "建筑制造中心当前不可用" : activeWorkspace === "construction-center" ? "建筑制造中心已打开，再次点击返回工厂" : "打开建筑制造中心"} aria-label={constructionCenterUnavailable ? "建筑制造中心当前不可用" : activeWorkspace === "construction-center" ? "建筑制造中心已打开，再次点击返回工厂" : "打开建筑制造中心"} aria-pressed={activeWorkspace === "construction-center"}><Factory size={17} /></button> : null}
-        <button className={`header-action--overflowable${activeWorkspace === "star-map" ? " active" : ""}`} type="button" onClick={onOpenStarMap} title={activeWorkspace === "star-map" ? "星图已打开，再次点击返回工厂" : "打开星图"} aria-label={activeWorkspace === "star-map" ? "星图已打开，再次点击返回工厂" : "打开星图"} aria-pressed={activeWorkspace === "star-map"}><Telescope size={17} /></button>
+        {!eforgeRules ? <button className={`header-action--overflowable${activeWorkspace === "star-map" ? " active" : ""}`} type="button" onClick={onOpenStarMap} title={activeWorkspace === "star-map" ? "星图已打开，再次点击返回工厂" : "打开星图"} aria-label={activeWorkspace === "star-map" ? "星图已打开，再次点击返回工厂" : "打开星图"} aria-pressed={activeWorkspace === "star-map"}><Telescope size={17} /></button> : null}
         <button className={`header-action--overflowable${activeWorkspace === "statistics" ? " active" : ""}`} type="button" onClick={onOpenStatistics} title={activeWorkspace === "statistics" ? "生产统计已打开，再次点击返回工厂" : "打开生产统计"} aria-label={activeWorkspace === "statistics" ? "生产统计已打开，再次点击返回工厂" : "打开生产统计"} aria-pressed={activeWorkspace === "statistics"}><BarChart3 size={17} /></button>
         <button className={`header-action--overflowable${activeWorkspace === "blueprints" ? " active" : ""}`} type="button" onClick={onOpenBlueprints} title={activeWorkspace === "blueprints" ? "蓝图工作区已打开，再次点击返回工厂" : "打开蓝图工作区"} aria-label={activeWorkspace === "blueprints" ? "蓝图工作区已打开，再次点击返回工厂" : "打开蓝图工作区"} aria-pressed={activeWorkspace === "blueprints"}><Layers3 size={17} /></button>
         <button className={`header-action--overflowable${activeWorkspace === "recipes" ? " active" : ""}`} type="button" onClick={onOpenRecipes} title={activeWorkspace === "recipes" ? "生产资料库已打开，再次点击返回工厂" : "打开生产资料库"} aria-label={activeWorkspace === "recipes" ? "生产资料库已打开，再次点击返回工厂" : "打开生产资料库"} aria-pressed={activeWorkspace === "recipes"}><BookOpen size={17} /></button>
@@ -3047,9 +3048,9 @@ export function HeaderControls({
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onReturnToMenu)}><House size={15} />主菜单</button>
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenSettings)}><Settings size={15} />设置</button>
           {!desktopTrimmed ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenGalaxy)}><Globe2 size={15} />银河网络</button> : null}
-          <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenCampaign)}><Flag size={15} />主线任务</button>
+          {!eforgeRules ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenCampaign)}><Flag size={15} />主线任务</button> : null}
           {showConstructionCenter ? <button type="button" role="menuitem" tabIndex={-1} disabled={constructionCenterUnavailable} onClick={() => runOverflowAction(onOpenConstructionCenter)}><Factory size={15} />建筑制造中心{constructionCenterUnavailable ? "（当前不可用）" : ""}</button> : null}
-          <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenStarMap)}><Telescope size={15} />星图</button>
+          {!eforgeRules ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenStarMap)}><Telescope size={15} />星图</button> : null}
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenStatistics)}><BarChart3 size={15} />生产统计</button>
           <button type="button" role="menuitem" tabIndex={-1} aria-pressed={activeWorkspace === "blueprints"} onClick={() => runOverflowAction(onOpenBlueprints)}><Layers3 size={15} />蓝图工作区</button>
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenRecipes)}><BookOpen size={15} />生产资料库</button>

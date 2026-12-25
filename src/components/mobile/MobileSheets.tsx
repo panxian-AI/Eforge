@@ -9,6 +9,7 @@ import type { MobileOverlay, MobileSheetSnap } from "../../hooks/useMobileNaviga
 import { MobileBuildSheet, MobileInspectorSheet, MobileInventorySheet, type MobileCanvasMode } from "./MobileFactoryPanels";
 import { MobileSheetFrame } from "./MobileSheetFrame";
 import { clearStableTextDraft } from "../CompositionSafeInput";
+import { isEforgeRules } from "../../game/eforge/flags";
 
 export interface MobileCanvasToolState {
   mode: MobileCanvasMode;
@@ -106,7 +107,7 @@ function PlanetSheet({ game, planetAlertCounts, snap, onSnap, onPlanetChange, on
           </button>;
         })}
       </div>
-      <button className="mobile-next-sheet-primary" type="button" onClick={onOpenStarMap}><MapPin size={19} /><span><strong>打开星图与行星探索</strong><small>查看未殖民行星、资源和解锁条件</small></span><ChevronRight size={18} /></button>
+      {isEforgeRules() ? null : <button className="mobile-next-sheet-primary" type="button" onClick={onOpenStarMap}><MapPin size={19} /><span><strong>打开星图与行星探索</strong><small>查看未殖民行星、资源和解锁条件</small></span><ChevronRight size={18} /></button>}
     </MobileSheetFrame>
   );
 }

@@ -1,6 +1,7 @@
 import { BarChart3, BookOpen, Check, Command, Factory, Flag, FlaskConical, Focus, Gauge, Globe2, Map, PackageOpen, Pause, Play, Search, Settings2, Telescope, WandSparkles, Wrench, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isEforgeDesktopTrimmed } from "../eforge/desktopTrim";
+import { isEforgeRules } from "../game/eforge/flags";
 import { ITEMS, getBuilding, getPlanet } from "../game/content";
 import type {
   CommandPaletteEntitySearchReadModel,
@@ -94,8 +95,9 @@ function OpenCommandPalette({
       icon,
       run: () => run(() => onOpenWorkspace(target)),
     });
+    const eforgeRules = isEforgeRules();
     const workspaceCommands: PaletteCommand[] = [
-      workspace("star-map", "打开星图与星际工业", "探索、航线和行星角色", <Telescope size={16} />, "star-map"),
+      ...(eforgeRules ? [] : [workspace("star-map", "打开星图与星际工业", "探索、航线和行星角色", <Telescope size={16} />, "star-map")]),
       ...(isEforgeDesktopTrimmed()
         ? []
         : [workspace("galaxy", "打开银河网络", "账户、累计发电与白矩阵排行榜", <Globe2 size={16} />, "galaxy")]),
@@ -103,7 +105,7 @@ function OpenCommandPalette({
       workspace("recipes", "打开生产资料库", "物品、建筑、物流、能源、星球、戴森与科研", <BookOpen size={16} />, "recipes"),
       workspace("technology", "打开科技树", "科研队列和解锁路径", <FlaskConical size={16} />, "technology"),
       workspace("operations", "打开运营中心", "警报、设置和存档", <Gauge size={16} />, "operations"),
-      workspace("campaign", "打开主线任务", "查看章节目标和奖励", <Flag size={16} />, "campaign"),
+      ...(eforgeRules ? [] : [workspace("campaign", "打开主线任务", "查看章节目标和奖励", <Flag size={16} />, "campaign")]),
       workspace("blueprints", "打开蓝图库", "部署和管理生产蓝图", <Factory size={16} />, "blueprints"),
       workspace("construction-center", "打开建筑制造中心", "原生自动补足与量子仓库直供", <Factory size={16} />, "construction-center"),
       workspace("dyson", "打开戴森规划", "轨道、壳层和发射", <Map size={16} />, "dyson"),

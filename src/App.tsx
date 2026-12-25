@@ -51,6 +51,7 @@ import { BriefingPanel } from "./components/eforge/BriefingPanel";
 import { OutpostPanel } from "./components/eforge/OutpostPanel";
 import { LeaderboardPanel } from "./components/eforge/LeaderboardPanel";
 import { getEforgeBaseLockReason, isEforgeRules } from "./game/eforge/flags";
+import { requestToggleEforgeOnboarding } from "./game/eforge/onboarding";
 import { isBuildableWithExtraCores, isEforgeCoreBuilding } from "./game/eforge/zone";
 import { isEforgeDesktopTrimmed } from "./eforge/desktopTrim";
 import { GAME_DIALOG_CLOSED_EVENT, useGameDialog } from "./components/GameDialogProvider";
@@ -2218,7 +2219,10 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   const [recipesOpen, setRecipesOpen] = useState(false);
   const [recipeWorkspaceSelector, setRecipeWorkspaceSelector] = useState<RecipeWorkspaceSelector>(() => ({
     itemIds: Object.keys(ITEMS).slice(0, RECIPE_WORKSPACE_PROJECTION_LIMITS.itemRows) as ItemId[],
-    selectedItemId: loaded.state.recipeFocus.itemId ?? "iron_ore",
+    // eforge 独占内容包没有 "iron_ore"：默认选中项必须落在当前内容表里，否则选择器校验失败、读模型永远为 null（资料库一直加载）。
+    selectedItemId: loaded.state.recipeFocus.itemId && ITEMS[loaded.state.recipeFocus.itemId]
+      ? loaded.state.recipeFocus.itemId
+      : ITEMS["iron_ore"] ? "iron_ore" : Object.keys(ITEMS)[0] as ItemId,
   }));
   const [starMapOpen, setStarMapOpen] = useState(false);
   const [starMapIndustryReadRequest, setStarMapIndustryReadRequest] = useState<StarMapIndustryReadRequest>({
@@ -13613,6 +13617,9 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         setRegionMode(false);
         setRegionDraft(null);
         setNotice(next ? "批量模式：在画布拖拽框选设备（再按 X 退出）" : "已退出批量模式");
+      } else if (!editing && !commandKey && key === "j" && isEforgeRules() && !document.querySelector('[role="dialog"]')) {
+        event.preventDefault();
+        requestToggleEforgeOnboarding();
       } else if (gameRef.current.timeWarp.enabled) {
         // The idle overlay owns the interaction surface. Do not let global
         // shortcuts mutate the hidden factory while it is active.
