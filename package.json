@@ -94,7 +94,7 @@
     "@capacitor/app": "8.1.1",
     "@capacitor/browser": "8.0.4",
     "@capacitor/core": "8.4.2",
-    "@capacitor/network": "8.0.1",
+    "@capacitor/network": "9.0.3",
     "@capacitor/splash-screen": "8.0.2",
     "@capacitor/status-bar": "8.0.3",
     "@xyflow/react": "^12.9.3",
