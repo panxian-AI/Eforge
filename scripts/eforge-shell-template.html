@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#111514" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>集成工造 Eforge</title>
+    <style id="eforge-boot-style">
+      :root {
+        color-scheme: dark;
+        --bg: #0b100e;
+        --panel: #111a16;
+        --panel-2: #16221d;
+        --line: #22342c;
+        --text: #d8efea;
+        --soft: #93aaa4;
+        --cyan: #65cbb1;
+        --cyan-strong: #8fe6cf;
+        --amber: #e2b15a;
+        --red: #e37b6d;
+        --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
+        --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background:
+          radial-gradient(1100px 620px at 18% -10%, rgba(101, 203, 177, 0.16), transparent 62%),
+          radial-gradient(900px 520px at 110% 110%, rgba(101, 203, 177, 0.08), transparent 58%),
+          var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        overflow: hidden;
+      }
+      #eforge-boot {
+        min-height: 100%;
+        display: grid;
+        place-items: center;
+        padding: 28px 18px;
+      }
+      .boot-card {
+        width: min(720px, 100%);
+        background: linear-gradient(180deg, rgba(22, 34, 29, 0.96), rgba(13, 21, 18, 0.96));
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 28px 28px 22px;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+      }
+      .boot-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+      .boot-logo {
+        width: 46px; height: 46px; flex: none;
+        border-radius: 12px;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        display: grid; place-items: center;
+      }
+      .boot-logo img { width: 34px; height: 34px; display: block; }
+      .boot-title { min-width: 0; }
+      .boot-title h1 { margin: 0; font-size: 21px; letter-spacing: 0.02em; font-weight: 650; }
+      .boot-title p { margin: 3px 0 0; font-size: 12.5px; color: var(--soft); }
+      .boot-phase {
+        display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+        margin: 20px 0 8px;
+      }
+      .boot-phase strong { font-size: 14px; font-weight: 600; color: var(--cyan-strong); }
+      .boot-phase .boot-percent { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
+      .boot-bar {
+        position: relative; height: 12px; border-radius: 999px; overflow: hidden;
+        background: #0a1210; border: 1px solid var(--line);
+      }
+      .boot-bar__fill {
+        position: absolute; inset: 0 auto 0 0; width: 0%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #3f9f8a, var(--cyan) 55%, var(--cyan-strong));
+        transition: width 220ms ease;
+      }
+      .boot-bar__fill::after {
+        content: ""; position: absolute; inset: 0;
+        background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.35) 50%, transparent 80%);
+        background-size: 220% 100%;
+        animation: boot-sheen 1.25s linear infinite;
+      }
+      .boot-bar--indeterminate .boot-bar__fill { width: 38% !important; animation: boot-slide 1.15s ease-in-out infinite alternate; }
+      @keyframes boot-sheen { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+      @keyframes boot-slide { from { left: 0; } to { left: 62%; } }
+      .boot-meta {
+        display: flex; flex-wrap: wrap; gap: 6px 18px;
+        margin-top: 10px; font-size: 12.5px; color: var(--soft);
+      }
+      .boot-meta b { color: var(--text); font-weight: 600; font-family: var(--mono); }
+      .boot-current {
+        margin-top: 10px; padding: 8px 11px; border-radius: 9px;
+        background: rgba(9, 15, 13, 0.7); border: 1px solid var(--line);
+        font-family: var(--mono); font-size: 11.5px; color: var(--soft);
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .boot-steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
+      .boot-steps li {
+        display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--soft);
+      }
+      .boot-steps .dot {
+        width: 18px; height: 18px; flex: none; border-radius: 50%;
+        border: 1px solid var(--line); display: grid; place-items: center;
+        font-size: 10px; font-family: var(--mono); color: var(--soft);
+      }
+      .boot-steps li[data-state="active"] { color: var(--text); }
+      .boot-steps li[data-state="active"] .dot { border-color: var(--cyan); color: var(--cyan-strong); box-shadow: 0 0 0 3px rgba(101, 203, 177, 0.14); }
+      .boot-steps li[data-state="done"] { color: var(--text); }
+      .boot-steps li[data-state="done"] .dot { background: var(--cyan); border-color: var(--cyan); color: #06231c; }
+      .boot-steps li[data-state="error"] { color: var(--red); }
+      .boot-steps li[data-state="error"] .dot { border-color: var(--red); color: var(--red); }
+      .boot-foot {
+        margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line);
+        display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+      }
+      .boot-foot p { margin: 0; font-size: 12px; color: var(--soft); line-height: 1.55; max-width: 430px; }
+      .boot-foot button {
+        appearance: none; cursor: pointer;
+        padding: 9px 16px; border-radius: 10px;
+        border: 1px solid var(--cyan); background: rgba(101, 203, 177, 0.14);
+        color: var(--cyan-strong); font: inherit; font-size: 13px; font-weight: 600;
+      }
+      .boot-foot button[hidden] { display: none; }
+      .boot-foot button:hover { background: rgba(101, 203, 177, 0.24); }
+      .boot-error { margin: 12px 0 0; font-size: 12.5px; color: var(--red); line-height: 1.5; }
+      .boot-error[hidden] { display: none; }
+      .boot-build { margin-top: 10px; font-family: var(--mono); font-size: 10.5px; color: #5d726c; }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bar__fill::after, .boot-bar--indeterminate .boot-bar__fill { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="eforge-boot">
+      <main class="boot-card" aria-live="polite">
+        <div class="boot-head">
+          <span class="boot-logo"><img src="/icon.svg" alt="" /></span>
+          <div class="boot-title">
+            <h1>集成工造 · Eforge</h1>
+            <p>资源由 GitHub 提供 · 站点由 Cloudflare 托管</p>
+          </div>
+        </div>
+
+        <div class="boot-phase">
+          <strong id="boot-phase-label">正在准备首次加载</strong>
+          <span class="boot-percent" id="boot-percent">0%</span>
+        </div>
+        <div class="boot-bar boot-bar--indeterminate" id="boot-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="游戏资源下载进度">
+          <div class="boot-bar__fill" id="boot-bar-fill"></div>
+        </div>
+        <div class="boot-meta">
+          <span>资源文件 <b id="boot-files">0 / __ASSET_COUNT__</b></span>
+          <span>已下载 <b id="boot-bytes">0 B / __ASSET_BYTES_LABEL__</b></span>
+          <span>速度 <b id="boot-speed">—</b></span>
+        </div>
+        <div class="boot-current" id="boot-current">等待资源清单…</div>
+
+        <ol class="boot-steps" id="boot-steps">
+          <li data-step="connect" data-state="active"><span class="dot">1</span><span>连接 GitHub 资源源</span></li>
+          <li data-step="download" data-state="pending"><span class="dot">2</span><span>下载游戏资源到本地缓存</span></li>
+          <li data-step="launch" data-state="pending"><span class="dot">3</span><span>启动游戏</span></li>
+        </ol>
+
+        <p class="boot-error" id="boot-error" hidden></p>
+
+        <div class="boot-foot">
+          <p>仅首次打开需要下载，之后直接从本机缓存秒开；断网也能继续玩。若下载中断，点右侧按钮重试，不会清除任何本地存档。</p>
+          <button type="button" id="boot-retry" hidden>重新尝试</button>
+        </div>
+        <div class="boot-build">构建 __BUILD_ID__ · 资源源 __ASSET_SOURCE__</div>
+      </main>
+    </div>
+    <div id="root"></div>
+
+    <script>
+      (function () {
+        "use strict";
+        var BUILD_ID = "__BUILD_ID__";
+        var ENTRY = "__ENTRY__";
+        var STYLES = __STYLES__;
+        var PRELOADS = __PRELOADS__;
+        var ASSET_SOURCE = "__ASSET_SOURCE__";
+        var ASSET_COUNT = __ASSET_COUNT__;
+        var ASSET_BYTES = __ASSET_BYTES__;
+
+        var $ = function (id) { return document.getElementById(id); };
+        var phaseLabel = $("boot-phase-label");
+        var percentEl = $("boot-percent");
+        var barEl = $("boot-bar");
+        var fillEl = $("boot-bar-fill");
+        var filesEl = $("boot-files");
+        var bytesEl = $("boot-bytes");
+        var speedEl = $("boot-speed");
+        var currentEl = $("boot-current");
+        var errorEl = $("boot-error");
+        var retryEl = $("boot-retry");
+        var steps = $("boot-steps");
+
+        var booted = false;
+        var bootPending = false;
+        var syncStartedAt = 0;
+        var downloadStartedAt = 0;
+        var lastPhase = "idle";
+
+        function setStep(name, state) {
+          var item = steps.querySelector('[data-step="' + name + '"]');
+          if (item) item.setAttribute("data-state", state);
+        }
+
+        function formatBytes(value) {
+          var n = Math.max(0, Number(value) || 0);
+          if (n < 1024) return n + " B";
+          if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
+          return (n / 1024 / 1024).toFixed(n < 10485760 ? 2 : 1) + " MB";
+        }
+
+        function setError(message) {
+          errorEl.textContent = message;
+          errorEl.hidden = !message;
+        }
+
+        function updateProgress(p) {
+          if (!p || typeof p !== "object") return;
+          lastPhase = p.phase || lastPhase;
+          if (lastPhase === "manifest") {
+            phaseLabel.textContent = "正在检查本地资源";
+            setStep("connect", "done");
+            setStep("download", "active");
+            currentEl.textContent = "读取资源清单…";
+            barEl.classList.add("boot-bar--indeterminate");
+            return;
+          }
+          if (lastPhase === "downloading") {
+            setStep("connect", "done");
+            setStep("download", "active");
+            setStep("launch", "pending");
+            phaseLabel.textContent = "正在从 GitHub 下载游戏资源";
+            if (!downloadStartedAt) downloadStartedAt = Date.now();
+            setError("");
+            retryEl.hidden = true;
+            barEl.classList.remove("boot-bar--indeterminate");
+            var total = Number(p.total) || ASSET_COUNT || 0;
+            var completed = Number(p.completed) || 0;
+            var bytes = Number(p.bytes) || 0;
+            var totalBytes = Number(p.totalBytes) || 0;
+            var percent = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+            if (totalBytes > 0 && total > completed) {
+              // 字节进度更平滑：文件计数取整，字节取连续比例
+              var bytePercent = Math.min(99, (bytes / totalBytes) * 100);
+              percent = Math.max(percent, Math.round(bytePercent));
+            }
+            percentEl.textContent = percent + "%";
+            fillEl.style.width = percent + "%";
+            barEl.setAttribute("aria-valuenow", String(percent));
+            filesEl.textContent = completed + " / " + total;
+            bytesEl.textContent = formatBytes(bytes) + " / " + formatBytes(totalBytes);
+            if (downloadStartedAt > 0 && bytes > 0) {
+              var elapsed = Math.max(0.25, (Date.now() - downloadStartedAt) / 1000);
+              speedEl.textContent = formatBytes(bytes / elapsed) + "/s";
+            }
+            currentEl.textContent = p.current ? "正在下载 " + p.current : "正在分配下载任务…";
+            return;
+          }
+          if (lastPhase === "done") {
+            setStep("connect", "done");
+            setStep("download", "done");
+            setStep("launch", "active");
+            phaseLabel.textContent = "资源已就绪，正在启动游戏";
+            percentEl.textContent = "100%";
+            fillEl.style.width = "100%";
+            barEl.classList.remove("boot-bar--indeterminate");
+            barEl.setAttribute("aria-valuenow", "100");
+            var doneTotal = Number(p.total) || ASSET_COUNT || 0;
+            filesEl.textContent = doneTotal + " / " + doneTotal;
+            bytesEl.textContent = formatBytes(Number(p.totalBytes) || ASSET_BYTES) + " / " + formatBytes(Number(p.totalBytes) || ASSET_BYTES);
+            currentEl.textContent = "全部资源已写入本地缓存";
+            retryEl.hidden = true;
+            setError("");
+            window.setTimeout(boot, 220);
+            return;
+          }
+          if (lastPhase === "failed") {
+            setStep("download", "error");
+            phaseLabel.textContent = "资源下载中断";
+            barEl.classList.remove("boot-bar--indeterminate");
+            setError((p.message || "有资源下载失败") + "。请检查网络后重试（Cloudflare 站点本身正常，资源来自 GitHub Pages）。");
+            retryEl.hidden = false;
+            return;
+          }
+        }
+
+        function injectAssets() {
+          STYLES.forEach(function (href) {
+            var link = document.createElement("link");
+            link.rel = "stylesheet";
+            link.href = href;
+            link.setAttribute("data-eforge-app-style", "true");
+            document.head.appendChild(link);
+          });
+          PRELOADS.forEach(function (href) {
+            var link = document.createElement("link");
+            link.rel = "modulepreload";
+            link.href = href;
+            document.head.appendChild(link);
+          });
+        }
+
+        function boot() {
+          if (booted) return;
+          // 资源是从 GitHub 下载并写进同源缓存的，必须等 Service Worker 接管本页（clients.claim）
+          // 后再 import 入口，否则 /assets/* 会打到 Cloudflare 被回退成 index.html。
+          if (!navigator.serviceWorker.controller) {
+            if (bootPending) return;
+            bootPending = true;
+            var onControl = function () {
+              if (!bootPending) return;
+              bootPending = false;
+              boot();
+            };
+            navigator.serviceWorker.addEventListener("controllerchange", onControl, { once: true });
+            window.setTimeout(function () {
+              if (!bootPending) return;
+              bootPending = false;
+              boot();
+            }, 8000);
+            return;
+          }
+          booted = true;
+          setStep("launch", "active");
+          var style = $("eforge-boot-style");
+          var loader = $("eforge-boot");
+          if (loader && loader.parentNode) loader.parentNode.removeChild(loader);
+          if (style && style.parentNode) style.parentNode.removeChild(style);
+          document.body.style.overflow = "";
+          injectAssets();
+          import(ENTRY).catch(function (error) {
+            booted = false;
+            showFatal(error);
+          });
+        }
+
+        function showFatal(error) {
+          var root = $("root");
+          if (!root) return;
+          root.innerHTML = "";
+          var panel = document.createElement("main");
+          panel.className = "dynamic-import-fatal";
+          panel.setAttribute("role", "alert");
+          var title = document.createElement("strong");
+          title.textContent = "页面资源载入失败";
+          var detail = document.createElement("p");
+          detail.textContent = "本地存档不会被清除，请重新加载页面后继续。";
+          var button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "重新加载页面";
+          button.addEventListener("click", function () { window.location.reload(); });
+          panel.appendChild(title);
+          panel.appendChild(detail);
+          panel.appendChild(button);
+          root.appendChild(panel);
+          console.error("[Eforge boot] entry failed", error && error.message ? error.message : error);
+        }
+
+        function swUrl() {
+          var params = new URLSearchParams({ v: BUILD_ID, route: "root", base: "/" });
+          if (ASSET_SOURCE) params.set("src", ASSET_SOURCE);
+          return "/sw.js?" + params.toString();
+        }
+
+        function startSync(registration) {
+          var target = (registration && (registration.active || registration.waiting || registration.installing)) || navigator.serviceWorker.controller;
+          if (target) target.postMessage({ type: "SYNC_ASSET_SOURCE" });
+          if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: "GET_ASSET_PROGRESS" });
+        }
+
+        function retry() {
+          retryEl.hidden = true;
+          setError("");
+          phaseLabel.textContent = "正在重新连接资源源";
+          setStep("download", "active");
+          barEl.classList.add("boot-bar--indeterminate");
+          syncStartedAt = Date.now();
+          downloadStartedAt = 0;
+          navigator.serviceWorker.getRegistration().then(function (registration) {
+            if (!registration) {
+              window.location.reload();
+              return;
+            }
+            if (registration.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" });
+            startSync(registration);
+          }).catch(function () { window.location.reload(); });
+        }
+
+        retryEl.addEventListener("click", retry);
+
+        if (!("serviceWorker" in navigator)) {
+          // 不支持 SW：直接加载（资源走站点 /assets/* 跳转到 GitHub）。
+          setStep("connect", "done");
+          setStep("download", "done");
+          phaseLabel.textContent = "浏览器不支持离线缓存，直接加载资源";
+          boot();
+          return;
+        }
+
+        navigator.serviceWorker.addEventListener("message", function (event) {
+          if (event.data && event.data.type === "DSP_ASSET_PROGRESS") updateProgress(event.data);
+        });
+
+        navigator.serviceWorker.addEventListener("controllerchange", function () {
+          syncStartedAt = syncStartedAt || Date.now();
+          navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage({ type: "GET_ASSET_PROGRESS" });
+          navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage({ type: "SYNC_ASSET_SOURCE" });
+        });
+
+        syncStartedAt = Date.now();
+        navigator.serviceWorker.register(swUrl()).then(function (registration) {
+          if (registration.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" });
+          startSync(registration);
+          // 已有控制权时也补发一次同步请求（页面刷新但 SW 未重新激活）。
+          if (navigator.serviceWorker.controller) startSync(registration);
+        }).catch(function (error) {
+          setStep("connect", "error");
+          phaseLabel.textContent = "无法注册离线缓存";
+          setError("Service Worker 注册失败（" + (error && error.message ? error.message : error) + "）。请刷新页面重试。");
+          retryEl.hidden = false;
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -40,6 +40,7 @@ import { recordRuntimeTransitionCounter } from "../game/runtimeTransitionDiagnos
 import { getOrbitalCargoPortItems, ORBITAL_CARGO_TERMINAL_PORT_COUNT } from "../game/stationCargoTerminal";
 import type { WorkProgressMode } from "../game/productionRefresh";
 import { getGateBuffer, isEforgeGate } from "../game/eforge/gates";
+import { getEforgeRules, isEforgeRules } from "../game/eforge/flags";
 import { useWorkDisplayProgress } from "../hooks/useProductionVisualClock";
 import type {
   BuildingId,
@@ -769,15 +770,25 @@ function MachineFullNode({ data, selected }: NodeProps<FactoryFlowNode>) {
   const galacticExporter = entity.buildingId === "galactic_material_exporter";
   const blackHoleConnector = entity.buildingId === "micro_black_hole_connector";
   const timeWarpDevice = entity.buildingId === "time_warp_device";
-  const researchInputs = MATRIX_ITEM_IDS.filter((itemId) =>
+  // C6：eforge 独占包裁掉了上游六矩阵，科研模式输入口必须改用本包研究数据（与引擎 researchAcceptedItemIds 同源），
+  // 否则 MATRIX_ITEM_IDS 全被过滤掉 → 节点没有任何输入端口，物质接不进来。
+  const eforgeResearch = isEforgeRules();
+  const researchAcceptedIds: readonly ItemId[] = eforgeResearch
+    ? ((getEforgeRules()?.researchItems ?? []) as ItemId[])
+    : MATRIX_ITEM_IDS;
+  const researchInputs = researchAcceptedIds.filter((itemId) =>
     data.researchCosts.some((cost) => cost.itemId === itemId) ||
     data.connectedInputItemIds.includes(itemId) ||
     (entity.inputs[itemId] ?? 0) > 0 ||
     data.completedTechIds.includes(itemId as TechId))
     .map((itemId) => ({ itemId, amount: 1 }));
+  // eforge 下科研模式始终接受全部研究数据：未选科技（或当前科技不需要某档）时也保留输入口，允许预先投料。
+  const researchPortInputs = recipe?.id === "matrix_research" && eforgeResearch && researchInputs.length === 0
+    ? researchAcceptedIds.map((itemId) => ({ itemId, amount: 1 }))
+    : researchInputs;
   const recipeInputs = galacticExporter
     ? ACTIVITY_MATERIAL_IDS.map((itemId) => ({ itemId, amount: 1 }))
-    : recipe?.id === "matrix_research" ? researchInputs : recipe?.inputs ?? [];
+    : recipe?.id === "matrix_research" ? researchPortInputs : recipe?.inputs ?? [];
   const proliferatorItemId = entity.sprayCoaterInstalled ? getEntityProliferatorItemId(entity) : undefined;
   const inputs = proliferatorItemId && !recipeInputs.some((input) => input.itemId === proliferatorItemId)
     ? [...recipeInputs, { itemId: proliferatorItemId, amount: 1 }]

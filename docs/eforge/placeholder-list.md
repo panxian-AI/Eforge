@@ -289,7 +289,7 @@
   非输入态、无 `[role=dialog]` 时生效）。
 - **局限**：`J` 是切换语义（再按一次隐藏），与关闭按钮写同一份状态；输入框聚焦时不触发。
 
-### 15.4 本轮未完成：线上站尚未重新部署
+### 15.4 线上站已重新部署（16:12）
 
 - 新会话环境中 Cloudflare 凭据（`CLOUDFLARE_API_KEY` / `CLOUDFLARE_EMAIL`）已不在，`wrangler pages deploy`
   报 `CLOUDFLARE_API_TOKEN` 未设置；web `dist/` 已按最新代码重新构建（`npm run build:site`），
@@ -297,3 +297,41 @@
 - 构建注意：本机环境对 `rm` 有批量删除守门，`vite build` 清空旧 `dist` 会报
   `SAFE_DELETE_BULK_CONFIRM_REQUIRED`；先 `mv dist dist-old` 再构建即可（electron-builder 同理：先把旧
   `release-eforge/win-unpacked` 移走或预拷贝 Electron）。
+
+## 16. M9-CDN 拆分部署的取舍与遗留（2026-12-25 晚）
+
+### 16.1 首次访问依赖 GitHub Pages 连通性（单点）
+
+- 资源只从 `https://panxian-ai.github.io/Eforge-assets/` 拉取；GitHub Pages 在国内同样可能不稳定/变慢。
+  SW 对每个文件重试 3 次、失败时进度界面显示「资源下载中断」+「重新尝试」按钮（重试只补缺失文件，不重下已缓存文件）。
+- **未做**：多资源源回退（例如再配 jsDelivr / 自建镜像，按顺序或测速择一）。若后续需要，改 `ASSET_SOURCE` 为候选数组、
+  在 `fetchRemoteAssetWithRetry` 里轮询源即可，清单与缓存协议不变。
+- 未做 Service Worker 层的总超时/限速提示；沙箱代理把 GitHub 限到 ~26 KB/s 时 11.5 MB 需要数分钟（真实网络待用户实测）。
+
+### 16.2 第二次访问仍经过引导页（约百毫秒）
+
+- 引导页是 Cloudflare 返回的同一份 `index.html`（含内联 boot 脚本），第二次访问也会短暂出现；SW 从缓存读清单后立即回 `done`
+  并启动。**未做**「已缓存就直接注入入口」的静态分支：入口脚本路径只有构建时才知道，而 `index.html` 是每版不同的（每次发版都会变），
+  但如果把入口 `<script type="module">` 直接写在 HTML 里，未受控的首次访问会打到 Cloudflare 的 HTML 回退——所以统一走 SW 缓存。
+- 若以后要做「秒开无 boot 闪烁」：可在 `sw.js` 里对导航请求做判断（该 build 的清单与入口已在缓存时，直接返回一份注入了入口脚本的缓存 HTML）。
+
+### 16.3 发版顺序约束
+
+- 必须**先推 GitHub 资源（等 `assets-manifest.json` 的 `buildId` 更新可见）再部署 Cloudflare 外壳**；反之新外壳 SW 按新 buildId
+  找不到清单会报「资源清单不可用」。当前两个脚本是分开手动跑的（`site.md` §7.2）。
+- **未做**：自动轮询等待 Pages 生效、把三步合成一条 `npm run deploy:eforge`。待 GitHub 资源仓库的推送凭据稳定后可加。
+- `buildId` 带 `+` 与 `.dirty`（分支/工作区脏），SW 缓存名用 `_` 归一化；发版尽量在干净工作区构建，避免所有玩家重下全部资源。
+
+### 16.4 资源仓库与凭据
+
+- 新建公开仓库 `panxian-AI/Eforge-assets`（GitHub Pages，`.nojekyll`）。它只包含构建产物（hashed 文件 + 清单），不含源码与存档。
+- `publish-eforge-assets.mjs` 读取 `GH_PAT` 或 `.tmp-eforge/.gh_token`；该令牌是本机 `git push` 失效后的备用推送凭据，
+  已在会话中出现过（同 §14 提醒）：**建议轮换为仅 `repo` 范围的 Fine-grained PAT**，并注意 `.tmp-eforge/` 在 `.gitignore` 中不会入库。
+- Cloudflare Global Key 同样在会话中明文出现过，建议改为范围 API Token（`Pages:Edit` 即可，直传不再需要 KV 权限）。
+
+### 16.5 线上全量首次下载未在沙箱跑完
+
+- 沙箱代理对 `*.pages.dev` / `github.io` 偶发 30s+ 超时、限速 ~26 KB/s，线上探针只观察到下载进行到 111/188（5.75 MB / 11.5 MB）
+  与进度可视化正常刷新，**未等到 100% 进入开始菜单**。逻辑正确性由本地双端口端到端（`local-split-test.mjs`）与 5 项 SW 单测覆盖；
+  真实网络下的首开耗时、重试按钮、二次秒开待用户用普通浏览器验证。
+- 本地测试里的 404：`/api/analytics`、`/api/health` 在纯静态本地服务下不存在，属预期；线上由 Pages Functions 提供。

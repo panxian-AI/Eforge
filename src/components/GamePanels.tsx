@@ -382,7 +382,7 @@ export function ResourceRail({ game, onOpenCampaign, onOpenDysonPlanner, onPickT
       </section>
       {trayManagementOpen ? <TrayManagementDialog game={game} onDiscard={onDiscardTrayItems} onSetItemLimit={onSetTrayItemLimit} onClose={() => setTrayManagementOpen(false)} /> : null}
 
-      <section className="rail-block campaign-summary-block">
+      {!isEforgeRules() ? <section className="rail-block campaign-summary-block">
         <div className="rail-heading">
           <span>当前任务</span>
           <button type="button" className="rail-heading-command" onClick={onOpenCampaign} title="打开主线任务中心" aria-label="打开主线任务中心"><ListChecks size={14} /></button>
@@ -398,7 +398,7 @@ export function ResourceRail({ game, onOpenCampaign, onOpenDysonPlanner, onPickT
         {activeTask && activeDeficits.length > 0 ? (
           <div className="campaign-summary-deficits"><span>缺料</span>{activeDeficits.slice(0, 3).map((deficit) => <span key={deficit.itemId}>{ITEMS[deficit.itemId].name} ×{formatQuantityCompact(deficit.amount)}</span>)}</div>
         ) : null}
-      </section>
+      </section> : null}
     </aside>
   );
 }
