@@ -7,6 +7,7 @@ import { EFORGE_FOOD_ITEMS, EFORGE_HUNTIAN_RECIPES, EFORGE_PENDING_SOURCE_INPUTS
 import { EFORGE_BUILDINGS } from "./content/buildings";
 import { EFORGE_RECIPES } from "./content/recipes";
 import { EFORGE_TECHNOLOGIES } from "./content/technologies";
+import { EFORGE_SHOP_OFFERS } from "./content/outpost";
 import {
   EFORGE_REGION_RULES,
   EFORGE_CREATURE_ZONES,
@@ -56,6 +57,11 @@ function closureReachable(allowedTechIds: Set<string>): Set<string> {
     }
   }
   const reachable = new Set<string>(["ef_originium_ore", "ef_amethyst_ore", "ef_blueiron_ore", "ef_iron_part", "ef_amethyst_part", "ef_crystal_shell"]);
+  // 据点商店可购买的物品同样是「外部初始来源」（用调度券换，不依赖配方链）。
+  // M8 修遗留：农场线 9 种作物种子靠商店补给作为初始来源，整条闭环才可达。
+  for (const offer of EFORGE_SHOP_OFFERS) {
+    if (offer.grant.kind === "item" || offer.grant.kind === "research") reachable.add(offer.grant.itemId);
+  }
   // 区域图资源点 / 聚集区 / 野采点的产出均可作为初始来源（不依赖配方）
   for (const node of EFORGE_REGION_RULES.nodes) {
     if (node.resource) reachable.add(node.resource);
@@ -406,7 +412,7 @@ describe("§8.1 内容审计（每次扩数据必绿）", () => {
     expect(placeholderList).toContain("ef_gas_spreader");
   });
 
-  it("13. M8 · unreachable-pending 双向校验：闭包实测不可达集合 = 登记清单（P1 1 项 + P2 72 项）", () => {
+  it("13. M8 · unreachable-pending 双向校验：闭包实测不可达集合 = 登记清单（P1 1 项 + P2 45 项）", () => {
     const reachable = closureReachable(allTechIds);
     const unreachable = EFORGE_ALL_ITEMS.filter((item) => !reachable.has(item.id));
     const p1 = unreachable.filter((item) => item.tier === "P1").map((item) => item.id).sort();
@@ -417,12 +423,13 @@ describe("§8.1 内容审计（每次扩数据必绿）", () => {
     expect(p2).toEqual([...EFORGE_UNREACHABLE_PENDING_P2].sort());
     expect([...p1, ...p2].sort()).toEqual([...EFORGE_UNREACHABLE_PENDING_ALL].sort());
 
-    // ② 清单自身结构：分组不重叠、合计 73、无 P0。
+    // ② 清单自身结构：分组不重叠、合计 46、无 P0。
+    //   农场组从 28 → 1 是 M8 修遗留的成果（据点商店补 9 条种子补给作为外部初始来源）。
     expect(EFORGE_UNREACHABLE_PENDING_P1).toHaveLength(1);
-    expect(EFORGE_UNREACHABLE_PENDING_P2).toHaveLength(72);
-    expect(EFORGE_UNREACHABLE_PENDING_ALL).toHaveLength(73);
-    expect(new Set(EFORGE_UNREACHABLE_PENDING_ALL).size).toBe(73);
-    expect(EFORGE_UNREACHABLE_PENDING_P2_FARM).toHaveLength(28);
+    expect(EFORGE_UNREACHABLE_PENDING_P2).toHaveLength(45);
+    expect(EFORGE_UNREACHABLE_PENDING_ALL).toHaveLength(46);
+    expect(new Set(EFORGE_UNREACHABLE_PENDING_ALL).size).toBe(46);
+    expect(EFORGE_UNREACHABLE_PENDING_P2_FARM).toHaveLength(1);
     expect(EFORGE_UNREACHABLE_PENDING_P2_ARRAY).toHaveLength(24);
     expect(EFORGE_UNREACHABLE_PENDING_P2_DROP).toHaveLength(7);
     expect(EFORGE_UNREACHABLE_PENDING_P2_FOOD).toHaveLength(13);

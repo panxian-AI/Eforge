@@ -8,7 +8,11 @@ import { EFORGE_TECHNOLOGIES } from "./content/technologies";
 import { EFORGE_REGION_RULES } from "./content/region";
 
 export const EFORGE_PACK_ID = "eforge.core";
-export const EFORGE_PACK_VERSION = "0.4.0";
+// M8：内容包大版本推进（武陵三期 + 气体/阵列/农场 + 前哨多基地 + 性能基线）。
+// 升级理由：新增 11 台设备、约 80 条配方、6 个科技解除 planned、9 条商店补给，
+// 且 `ef_purifier` / `ef_reactor_lg` 引入了新的配方归属口径，0.4.0 → 0.5.0 便于存档/内容包版本追溯。
+// 注意：`EFORGE_FORMAT_VERSION`（存档格式）仍是 6，**不随之升级**——存档结构未变，只新增可空字段。
+export const EFORGE_PACK_VERSION = "0.5.0";
 export const EFORGE_FORMAT_VERSION = 6;
 
 /** 三个基地槽位（D9：复用上游 PlanetId 槽位，不新增 PlanetId）。 */
@@ -52,8 +56,11 @@ const EFORGE_POWER_RULES: NonNullable<EforgeRules["power"]> = {
     { buildingId: "ef_heatpool", linkRadius: 100, coverRadius: 0, fuelGenerator: true },
     { buildingId: "ef_relay", linkRadius: 100, coverRadius: 0 },
     { buildingId: "ef_pole", linkRadius: 50, coverRadius: 12 },
-    // M8 · 表 C 增量（息壤电力网，P1）：中继器 80 格内自动连接、供电桩覆盖 30 格（当前规则只有 linkRadius/coverRadius，
-    // 「自动连接」语义按最大连线半径近似：息壤中继器 80/8、息壤供电桩 80/30），⚠️ 占位待 M10 细化。
+    // M8 · 表 C 增量（息壤电力网，P1）：语义已精确对齐计划书 §4.7 表 C。
+    // 「80 格内自动连接」= 两节点距离 ≤ min(双方 linkRadius) 即连边（power.ts:201 平方距离比较），
+    // 故中继器 80 格内自动连任何息壤电力设备；供电桩 linkRadius 80 负责连协议核心/中继器，
+    // coverRadius 30 负责覆盖 30 格内的息壤供电桩与设备（power.ts:240 覆盖判定）。
+    // 原注释写「按最大连线半径近似、⚠️ 占位待 M10 细化」是口径误记，M8 修遗留已改正。
     { buildingId: "ef_relay_x", linkRadius: 80, coverRadius: 8 },
     { buildingId: "ef_pole_x", linkRadius: 80, coverRadius: 30 },
   ],

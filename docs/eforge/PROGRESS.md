@@ -975,3 +975,43 @@
 - **基线对照（关键证据）**：`git stash` 到 HEAD `95a6a1a`（M7 提交、不含任何 M8 改动）后，对**同一份 34 文件清单**单独跑一遍，结果 `Test Files 12 failed | 22 passed (34)` / `Tests 53 failed | 638 passed (691)`；且基线失败文件集合是 M8 失败集合的**真子集**（`comm -23` 为空，无「基线通过但 M8 失败」的文件）。→ **这些失败是仓库既有的环境敏感测试，非 M8 引入，也不构成回归。**
 - **单文件复核**：`useNativeEntityRecipeCommandTransaction.test.tsx`（全量失败 7 条）单跑 `7 passed`；`vanillaSaveConversion.test.ts` + `beltReservationLookup.test.ts` 单跑 `17 passed`；`saveFieldAudit` + `quantumMigration` + `speedrun` + `performance` 单跑 4 文件全绿（仅 `cloud.test.ts` 单跑仍失败，即 SHA-256 环境缺陷）。
 - **处置**：不改上游测试断言（交接强制规则）。`test:upstream:core`（8 文件 / 371 tests）作为上游回归门已全绿，未受影响。
+
+## M8 · 修遗留（农场线互锁 + 三条口径订正，完成）
+
+**范围**：只修「现在能修」的遗留；「要等未来数据」的不动（`ef_ingredient_130spice` 配方未公开、全量测试环境缺陷、M9 渲染/启动/内存/包体性能项、TypedArray 预分配）。
+
+### 1. 农场线互锁修复（P2 72 → 45，闭合 27 项）
+
+- **根因**：9 种作物种子只能由「采种机：作物 ×1 → 种子 ×2」产出，作物只能由「种植机：种子 ×1 → 作物 ×1」产出，互为前置、缺外部初始来源。
+- **修法**：`EFORGE_SHOP_OFFERS`（`src/eforge/content/outpost.ts`）新增 9 条**不限次**种子补给 `shop_seed_{potato,tomato,cabbage,sugarcane,bean,mushroom,strawberry,whitegourd,canolaflower}`：8 券、`requiredLevel: 2`、不设 `limit`、`grant: { kind: "item", itemId: <种子>, amount: 3 }`。
+  - 买 1 份种子（3 个）→ 种植 3 次得 3 作物 → 采种 3 次得 6 种子（净增 3），闭环成立。
+  - 放商店而非开局物资：开局物资会改新局哈希与 `createEforgeInitialState` 快照（牵连 `fauna`/`forage` 初始断言）；野采点是固定 56 点、不产种子。商店 `grant: item` 已支持、`limit` 缺省即不限次，改动面最小。
+- **审计同步**（`src/eforge/audit.test.ts`）：
+  - `closureReachable` 增加「据点商店可购物品也是初始来源」——遍历 `EFORGE_SHOP_OFFERS` 的 item/research grant 计入闭包起点。
+  - 第 13 条计数 `P2 72 → 45`、`ALL 73 → 46`、`FARM 28 → 1`；仍保持**双向相等**（今后新增来源须同步删常量）。
+- **常量同步**（`src/eforge/unreachablePending.ts`）：`P2_FARM` 从 28 项缩为 `["ef_ingredient_130spice"]`；`P2` 注释 72 → 45、`ALL` 73 → 46。
+- **文档同步**：`placeholder-list.md` §7.4 重写（46 项、农场 1 项 + 已修 27 项说明）、新增 §12。
+- **测试**：`outpost.test.ts` 新增 2 条——「种子补给：9 条不限次/L2/购买入托盘/可反复买」+「互锁已解：买种子→种植→采种净增殖（验证两条配方边与比例）」。
+
+### 2. 三条口径订正
+
+- **`ef_relay_x` / `ef_pole_x` 半径近似 → 已精确对齐**：`power.ts` 的 `linkRadius` 就是「两节点距离 ≤ min(双方半径) 即自动连边」，对应计划书「80 格内自动连接」；`coverRadius` 对应 30 格覆盖。原注释「按最大连线半径近似、⚠️ 占位待 M10 细化」是口径误记，已在 `manifest.ts` 改正。
+- **`ef_rebuild_port` kind `station` → 终态取舍**：`kind` 联合受上游 `src/game/types.ts:887` 约束，扩 `special` 牵动实体类型/渲染/电力表；station 已满足全部需求。已在 `buildings.ts` 注释写明为终态、非待办。
+- **`powerInjectionKw: 300` 保留 ⚠️**：300 是计划书 §4.2.4 上限值、社区未公布更精确数值，属数据待确认，不删。
+
+### 3. `EFORGE_PACK_VERSION` 0.4.0 → 0.5.0
+
+- 理由：M8 新增 11 设备、约 80 配方、6 科技解除 planned、9 条商店补给。`EFORGE_FORMAT_VERSION` 仍 6（存档结构未变）。
+- **必要同步（哈希）**：`hashGameState` 含 `contentPacks`，包版本变化导致 `fauna.test.ts` F5 `0e316b15 → 31509f6a`、`forage.test.ts` W6 `e481732a → 0ee58c61`。原因与前后值已写入断言注释。
+
+### 4. 测试结果
+
+- `npm run check:eforge`：`Test Files 24 passed | 1 skipped (25)` / `Tests 191 passed | 2 skipped (193)`；`check:eforge 通过：必需文件齐全、无品牌禁词泄漏、内容 ID 规范、新开局无 legacy 引用。`
+- `npm run test:upstream:core`：`Test Files 8 passed (8)` / `Tests 371 passed (371)`。
+- `outpost.test.ts`：14 tests（含新增 2 条）全绿。
+
+### 5. 未修（等未来数据，不在本轮）
+
+- `ef_ingredient_130spice` 配方未公开；阵列/明晦 24 项依赖 1.5 真实配比；非生物野获 7 项 + 混天食品 13 项依赖掉落来源；`ef_wuling_high_battery` P1 依赖衡息壤。
+- `npm run test` 全量既有环境敏感失败（`crypto.subtle`/`ReadableStream` 在 vmThreads 下不可用，基线对照已证非 M8 引入）。
+- M9 性能项（渲染 rAF/冷启动/内存/包体）、TypedArray 预分配（无证据）。

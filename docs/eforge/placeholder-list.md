@@ -84,33 +84,30 @@
 - **变种粉末 2 条** `ef_crush_grass_spc_1` / `ef_crush_grass_spc_2`（蓬茸锦草→蓬茸锦草粉末、荆刺芽针→荆刺芽针粉末，1:2，`derived`，挂 `ef_t_plant`）：P1 混天配方 `ef_simple_07` / `ef_simple_09` 的输入，补上后 P1 可达。
 - **拆解机 24 条** `ef_dismantle_<瓶>_<液>`（满瓶×1 → 空瓶×1 + 内容液×1，2s，`derived`，挂 `ef_t_fill`，与 24 条液体灌装配方对称）：与表 9「任意满瓶×1 → 空瓶×1 + 内容液×1，2s ✅」一致；只读输出空瓶 + 液体，不新增订单物品池条目（空瓶早已由塑形机产出、液体非 solid）。
 
-### 7.4 unreachable-pending（§8.1 第 2 条：已声明未可达清单，M8 收尾定稿）
+### 7.4 unreachable-pending（§8.1 第 2 条：已声明未可达清单，M8 修遗留后定稿）
 
-闭包可达性（开局物资 + 区域节点/聚集区/野采 + 全部已开放科技与配方，含 73 条混天）实测下的未可达物品，**共 73 项：P1 1 项 + P2 72 项**。以下清单与 `src/eforge/audit.test.ts` 第 13 条（M8 · `unreachable-pending` 双向校验）逐项一致，任一侧增删都会失败。
+闭包可达性（开局物资 + 据点商店可购物品 + 区域节点/聚集区/野采 + 全部已开放科技与配方，含 73 条混天）实测下的未可达物品，**共 46 项：P1 1 项 + P2 45 项**。以下清单与 `src/eforge/audit.test.ts` 第 13 条（M8 · `unreachable-pending` 双向校验）逐项一致，任一侧增删都会失败。
 
 - **P1（1 项）**
   - `ef_wuling_high_battery` 高容武陵电池：配方 `ef_pack_wuling_high_battery` 已声明并挂 `ef_t_wuling3`，但输入 `ef_xiranite_enr_heng`（衡息壤）属 1.5 明晦线，本里程碑只能 P2 占位。
   - 注：`ef_copper_jar` 赤铜耐压罐由 `ef_shape_copper_jar` 产出，在 `ef_t_gas` 闭包中可达，**不计入**。
 
-- **P2 · 农场线（28 项）**：`ef_t_agri` 已开放，但 9 种作物的**种子只能由作物采种产出、作物只能由种子种植产出**，形成互锁闭环，缺少外部初始来源（世界掉落 / 商店 / 开局物资），故整条农场线在闭包中不可达。
-  - 作物与种子 18 项：`ef_corp_potato_1` / `ef_corp_potato_seed_1`、`ef_corp_tomato_1` / `ef_corp_tomato_seed_1`、`ef_corp_cabbage_1` / `ef_corp_cabbage_seed_1`、`ef_corp_sugarcane_1` / `ef_corp_sugarcane_seed_1`、`ef_corp_bean_1` / `ef_corp_bean_seed_1`、`ef_corp_mushroom_1` / `ef_corp_mushroom_seed_1`、`ef_corp_strawberry_1` / `ef_corp_strawberry_seed_1`、`ef_corp_whitegourd_1` / `ef_corp_whitegourd_seed_1`、`ef_corp_canolaflower_1` / `ef_corp_canolaflower_seed_1`。
-  - 副产与副产粉末 4 项：`ef_byproduct_potato_1`、`ef_byproduct_potato_moss_1`、`ef_byproduct_bean_1`、`ef_byproduct_bean_moss_1`。
-  - 下游中间体 5 项：`ef_ingredient_starch_1`（淀粉）、`ef_ingredient_sugar_1`（砂糖）、`ef_ingredient_oil_1`（菜籽油）、`ef_ranch_fodder_1`（饱食饲料）、`ef_ranch_fodder_2`（双效饱食饲料）。
-  - 配方未公开 1 项：`ef_ingredient_130spice`（一百三十香，岛厂，不造配方）。
-  - **补 P2 的方式**：给 9 种种子（或作物）加一个开局/野采/商店来源即可整条闭合；属数据补齐，不改代码逻辑。
+- **P2 · 农场线（1 项）**：原 28 项互锁已修，仅剩配方未公开的 1 项。
+  - `ef_ingredient_130spice`（一百三十香）：配方未公开（岛厂，不造配方），无来源可补。
+  - **已修部分（27 项）**：9 种作物/种子 + 4 副产/副产粉末 + 5 下游中间体 + 2 饲料。修法见 §12「农场线互锁修复」——据点商店新增 9 条不限次种子补给（`shop_seed_*`）作为外部初始来源，买 1 份种子 → 种植得作物 → 采种得 2 份种子，整条链自增殖打开。
 
 - **P2 · 1.5 阵列 / 明晦 / 气体产物（24 项）**：整条链依赖明晦炉与分影明晦炉的**真实配比**（`ef_magic1_ming` / `ef_magic2_hui` 等现为 minimal 占位 1:1），占位配方自洽但缺外部入口（`ef_xiranite_ming` 需息壤粉末，其下游产物又反过来依赖明晦线）。
   - 明晦 / 赤铜变体 10 项：`ef_copper_ming`、`ef_copper_hui`、`ef_copper_enr_heng`、`ef_copper_bright`、`ef_copper_xiranite_ming`、`ef_copper_xiranite_hui`、`ef_copper_bright_cube`、`ef_copper_enr2_cmpt`、`ef_copper_ming_cmpt`、`ef_copper_hui_cmpt`。
   - 赤铜亮系零件 1 项：`ef_copper_bright_cmpt`。
   - 息壤系 5 项：`ef_xiranite_enr_heng`（衡息壤）、`ef_xiranite_lowpoly`（低聚息壤）、`ef_muck_xiranite_1`、`ef_muck_xiranite_2`、`ef_muck_xiranite_3`。
   - 气体产物 7 项：`ef_gas_copper_enr`、`ef_gas_copper_enr2`、`ef_gas_copper_enr_heng`、`ef_gas_xiranite_enr_heng`、`ef_gas_copper_bright_turbid`、`ef_gas_copper_bright_clear`、`ef_filter_core`。
-  - 其他 2 项：`ef_equip_script_4_3`（装备原件 4-3，配方未公开）、`ef_wuling_high_battery` 已在 P1 列出（此处不重复计数）。
+  - 其他 1 项：`ef_equip_script_4_3`（装备原件 4-3，配方未公开）。
 
 - **P2 · 非生物野获 7 项**：`ef_drop_ethillu_1`、`ef_drop_jzmonk_1`、`ef_drop_klbuds_1`、`ef_drop_lbmob_1`、`ef_drop_lbshamman_1`、`ef_drop_lbshield_1`、`ef_drop_mushbug_1`。这些是 `EFORGE_NON_FAUNA_DROP_IDS`（非生物掉落），当前无产出配方也无野采点，仅作为混天食品配方的输入占位。
 
 - **P2 · 混天食品 13 项**：`ef_food_agmelee_1_moss_1_lbmob_1_1`、`ef_food_agrange_1_lbshamman_bottled_1`、`ef_food_agrange_1_moss_2_lbmob_1_1`、`ef_food_ethillu_1_wgslime_1_wgthorns_1_1`、`ef_food_jzmonk_1_hsmob_1_1`、`ef_food_jzmonk_1_mushbug_spmushroom1_1`、`ef_food_klbuds_1_hsfly_1_1`、`ef_food_lbmob_1_dog_1_moss_1_1`、`ef_food_lbmob_1_lbshamman_1_sp_1_1`、`ef_food_lbmob_1_moss_2_bottled_1`、`ef_food_lbshamman_1_agmelee_1_1`、`ef_food_lbshield_1_slimeml_1_dog_1_1`、`ef_food_wgthorns_1_mushbug_spmushroom1_1`。均为 73 条混天配方中依赖上面 7 项非生物掉落（`EFORGE_PENDING_SOURCE_INPUTS`）的成品，输入不可达 → 成品不可达。
 
-- **统计口径**：73 = 1（P1）+ 28（农场）+ 24（阵列/明晦/气体）+ 7（非生物野获）+ 13（混天食品）。审计断言按 tier 分组：`P1 恰为 ["ef_wuling_high_battery"]`，`P2 恰为 72 项且与本节常量列表（`src/eforge/unreachablePending.ts`）逐项相等`。
+- **统计口径**：46 = 1（P1）+ 1（农场）+ 24（阵列/明晦/气体）+ 7（非生物野获）+ 13（混天食品）。审计断言按 tier 分组：`P1 恰为 ["ef_wuling_high_battery"]`，`P2 恰为 45 项且与本节常量列表（`src/eforge/unreachablePending.ts`）逐项相等`。
 
 ### 7.5 科技解锁口径（M8）
 
@@ -150,3 +147,26 @@
 - **未采集的性能项（M9 补）**：渲染 rAF / 切基地耗时 / 帧率 / 冷启动 / 新局进入 / 档 B 存档写读 / 稳态 RSS / 包体 zip。均依赖打包产物或浏览器采样，Node 侧 `advanceSimulation` 通道测不到。已列 `docs/eforge/perf.md` §4。
 - **`powerInjectionKw: 300` 仍是占位**（见 §8），性能夹具按该值构造地热并网，若数值变更需同步 `perf.md` 的电力口径说明。
 - **`ef_rebuild_port` kind `station`**、`ef_relay_x` / `ef_pole_x` 半径近似（见 §3）在性能夹具中未单独建模（不参与热路径），不构成基线偏差来源。
+
+## 12. M8 修遗留（农场线互锁 + 口径订正）
+
+### 12.1 农场线 27 项闭合（P2 72 → 45）
+
+- **原问题**：9 种作物的种子只能由「采种机：作物 ×1 → 种子 ×2」产出，作物只能由「种植机：种子 ×1 → 作物 ×1」产出，两者互为前置、缺外部初始来源，整条农场线 28 项 P2 全部不可达。
+- **修法（数据补齐，不改代码逻辑）**：据点商店 `EFORGE_SHOP_OFFERS` 新增 9 条**不限次**的种子补给 `shop_seed_{potato,tomato,cabbage,sugarcane,bean,mushroom,strawberry,whitegourd,canolaflower}`（8 券、L2 解锁、`grant: { kind: "item", itemId: <种子>, amount: 3 }`）。买 1 份种子 → 种植得作物 → 采种得 2 份种子，净增殖使整条链打开。
+- **为什么是「不限次」**：种子是消耗品，玩家扩产时要能反复买；不设 `limit` 即商店缺省「不限次」语义。
+- **为什么放商店而不是开局物资/野采点**：开局物资会改变新局哈希与 `createEforgeInitialState` 的既有快照（还会牵连 `fauna`/`forage` 的初始状态断言）；野采点是 56 个固定点位、不产种子。商店是现成的「外部来源」通道，且 `grant: item` 已支持、`limit` 缺省即不限次，改动面最小。
+- **结果**：P2 农场组从 28 项降到 **1 项**（仅剩配方未公开的 `ef_ingredient_130spice`）；`unreachable-pending` 全集 73 → **46**（P1 1 + P2 45）。
+- **审计同步**：`audit.test.ts` 第 13 条计数 72/73/28 → 45/46/1；`closureReachable` 增加「据点商店可购物品也是初始来源」一行（`EFORGE_SHOP_OFFERS` 的 item/research grant 计入闭包起点）。第 13 条仍是**双向相等**，今后再有新增来源须同步删常量。
+
+### 12.2 三条口径订正（原记为遗留，实为误记/终态）
+
+- **`ef_relay_x` / `ef_pole_x` 半径近似 → 已精确对齐，非近似**。`power.ts` 的 `linkRadius` 语义是「两节点距离 ≤ min(双方 linkRadius) 即自动连边」（平方距离比较），这正是计划书 §4.7 表 C「80 格内自动连接」；`coverRadius` 是「距覆盖节点 ≤ 半径即接入该电网」，对应供电桩 30 格覆盖。原注释「按最大连线半径近似、⚠️ 占位待 M10 细化」是**口径误记**，已在 `manifest.ts` 注释改正。
+- **`ef_rebuild_port` kind `station` → 终态取舍，不是待办**。`kind` 联合（`src/game/types.ts:887` 上游实体类型 + `buildings.ts` `EforgeBuildingDef`）只接受 machine/miner/power/storage/splitter/station；扩 `special` 会牵动上游实体类型、渲染与电力节点表（共享文件只做最小接线），而 station 已满足「有实体、无生产配方、可接传送带输入」的全部需求。注释已在 `buildings.ts` 写明为终态。
+- **`powerInjectionKw: 300` 保留 ⚠️**：300 就是计划书 §4.2.4 的上限值，社区/wiki 未公布更精确数值，属「数据待确认」而非「代码未完成」，**保留占位标记是正确的**，不删。
+
+### 12.3 `EFORGE_PACK_VERSION` 0.4.0 → 0.5.0
+
+- 升级理由：M8 新增 11 台设备、约 80 条配方、6 个科技解除 planned、9 条商店补给，且 `ef_purifier` / `ef_reactor_lg` 引入新的配方归属口径。
+- **`EFORGE_FORMAT_VERSION` 仍是 6，不随之升级**：存档结构未变，只新增可空字段。
+- 连带同步：`hashGameState` 包含 `contentPacks: [{ id, version }]`，包版本变化使 `fauna.test.ts` F5 哈希 `0e316b15 → 31509f6a`、`forage.test.ts` W6 哈希 `e481732a → 0ee58c61`（**必要同步**，原因与前后值已写入断言注释）。

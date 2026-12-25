@@ -4,10 +4,11 @@
  * 用途：`src/eforge/audit.test.ts` 第 13 条把「闭包可达性实测结果」与本清单双向比对，
  * 任一侧增删都会失败，防止新增数据时悄悄把某条链改成不可达（或把占位补上了却忘了销账）。
  *
- * 口径（M8 收尾实测，物品总数 300）：
+ * 口径（M8 修遗留后实测，物品总数 300）：
  * - P1 恰 1 项：`ef_wuling_high_battery`（输入衡息壤属 1.5 明晦线）。
- * - P2 恰 72 项，分五组：农场 28 / 阵列明晦气体 25 / 非生物野获 7 / 混天食品 13
- *   （`ef_wuling_high_battery` 在阵列组不重复计数）。
+ * - P2 恰 45 项，分四组：农场 1 / 阵列明晦气体 24 / 非生物野获 7 / 混天食品 13。
+ *   农场线 28 项中的 27 项已通过「据点商店种子补给」补上外部初始来源而闭合，仅剩
+ *   `ef_ingredient_130spice`（一百三十香，配方未公开）。
  *
  * 维护约定：补上来源后从本清单删掉对应 id，并同步 `docs/eforge/placeholder-list.md` §7.4；
  * 两者不一致时审计会报错。
@@ -16,37 +17,14 @@
 /** P1：本期无法闭合（依赖 1.5 明晦线真实配比）。 */
 export const EFORGE_UNREACHABLE_PENDING_P1 = ["ef_wuling_high_battery"] as const;
 
-/** P2 · 农场线 28 项：9 作物种子与作物互为前置，缺外部初始来源。 */
-export const EFORGE_UNREACHABLE_PENDING_P2_FARM = [
-  "ef_corp_potato_1",
-  "ef_corp_potato_seed_1",
-  "ef_corp_tomato_1",
-  "ef_corp_tomato_seed_1",
-  "ef_corp_cabbage_1",
-  "ef_corp_cabbage_seed_1",
-  "ef_corp_sugarcane_1",
-  "ef_corp_sugarcane_seed_1",
-  "ef_corp_bean_1",
-  "ef_corp_bean_seed_1",
-  "ef_corp_mushroom_1",
-  "ef_corp_mushroom_seed_1",
-  "ef_corp_strawberry_1",
-  "ef_corp_strawberry_seed_1",
-  "ef_corp_whitegourd_1",
-  "ef_corp_whitegourd_seed_1",
-  "ef_corp_canolaflower_1",
-  "ef_corp_canolaflower_seed_1",
-  "ef_byproduct_potato_1",
-  "ef_byproduct_potato_moss_1",
-  "ef_byproduct_bean_1",
-  "ef_byproduct_bean_moss_1",
-  "ef_ingredient_starch_1",
-  "ef_ingredient_sugar_1",
-  "ef_ingredient_oil_1",
-  "ef_ranch_fodder_1",
-  "ef_ranch_fodder_2",
-  "ef_ingredient_130spice",
-] as const;
+/**
+ * P2 · 农场线 1 项：一百三十香（配方未公开）。
+ *
+ * 原 28 项里 9 种作物/种子 + 4 副产 + 5 中间体 + 2 饲料已在 M8 修遗留中闭合——
+ * 补法是在据点商店加 9 条不限次的种子补给（`shop_seed_*`）作为外部初始来源，
+ * 使「买种子 → 种植 → 采种得双倍种子」自增殖成立，整条农场线打开。
+ */
+export const EFORGE_UNREACHABLE_PENDING_P2_FARM = ["ef_ingredient_130spice"] as const;
 
 /** P2 · 1.5 阵列 / 明晦 / 气体产物 24 项（不含已在 P1 计数的 `ef_wuling_high_battery`）。 */
 export const EFORGE_UNREACHABLE_PENDING_P2_ARRAY = [
@@ -104,7 +82,7 @@ export const EFORGE_UNREACHABLE_PENDING_P2_FOOD = [
   "ef_food_wgthorns_1_mushbug_spmushroom1_1",
 ] as const;
 
-/** P2 全部（72 项），按组顺序拼接。 */
+/** P2 全部（45 项），按组顺序拼接。 */
 export const EFORGE_UNREACHABLE_PENDING_P2 = [
   ...EFORGE_UNREACHABLE_PENDING_P2_FARM,
   ...EFORGE_UNREACHABLE_PENDING_P2_ARRAY,
@@ -112,7 +90,7 @@ export const EFORGE_UNREACHABLE_PENDING_P2 = [
   ...EFORGE_UNREACHABLE_PENDING_P2_FOOD,
 ] as const;
 
-/** P1 + P2 全集（73 项）。 */
+/** P1 + P2 全集（46 项）。 */
 export const EFORGE_UNREACHABLE_PENDING_ALL = [
   ...EFORGE_UNREACHABLE_PENDING_P1,
   ...EFORGE_UNREACHABLE_PENDING_P2,

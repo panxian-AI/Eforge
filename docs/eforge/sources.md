@@ -145,3 +145,9 @@
 - **上游回归门用 `test:upstream:core`**：8 文件 / 371 tests 全绿，覆盖 `content` / `contentPacks` / `engine` / `storage` / `saveFileCodec` / `saveFieldContract` / `saveFieldAudit` / `saveInspection`，这是 M8 对上游契约的唯一硬门。
 - **eforge 门用 `check:eforge`**：`tsc -b` + `vitest run src/eforge src/game/eforge` + `check-eforge.mjs`，24 files / 191 tests 全绿。
 - **E2E 门用 `test:e2e:eforge`**：4 条用例（W8 野采 / M3 标准 / M3 追加 F10 / M4 混天）全绿。F10 因电驱模块解锁门控改走夹具存档启动（`tests/eforge/fixtures/m8-module-unlocked-save.json`），既有断言未改。
+
+### 8.10 修遗留（农场线互锁 + 口径订正）
+
+- **农场线 27 项闭合**：据点商店新增 9 条不限次种子补给 `shop_seed_*`（8 券、L2、`grant: item ×3`）作为外部初始来源；`closureReachable` 把商店可购物品计入闭包起点；`unreachable-pending` 从 73（P1 1 + P2 72）降到 **46（P1 1 + P2 45）**，农场组从 28 降到 1（仅 `ef_ingredient_130spice` 配方未公开）。审计第 13 条计数同步且保持双向相等。
+- **口径订正**：`ef_relay_x`/`ef_pole_x` 的 `linkRadius 80` 已精确表达「80 格内自动连接」（原「近似」注释误记）；`ef_rebuild_port` kind `station` 是终态取舍（上游 kind 联合约束）；`powerInjectionKw: 300` 保留 ⚠️（计划书上限值，数据待确认）。
+- **包版本 0.4.0 → 0.5.0**：`EFORGE_FORMAT_VERSION` 仍 6；哈希必要同步 `0e316b15 → 31509f6a`（fauna F5）、`e481732a → 0ee58c61`（forage W6），因 `hashGameState` 含 `contentPacks` 版本。

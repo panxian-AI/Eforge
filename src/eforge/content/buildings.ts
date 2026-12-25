@@ -533,9 +533,12 @@ export const EFORGE_BUILDINGS: EforgeBuildingDef[] = [
     costs: [{ itemId: "ef_iron_part", amount: 10 }, { itemId: "ef_copper_cmpt", amount: 5 }, { itemId: "ef_crystal_shell", amount: 5 }],
     requiredTechId, description, tier, version, source,
   })),
-  // 重建供应端口：吞重建物资 → 建设值（§4.12 并入据点面板）。计划书 kind 为 special，
-  // 但内容包校验与上游实体类型只接受 machine/miner/power/storage/splitter/station，
-  // 故归 station（有实体、无生产配方，建设值累加由 M8/M10 的据点相位处理）。
+  // 重建供应端口：吞重建物资 → 建设值（§4.12 并入据点面板）。
+  // 计划书 kind 为 `special`，但 `kind` 联合（`src/game/types.ts:887` 上游实体类型 +
+  // 本文件 `EforgeBuildingDef`）只接受 machine/miner/power/storage/splitter/station。
+  // M8 修遗留结论：**归 station 是终态取舍，不是待办**——扩 `special` 会牵动上游实体类型、
+  // 渲染与电力节点表（共享文件只做最小接线），而 station 已满足「有实体、无生产配方、
+  // 可接传送带输入」的全部需求；建设值累加由据点相位处理，不依赖 kind 分支。
   {
     id: "ef_rebuild_port",
     name: "重建供应端口",

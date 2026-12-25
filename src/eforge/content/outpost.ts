@@ -152,6 +152,33 @@ export const EFORGE_SHOP_OFFERS: EforgeShopOfferDef[] = [
     version: "1.1",
     source: "placeholder",
   },
+  // ── M8 修遗留 · 农场线种子补给（9 种）──
+  // 农场线原本不可达：9 种作物的种子只能由「采种机：作物 ×1 → 种子 ×2」产出，
+  // 而作物只能由「种植机：种子 ×1 → 作物 ×1」产出，两者互为前置、缺外部初始来源，
+  // 形成整条闭环死锁（28 项 P2 全部不可达）。这里给据点商店补 9 条**不限次**的种子补给，
+  // 作为「外部初始来源」把整条链打开：买 1 份种子 → 种植得作物 → 采种得 2 份种子（自增殖）。
+  // 不限次（不设 limit）是刻意设计：种子是消耗品，玩家扩产时要能反复买。
+  ...([
+    ["potato", "平薯块茎", "ef_corp_potato_seed_1", 3, 8],
+    ["tomato", "茄果种子", "ef_corp_tomato_seed_1", 3, 8],
+    ["cabbage", "青菜种子", "ef_corp_cabbage_seed_1", 3, 8],
+    ["sugarcane", "脆蔗种子", "ef_corp_sugarcane_seed_1", 3, 8],
+    ["bean", "球豆种子", "ef_corp_bean_seed_1", 3, 8],
+    ["mushroom", "多味菇孢子", "ef_corp_mushroom_seed_1", 3, 8],
+    ["strawberry", "青叶莓种子", "ef_corp_strawberry_seed_1", 3, 8],
+    ["whitegourd", "白瓜种子", "ef_corp_whitegourd_seed_1", 3, 8],
+    ["canolaflower", "籽油花种子", "ef_corp_canolaflower_seed_1", 3, 8],
+  ] as const).map(([key, label, itemId, amount, price]): EforgeShopOfferDef => ({
+    id: `shop_seed_${key}`,
+    name: `${label} ×${amount}`,
+    description: `农场线种子补给：${label} ×${amount} 送入仓库。作物与种子互为前置，需由此获得初始种子后才能自增殖。`,
+    priceTokens: price,
+    requiredLevel: 2,
+    grant: { kind: "item", itemId, amount },
+    tier: "P2",
+    version: "agri",
+    source: "placeholder",
+  })),
 ];
 
 export function getRegionLevelDef(level: number): EforgeRegionLevelDef {

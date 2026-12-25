@@ -17,6 +17,7 @@ import {
   seedEforgeOrders,
 } from "./outpost";
 import { EFORGE_ORDER_REFRESH_SECONDS, EFORGE_SHOP_OFFERS, getShopOfferDef } from "../../eforge/content/outpost";
+import { EFORGE_RECIPES } from "../../eforge/content/recipes";
 import type { GameState, TechId } from "../types";
 
 /**
@@ -323,12 +324,29 @@ describe("M7 · C9 据点 / 地区建设（订单 / 调度券 / 建设值 / 地�
 
   it("调度商店：校验等级 / 限购 / 调度券 / 已拥有 / 槽位上限；购买原子扣券并发放", () => {
     const state = createEforgeInitialState();
+    // M8 修遗留：新增 9 条农场种子补给（不限次，L2 解锁），商店从 4 条变 13 条。
     expect(EFORGE_SHOP_OFFERS.map((offer) => `${offer.id}:${offer.priceTokens}:L${offer.requiredLevel}`)).toEqual([
       "shop_drive_module:30:L1",
       "shop_research_basic:20:L1",
       "shop_iron_part:12:L1",
       "shop_outpost_base:80:L2",
+      "shop_seed_potato:8:L2",
+      "shop_seed_tomato:8:L2",
+      "shop_seed_cabbage:8:L2",
+      "shop_seed_sugarcane:8:L2",
+      "shop_seed_bean:8:L2",
+      "shop_seed_mushroom:8:L2",
+      "shop_seed_strawberry:8:L2",
+      "shop_seed_whitegourd:8:L2",
+      "shop_seed_canolaflower:8:L2",
     ]);
+    // 种子补给不限次（无 limit）+ 目标是 item grant，且 9 条都指向真实种子物品。
+    const seedOffers = EFORGE_SHOP_OFFERS.filter((offer) => offer.id.startsWith("shop_seed_"));
+    expect(seedOffers).toHaveLength(9);
+    for (const offer of seedOffers) {
+      expect(offer.limit, `${offer.id} 种子补给应不限次`).toBeUndefined();
+      expect(offer.grant.kind).toBe("item");
+    }
     expect(getShopOfferDef("shop_drive_module")?.grant).toEqual({ kind: "module", moduleId: "drive_module" });
 
     // 券不足：不改状态
@@ -398,6 +416,59 @@ describe("M7 · C9 据点 / 地区建设（订单 / 调度券 / 建设值 / 地�
       region: { ...state.eforge!.region, unlockedBaseSlots: 3 },
     });
     expect(purchaseEforgeShopOffer(maxed, "shop_outpost_base", "home")).toMatchObject({ ok: false, reason: "base_slot_max" });
+  });
+
+  /* ────────────────────────── M8 修遗留 · 农场线种子补给 ────────────────────────── */
+
+  it("农场线种子补给：9 条不限次、L2 解锁、购买后送入托盘，可反复买（外部初始来源）", () => {
+    const state = createEforgeInitialState();
+    const seedOffers = EFORGE_SHOP_OFFERS.filter((offer) => offer.id.startsWith("shop_seed_"));
+    expect(seedOffers).toHaveLength(9);
+    // 9 条全部 L2、8 券、不限次（无 limit），且都指向真实种子物品。
+    for (const offer of seedOffers) {
+      expect(offer.requiredLevel, `${offer.id} 应 L2 解锁`).toBe(2);
+      expect(offer.priceTokens, `${offer.id} 应 8 券`).toBe(8);
+      expect(offer.limit, `${offer.id} 种子补给应不限次`).toBeUndefined();
+      expect(getItem((offer.grant.kind === "item" ? offer.grant.itemId : "") as Parameters<typeof getItem>[0])).toBeTruthy();
+    }
+
+    // L1 买不了种子（等级锁）
+    expect(purchaseEforgeShopOffer(withEforge(state, { tokens: 100 }), "shop_seed_potato", "home")).toMatchObject({ ok: false, reason: "level_locked" });
+
+    // L2 买平薯块茎：8 券 → 种子 ×3 入托盘
+    const l2 = withEforge(state, { tokens: 100, regionLevel: 2 });
+    const bought = purchaseEforgeShopOffer(l2, "shop_seed_potato", "home");
+    expect(bought.ok).toBe(true);
+    if (!bought.ok) return;
+    expect(bought.state.eforge!.tokens).toBe(92);
+    expect(stockOf(bought.state.tray, "ef_corp_potato_seed_1")).toBe(3);
+
+    // 不限次：同一份存档可以反复买（第二次仍成功，券再扣 8）
+    const again = purchaseEforgeShopOffer(bought.state, "shop_seed_potato", "home");
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+    expect(again.state.eforge!.tokens).toBe(84);
+    expect(stockOf(again.state.tray, "ef_corp_potato_seed_1")).toBe(6);
+  });
+
+  it("农场线互锁已解：买种子 → 种植得作物 → 采种得双倍种子，整条链自增殖", () => {
+    const state = createEforgeInitialState();
+    // 只需 L2 + 券；买 1 份平薯块茎（3 个）作为外部初始来源。
+    const bought = purchaseEforgeShopOffer(withEforge(state, { tokens: 8, regionLevel: 2 }), "shop_seed_potato", "home");
+    expect(bought.ok).toBe(true);
+    if (!bought.ok) return;
+    expect(stockOf(bought.state.tray, "ef_corp_potato_seed_1")).toBe(3);
+
+    // 种子与作物配方存在且互相指向（这就是原互锁的两条边）。
+    const seedRecipe = EFORGE_RECIPES.find((r) => r.id === "ef_seed_corp_potato")!;
+    const plantRecipe = EFORGE_RECIPES.find((r) => r.id === "ef_plant_corp_potato")!;
+    expect(seedRecipe.inputs).toEqual([{ itemId: "ef_corp_potato_1", amount: 1 }]);
+    expect(seedRecipe.outputs).toEqual([{ itemId: "ef_corp_potato_seed_1", amount: 2 }]);
+    expect(plantRecipe.inputs).toEqual([{ itemId: "ef_corp_potato_seed_1", amount: 1 }]);
+    expect(plantRecipe.outputs).toEqual([{ itemId: "ef_corp_potato_1", amount: 1 }]);
+    // 关键：从商店买入 3 个种子 → 种植 3 次得 3 个作物 → 采种 3 次得 6 个种子（净增 3），闭环成立。
+    // 这里用配方比例直接验证净增殖，不依赖机器摆位与电力。
+    expect(seedRecipe.outputs[0].amount).toBeGreaterThan(plantRecipe.inputs[0].amount);
   });
 
   /* ────────────────────────── 读模型 ────────────────────────── */
