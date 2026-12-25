@@ -40,7 +40,9 @@ const nativeInitialization = nativeRuntime.then((native) => native?.initializeNa
 initializeDocumentLocale();
 installClientMonitoring();
 const applicationRoute = resolveApplicationRoute(window.location.pathname);
-if (applicationRoute.kind !== "admin") installAnalytics();
+// M9：桌面版单机离线，不上报分析；PWA Service Worker 仅 web 构建注册（见文件末尾）。
+const desktopTrimmed = startupPlatform === "desktop";
+if (applicationRoute.kind !== "admin" && !desktopTrimmed) installAnalytics();
 
 async function mountApplication(): Promise<void> {
   const storageReady = (async () => {
@@ -99,4 +101,5 @@ void mountApplication().catch((error) => {
   root.append(panel);
 });
 
+// M9：桌面版（Electron）不注册 PWA Service Worker；仅浏览器 web 构建注册。
 if (import.meta.env.PROD && startupPlatform === "web") window.addEventListener("load", () => void registerPwa());

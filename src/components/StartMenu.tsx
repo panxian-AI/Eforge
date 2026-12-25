@@ -115,6 +115,7 @@ import { assessSavePayloadSize } from "../game/saveSizePolicy";
 import { cloudSaveCapacityDetails, type CloudSaveCapacityDetails } from "../game/cloudSaveCapacity";
 import { cloudSyncStatusFromUpload, writeCloudSyncStatus } from "../game/cloudSyncStatus";
 import { isDurableSimulationRuntimeEnabled } from "../game/runtimePersistenceMode";
+import { isEforgeDesktopTrimmed } from "../eforge/desktopTrim";
 
 type StartMenuView = "overview" | "saves" | "cloud" | "import" | "settings" | "new";
 type CloudAuthMode = "login" | "register" | "forgot" | "reset";
@@ -344,6 +345,8 @@ function readRegistrationDraft(): { identifier: string; displayName: string } {
 export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
   const { locale, setLocale } = useAppLocale();
   const currentReleaseNotes = getCurrentReleaseNotes(locale);
+  // M9：桌面版单机离线，不初始化云会话、不显示云/更新/官网入口（模块保留）。
+  const desktopTrimmed = isEforgeDesktopTrimmed();
   const [view, setView] = useState<StartMenuView>("overview");
   const [continueSave, setContinueSave] = useState<MenuContinueSave | null>(null);
   const [speedrunContinueSave, setSpeedrunContinueSave] = useState<MenuContinueSave | null>(null);
@@ -484,6 +487,10 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
   }, [settings.fontScale]);
 
   useEffect(() => {
+    if (desktopTrimmed) {
+      setCloudSession({ status: "offline", user: null, cloudSave: null, mailAvailable: false, message: "单机离线版不启用云账号" });
+      return;
+    }
     if (!cloudAuthAllowed) {
       setCloudSession({ status: "offline", user: null, cloudSave: null, mailAvailable: false, message: "账号登录仅在 HTTPS 安全入口开放" });
       return;
@@ -521,7 +528,7 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
     }
     void resumeCloudSession().then((session) => { if (active) setCloudSession(session); });
     return () => { active = false; };
-  }, [cloudAuthAllowed, initialCloudAction]);
+  }, [cloudAuthAllowed, desktopTrimmed, initialCloudAction]);
 
   useEffect(() => () => {
     importInspectionGenerationRef.current += 1;
@@ -1843,7 +1850,9 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
             <div className="start-menu-flow-status">
               <span><i className="ready" /><strong>本地存档</strong><small>{continueSave ? "已检测" : "空"}</small></span>
               <b />
-              <span><i className={cloudSession.status === "authenticated" ? "ready" : "idle"} /><strong>云端节点</strong><small>{cloudStateLabel}</small></span>
+              {desktopTrimmed
+                ? <span><i className="ready" /><strong>单机离线</strong><small>本地运行</small></span>
+                : <span><i className={cloudSession.status === "authenticated" ? "ready" : "idle"} /><strong>云端节点</strong><small>{cloudStateLabel}</small></span>}
               <b />
               <span><i className="ready" /><strong>模拟核心</strong><small>待启动</small></span>
             </div>
@@ -1927,9 +1936,9 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
             <section><header><Clock3 size={15} /><strong>自动保存</strong><small>{settings.autosaveIntervalSeconds === 0 ? "已关闭" : settings.autosaveIntervalSeconds >= 600 ? `${settings.autosaveIntervalSeconds / 60} 分钟` : `${settings.autosaveIntervalSeconds} 秒`}</small></header><div className="start-menu-segments">{AUTOSAVE_INTERVALS.map((seconds) => <button className={settings.autosaveIntervalSeconds === seconds ? "active" : ""} type="button" key={seconds} onClick={() => updateMenuSettings({ autosaveIntervalSeconds: seconds })}>{seconds === 0 ? "关闭" : seconds >= 600 ? `${seconds / 60} 分钟` : `${seconds} 秒`}</button>)}</div>{settings.autosaveIntervalSeconds === 0 ? <small className="settings-warning">关闭后，刷新页面或异常退出可能丢失未保存进度；手动保存和云同步不受影响。</small> : null}</section>
             <section className="start-menu-offline-strategy"><header><Gauge size={15} /><strong>离线结算策略</strong><small>仅保存在当前设备</small></header><div className="start-menu-segments" role="radiogroup" aria-label="离线结算策略">{(["ask", "exact", "skip"] as OfflineSettlementPreference[]).map((preference) => <button className={offlineSettlementPreference === preference ? "active" : ""} type="button" role="radio" aria-checked={offlineSettlementPreference === preference} key={preference} onClick={() => { writeOfflineSettlementPreference(preference); setOfflineSettlementPreference(preference); }}>{preference === "ask" ? "自动：失败后询问" : preference === "exact" ? "始终精确" : "失败后优先跳过"}</button>)}</div><small className="settings-warning">默认先尝试受校验的快速结算；失败、超时或低内存降级只生成保守预览，不会自动写入。即使选择“优先跳过”，每次仍须二次确认收益为 0。</small></section>
             <section className="start-menu-setting-toggles"><ToggleRow checked={settings.performanceMode} label="性能模式" value={settings.performanceMode ? "低频渲染" : "完整渲染"} icon={<Cpu size={16} />} onChange={(performanceMode) => updateMenuSettings({ performanceMode })} /><ToggleRow checked={settings.reducedMotion} label="减少动态效果" value={settings.reducedMotion ? "动态已精简" : "完整动态"} icon={<Gauge size={16} />} onChange={(reducedMotion) => updateMenuSettings({ reducedMotion })} /><ToggleRow checked={settings.soundEnabled} label="操作音效" value={settings.soundEnabled ? "已开启" : "已关闭"} icon={settings.soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />} onChange={(soundEnabled) => updateMenuSettings({ soundEnabled })} /><ToggleRow checked={settings.allowDoubleClickZoom} label="允许双击缩放" value={settings.allowDoubleClickZoom ? "双击聚焦画布" : "连续点击不缩放"} icon={<MousePointer2 size={16} />} onChange={(allowDoubleClickZoom) => updateMenuSettings({ allowDoubleClickZoom })} /><ToggleRow checked={showRunLog} label="显示运行记录" value={showRunLog ? "显示运行反馈浮条" : "仅保留错误、成就和诊断"} icon={<Activity size={16} />} onChange={updateRunLogPreference} /></section>
-            <Suspense fallback={null}><NativeUpdateCard className="start-menu-native-update" /></Suspense>
+            {!desktopTrimmed ? <Suspense fallback={null}><NativeUpdateCard className="start-menu-native-update" /></Suspense> : null}
             <section className="start-menu-release-notes"><header><History size={15} /><strong>版本更新记录</strong><small>{currentReleaseNotes.date}</small></header><button type="button" onClick={onOpenReleaseNotes} aria-label={`查看${currentReleaseNotes.date}版本更新记录`}><span><strong>{currentReleaseNotes.title}</strong><small>{currentReleaseNotes.items.length} 项体验更新</small></span><ArrowRight size={15} /></button></section>
-            <section className="start-menu-community"><header><MessageCircle size={15} /><strong>QQ 交流群</strong><small>意见、建议与问题反馈</small></header><p>群号 <strong>1076757280</strong></p></section>
+            {!desktopTrimmed ? <section className="start-menu-community"><header><MessageCircle size={15} /><strong>QQ 交流群</strong><small>意见、建议与问题反馈</small></header><p>群号 <strong>1076757280</strong></p></section> : null}
           </div> : null}
 
           {message ? <div className={`start-menu-message start-menu-message--${message.tone}`} role="status">{message.tone === "ready" ? <Check size={14} /> : <Activity size={14} />}<span>{message.text}</span></div> : null}

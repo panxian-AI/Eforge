@@ -1714,6 +1714,8 @@ function createWindow() {
 }
 
 function configureAutoUpdater() {
+  // M9：eforge 桌面版是离线单机版，不做自动更新（计划书 §6 裁剪入口）。
+  if (desktopRuntimeIdentity.editionId === "eforge-v1") return;
   if (isDevelopment || !app.isPackaged || process.env.DSP_DISABLE_UPDATES === "1") return;
   try {
     const updateUrl = process.env.DSP_UPDATE_URL || channel.url;

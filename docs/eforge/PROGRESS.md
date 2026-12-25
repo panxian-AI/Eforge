@@ -1036,3 +1036,35 @@
 - `npm run check:eforge` → `Test Files 24 passed | 1 skipped (25)` / `Tests 193 passed | 2 skipped (195)`，静态门通过。
 
 **下一步**：子块 2 品牌切换与裁剪入口（云账号/云存档、排行榜、管理后台、公开站页、自动更新、PWA、Android、官网按钮、legacy 内容包管理器/作者工具）。
+
+### 子块 2 · 品牌切换与裁剪入口（完成）
+
+**做了什么**
+- 新增 `src/eforge/desktopTrim.ts`（+ `desktopTrim.test.ts` 5 tests）：
+  - `isEforgeDesktopTrimmed()`：`typeof window !== "undefined" && Boolean(window.dspDesktop)` —— 仅 Electron 渲染进程（`desktop/preload.cjs` 的 `contextBridge.exposeInMainWorld("dspDesktop", …)`）为 true；浏览器 / Node / 上游测试恒 false（web 构建与既有上游 E2E 不受影响）。
+  - `EFORGE_DESKTOP_TRIMMED_ENTRIES`：计划书 §6 的 11 类裁剪入口清单（文档 / 自检用）。
+  - 模块代码全部保留，只做「不初始化 / 不渲染 / 不联网」。
+- 裁剪门控点（均带 `M9` 注释，均为最小条件渲染 / early-return）：
+  - `src/main.tsx`：`startupPlatform === "desktop"` 时不调用 `installAnalytics()`；PWA Service Worker 仍只在 `startupPlatform === "web"` 注册（原逻辑即 `&& startupPlatform === "web"`，补注释）。
+  - `src/components/StartMenu.tsx`：`desktopTrimmed` 时不初始化云会话（`resumeCloudSession` 不调用、状态为单机离线）；总览流程条「云端节点 → 单机离线」；设置页隐藏 `NativeUpdateCard` 与 QQ 交流群。
+  - `src/App.tsx`：`INITIAL_CONTENT_PACK_REGISTRY` 在桌面版用空注册表（不加载玩家自定义内容包 → legacy 内容包管理器 / 作者工具不生效）；`fetchCloudPublicStatus` 轮询、自动云同步 effect 直接 return；`openCommandWorkspace("galaxy")` 与 `openMobileGalaxy` early-return（提示「单机离线版不包含银河账户与排行榜」）。
+  - `src/components/OperationsWorkspace.tsx`：隐藏 `packs` 页签（TABS 过滤 + 内容不渲染）；设置页隐藏 `NativeUpdateCard` 与 QQ 群；`SupportPanel` 不调用 `resumeCloudSession` / `fetchCloudPublicStatus`，隐藏云节点状态标签 / 5 张云与 PWA 卡片 / 源码仓库链接 / 反馈表单。
+  - `src/components/CommandPalette.tsx`：命令列表去掉「打开银河网络」。
+  - `src/components/GamePanels.tsx`：`HeaderControls` 顶栏品牌在桌面版显示「集成工造」；隐藏顶栏与溢出菜单的「银河网络」按钮（web 仍为「DSP极简网络」）。
+  - `src/components/mobile/MobileWorkspaceHub.tsx`：隐藏「银河网络」「云存档」「账号」「内容包」入口。
+  - `src/components/ReleaseNotesDialog.tsx`：桌面版页脚不显示上游 QQ 群号。
+- `desktop/main.cjs` `configureAutoUpdater()`：`desktopRuntimeIdentity.editionId === "eforge-v1"` 直接 return —— eforge 桌面版不初始化 electron-updater（模块保留）。
+- `src/desktop.ts` `DesktopReleaseInfo`：`editionId` 联合加入 `"eforge-v1"`、`productName` 加入 `"集成工造"`（与 `desktop/eforge-desktop-identity.cjs` 返回值对齐）。
+
+**证据**
+- `npm run check:eforge` → `Test Files 25 passed | 1 skipped (26)` / `Tests 198 passed | 2 skipped (200)`（新增 `desktopTrim.test.ts` 5/5），静态门通过。
+- `node --check desktop/main.cjs` → exit 0。
+- `node --test desktop/eforge-desktop-identity.test.cjs desktop/performance-edition-identity.test.cjs` → `# tests 22 / # pass 22 / # fail 0`。
+- `npx tsc -b --pretty false` → 通过。
+
+**未在本子块做（后续子块 / 上方已说明）**
+- 管理后台 `/admin`、公开站 `/station/:id` 路由：桌面应用只加载 `dist/index.html`（`loadFile`），不经过 web 路由与服务器；Eforge 桌面版不打包公开站/管理后台服务端，渲染层路由不动（web 构建仍需）。
+- Android 入口：由 `__APP_PLATFORM__ === "android"` 编译期强制 false，桌面构建自动排除（`nativeApp` 动态 import 不触发）。
+- 依赖官网的按钮：仓库内唯一常量 `NATIVE_DOWNLOAD_URL`（`StartMenu.tsx:181`）无任何使用点，未渲染即不存在；QQ 群号全部已在桌面版隐藏。
+
+**下一步**：子块 3 打包脚本与配置（`scripts/pack-eforge.mjs` + `eforge-builder.yml` + 图标 + electron 二进制获取，不写 C 盘）。

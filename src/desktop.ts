@@ -21,8 +21,8 @@ export interface DesktopUpdateStatus {
 export interface DesktopReleaseInfo {
   isDesktop: true;
   /** Older rollback hosts may omit the explicit desktop edition identity. */
-  editionId?: "stable-v1" | "windows-performance-development-v1";
-  productName?: "DSP极简网络" | "DSP极简网络 Windows 性能开发版";
+  editionId?: "stable-v1" | "windows-performance-development-v1" | "eforge-v1";
+  productName?: "DSP极简网络" | "DSP极简网络 Windows 性能开发版" | "集成工造";
   platform: string;
   channel: "stable" | "beta" | "nightly";
   channelLabel: string;

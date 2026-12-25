@@ -5,6 +5,8 @@ import { getCurrentReleaseNotes, getReleaseNotes1039, getReleaseNotes1041, getRe
 import { NATIVE_BACK_EVENT } from "../nativeApp";
 import { getReleaseNotes127, getReleaseNotes128, getReleaseNotes129, getReleaseNotes130, getReleaseNotes131, getReleaseNotes132, getReleaseNotes133, getReleaseNotes134, getReleaseNotes135, getReleaseNotes136, getReleaseNotes137, getReleaseNotes138, getReleaseNotes139 } from "../i18n/releaseNotes";
 import { AccessibleDialog } from "./AccessibleDialog";
+// M9：桌面版不显示上游 QQ 群与来源入口。
+import { isEforgeDesktopTrimmed } from "../eforge/desktopTrim";
 import { getReleaseNotes1313 } from "../i18n/releaseNotes1313";
 import { getReleaseNotes1314 } from "../i18n/releaseNotes1314";
 import { getReleaseNotes1315 } from "../i18n/releaseNotes1315";
@@ -776,7 +778,7 @@ export function ReleaseNotesDialog({ open, onClose }: { open: boolean; onClose: 
           </div>
         </div>
         <footer className="release-notes-footer">
-          <span><MessageCircle size={15} /><small>{uiCopy.community}</small><strong>1076757280</strong></span>
+          {!isEforgeDesktopTrimmed() ? <span><MessageCircle size={15} /><small>{uiCopy.community}</small><strong>1076757280</strong></span> : null}
           <button type="button" onClick={onClose}><Check size={16} />{uiCopy.acknowledge}</button>
         </footer>
     </AccessibleDialog>

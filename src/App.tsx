@@ -51,6 +51,7 @@ import { BriefingPanel } from "./components/eforge/BriefingPanel";
 import { OutpostPanel } from "./components/eforge/OutpostPanel";
 import { getEforgeBaseLockReason, isEforgeRules } from "./game/eforge/flags";
 import { isBuildableWithExtraCores, isEforgeCoreBuilding } from "./game/eforge/zone";
+import { isEforgeDesktopTrimmed } from "./eforge/desktopTrim";
 import { GAME_DIALOG_CLOSED_EVENT, useGameDialog } from "./components/GameDialogProvider";
 import type {
   StarMapBatchActionResult,
@@ -359,6 +360,7 @@ import { importWithRecovery } from "./game/dynamicImportRecovery";
 import {
   applyContentPackRegistry,
   commitContentPackRegistry,
+  createContentPackRegistry,
   createContentPackRuntimeSnapshot,
   getContentPackValidationContext,
   getContentPackUsage,
@@ -1688,7 +1690,10 @@ const OrbitalStationWorkspace = lazy(() => importWithRecovery(() => import("./co
 const NativeOrbitalContractWorkspace = lazy(() => importWithRecovery(() => import("./components/NativeOrbitalContractWorkspace"), "原生轨道合同模块").then((module) => ({ default: module.NativeOrbitalContractWorkspace })));
 
 // Content packs must be active before save migration reads any modded IDs.
-const INITIAL_CONTENT_PACK_REGISTRY = loadContentPackRegistry();
+// M9：桌面版裁剪 legacy 内容包管理器/作者工具——不加载玩家自定义内容包，只用内置 eforge.core。
+const INITIAL_CONTENT_PACK_REGISTRY = isEforgeDesktopTrimmed()
+  ? createContentPackRegistry()
+  : loadContentPackRegistry();
 applyContentPackRegistry(INITIAL_CONTENT_PACK_REGISTRY);
 const SIDEBAR_PREFERENCE_KEY = "dsp-idle-network.sidebar-preferences.v1";
 const LINE_FIND_PREFERENCE_KEY = "dsp-idle-network.line-find-mode.v1";
@@ -5792,6 +5797,8 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   }, [factoryRunStatusReadModel.paused, productionRefreshPreference]);
 
   useEffect(() => {
+    // M9：桌面版单机离线，不轮询上游公开活动/云状态。
+    if (isEforgeDesktopTrimmed()) return;
     let cancelled = false;
     const refresh = async () => {
       const response = await fetchCloudPublicStatus().catch(() => null);
@@ -13274,6 +13281,8 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   }, [durableSimulationRuntimeEnabled, readNativeAuthorityPersistenceBoundary]);
 
   useEffect(() => {
+    // M9：桌面版单机离线，不初始化自动云同步（无账号、无云端请求）。
+    if (isEforgeDesktopTrimmed()) return;
     let active = true;
     let syncing = false;
     const synchronizeMainSave = async () => {
@@ -14723,6 +14732,11 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   }, []);
 
   const openCommandWorkspace = useCallback(async (workspace: CommandWorkspace) => {
+    // M9：桌面版裁剪银河网络（账户/排行榜/云存档）。
+    if (workspace === "galaxy" && isEforgeDesktopTrimmed()) {
+      setNotice("单机离线版不包含银河账户与排行榜");
+      return;
+    }
     if (workspace === "resources" && rejectLegacyFactoryInteractionWhileNative("托盘与手持物")) return;
     closeAllWorkspaces();
     const authoritySyncId = authorityWorkspaceSyncIdRef.current + 1;
@@ -22080,6 +22094,10 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   };
 
   const openMobileGalaxy = (tab: "ranking" | "speedrun" | "cloud" | "account") => {
+    if (isEforgeDesktopTrimmed()) {
+      setNotice("单机离线版不包含银河账户与排行榜");
+      return;
+    }
     setNotice(null);
     if (galaxyOpen && galaxyFocusTab === tab) {
       closeAllWorkspaces();

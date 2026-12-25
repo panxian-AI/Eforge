@@ -57,6 +57,7 @@ import { getContentPackDependencyStatuses, getContentPackUpdateReport, getConten
 import { exportTextFile } from "../game/fileExport";
 import { ContentPackAuthor } from "./ContentPackAuthor";
 import { prepareContentPackRemoval } from "../game/contentPackRemoval";
+import { isEforgeDesktopTrimmed } from "../eforge/desktopTrim";
 import { getVanillaSaveConversionPreview } from "../game/vanillaSaveConversion";
 import type { AutomaticPerformanceReport } from "../game/benchmark";
 import { NativeUpdateCard } from "./NativeUpdateCard";
@@ -887,7 +888,7 @@ function SettingsPanel({ game, report, productionRefreshPreference, productionRe
           {report.recommendedPerformanceMode ? <small className="automatic-performance-recommendation"><Cpu size={12} />当前工厂规模建议开启性能模式。</small> : null}
         </div> : null}
       </section>
-      <NativeUpdateCard showWebFallback />
+      {!isEforgeDesktopTrimmed() ? <NativeUpdateCard showWebFallback /> : null}
       <section className="settings-group settings-tutorial-entry" data-settings-category="other">
         <header><GraduationCap size={14} /><span>零基础教程</span><small>桌面与手机通用</small></header>
         <button type="button" onClick={onOpenTutorial} aria-label="打开新手教程"><GraduationCap size={15} /><span><strong>打开完整自然语言教程</strong><small>从采集、传送带到物流、戴森和存档</small></span><ChevronRight size={15} /></button>
@@ -896,10 +897,10 @@ function SettingsPanel({ game, report, productionRefreshPreference, productionRe
         <header><History size={14} /><span>版本更新记录</span><small>{currentReleaseNotes.date}</small></header>
         <button type="button" onClick={onOpenReleaseNotes} aria-label="查看版本更新记录"><History size={15} /><span><strong>{currentReleaseNotes.title}</strong><small>{currentReleaseNotes.items.length} 项体验更新</small></span></button>
       </section>
-      <section className="settings-group settings-community" data-settings-category="other">
+      {!isEforgeDesktopTrimmed() ? <section className="settings-group settings-community" data-settings-category="other">
         <header><MessageSquare size={14} /><span>QQ 交流群</span><small>意见、建议与问题反馈</small></header>
         <div><span>群号</span><strong>1076757280</strong></div>
-      </section>
+      </section> : null}
     </div>
   );
 }
@@ -1342,9 +1343,12 @@ function SupportPanel({ game, report }: { game: GameState; report: AutomaticPerf
   const errors = getClientErrors();
   const pwaUpdateCopy = pwaUpdateStatusCopy(pwa.updateStatus);
   void errorRevision;
+  // M9：桌面版单机离线——不连云节点/公开状态接口，隐藏 PWA 与提交反馈入口。
+  const desktopTrimmed = isEforgeDesktopTrimmed();
 
   useEffect(() => subscribePwaRuntime(setPwa), []);
   useEffect(() => {
+    if (desktopTrimmed) return;
     let active = true;
     void resumeCloudSession().then((session) => {
       if (!active) return;
@@ -1360,7 +1364,7 @@ function SupportPanel({ game, report }: { game: GameState; report: AutomaticPerf
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [desktopTrimmed]);
 
   const historicalPlayers = playerDisplayAdjustment(cloudApiBase(true), window.location.href);
   const displayedPlayerTotal = cloudStatus ? cloudStatus.players.total + (historicalPlayers?.count ?? 0) : null;
@@ -1385,31 +1389,35 @@ function SupportPanel({ game, report }: { game: GameState; report: AutomaticPerf
     <div className="operations-panel support-panel">
       <header className="operations-section-header">
         <div><span>发布与运行质量</span><strong>诊断反馈</strong></div>
-        <span className={`settings-state support-cloud-state support-cloud-state--${cloudState}`}>{cloudState === "offline" ? <CloudOff size={14} /> : <Cloud size={14} />}{cloudState === "checking" ? "检测节点" : cloudState === "online" ? "云节点在线" : "云节点离线"}</span>
+        {desktopTrimmed
+          ? <span className="settings-state support-cloud-state"><CloudOff size={14} />单机离线</span>
+          : <span className={`settings-state support-cloud-state support-cloud-state--${cloudState}`}>{cloudState === "offline" ? <CloudOff size={14} /> : <Cloud size={14} />}{cloudState === "checking" ? "检测节点" : cloudState === "online" ? "云节点在线" : "云节点离线"}</span>}
       </header>
       <section className="support-status-grid">
         <article><Bug size={18} /><span><small>本机错误记录</small><strong>{errors.length}</strong></span><button type="button" disabled={errors.length === 0} onClick={() => { clearClientErrors(); setErrorRevision((value) => value + 1); }}>清空</button></article>
+        {!desktopTrimmed ? <>
         <article><Cloud size={18} /><span><small>今日进入工厂</small><strong>{cloudStatus?.players.today.toLocaleString("zh-CN") ?? "--"}</strong></span><em>{cloudStatus ? `${cloudStatus.timeZone} 日历` : "等待云节点"}</em></article>
         <article><Users size={18} /><span><small>累计游玩玩家</small><strong>{displayedPlayerTotal?.toLocaleString("zh-CN") ?? "--"}</strong></span><em title={historicalPlayers?.description}>{historicalPlayers?.label ?? "匿名标识去重"}</em></article>
         <article className="support-player-online"><Radio size={18} /><span><small>当前在线游玩</small><strong>{cloudStatus?.players.online.toLocaleString("zh-CN") ?? "--"}</strong></span><em>{cloudStatus ? `${cloudStatus.players.onlineWindowSeconds} 秒内活跃` : "等待云节点"}</em></article>
         <article><Smartphone size={18} /><span><small>PWA 状态</small><strong>{pwa.installed ? "已安装" : pwa.supported ? "浏览器运行" : "不可用"}</strong></span>{pwa.installAvailable ? <button type="button" onClick={() => void requestPwaInstall()}>安装</button> : null}</article>
         <article data-pwa-update-status={pwa.updateStatus}><RotateCcw size={18} /><span><small>网页版本</small><strong>v{__APP_VERSION__}</strong></span>{pwa.updateStatus === "downloaded-await-restart" && pwa.updateAvailable ? <button className="ready" type="button" onClick={applyPwaUpdate}>重启并更新</button> : <em className={`settings-state settings-state--${pwaUpdateCopy.tone}`} role="status" data-copy-key={pwaUpdateCopy.key}>{pwaUpdateCopy.text}</em>}</article>
+        </> : null}
       </section>
       <section className="support-diagnostics-export">
         <div><ShieldCheck size={16} /><span><strong>匿名诊断包</strong><small>环境、工厂规模、性能结果和最近错误，不包含密码与完整存档。</small></span></div>
         <button type="button" onClick={() => void downloadDiagnostics(diagnostics())}><Download size={14} />导出 JSON</button>
       </section>
-      <section className="support-source-link">
+      {!desktopTrimmed ? <section className="support-source-link">
         <Github size={16} />
         <span><strong>源码仓库</strong><small>PolyForm Noncommercial 1.0.0 · 仅限非商业用途</small></span>
         <a href={PROJECT_SOURCE_URL} target="_blank" rel="noreferrer"><ExternalLink size={14} />GitHub</a>
-      </section>
-      <section className="support-feedback-form">
+      </section> : null}
+      {!desktopTrimmed ? <section className="support-feedback-form">
         <header><MessageSquare size={15} /><span><strong>提交反馈</strong><small>会附带同一份匿名诊断摘要</small></span></header>
         <div className="support-feedback-kind" role="group" aria-label="反馈类型">{[["experience", "体验"], ["bug", "故障"], ["balance", "数值"], ["mobile", "手机端"]].map(([id, label]) => <button className={feedbackKind === id ? "active" : ""} type="button" onClick={() => setFeedbackKind(id)} key={id}>{label}</button>)}</div>
         <StableTextArea draftId="operations-feedback" value={feedback} onValueChange={setFeedback} maxLength={4000} placeholder="描述出现的问题或建议" aria-label="反馈内容" />
         <footer><span className={feedbackState === "failed" ? "warning" : feedbackState === "sent" ? "ready" : ""}>{feedbackMessage ?? `${feedback.length}/4000`}</span><button className="primary" type="button" disabled={!feedback.trim() || feedbackState === "sending" || cloudState === "offline"} onClick={() => void submitFeedback()}>{feedbackState === "sending" ? <Activity size={14} /> : <Upload size={14} />}{feedbackState === "sending" ? "提交中" : "提交反馈"}</button></footer>
-      </section>
+      </section> : null}
       <section className="support-onboarding-reset"><GraduationCap size={16} /><span><strong>渐进教学</strong><small>重新打开 5 步基础操作和从手动采矿到白糖、跨星物流与戴森云的 13 步进阶教学。</small></span><button type="button" onClick={() => { resetOnboarding(); window.location.reload(); }}>重新开始教学</button></section>
     </div>
   );
@@ -1483,7 +1491,7 @@ export function OperationsWorkspace(props: OperationsWorkspaceProps) {
         <button className="operations-close" type="button" onClick={props.onClose} title="关闭运营中心" aria-label="关闭运营中心"><X size={18} /></button>
       </header>
       <nav className="operations-tabs" role="tablist" aria-label="运营中心视图">
-        {TABS.map((tab) => {
+        {(isEforgeDesktopTrimmed() ? TABS.filter((tab) => tab.id !== "packs") : TABS).map((tab) => {
           const Icon = tab.icon;
           const count = tab.id === "alerts" ? props.alertCount : tab.id === "achievements" ? unlockedCount : null;
           return (
@@ -1502,7 +1510,7 @@ export function OperationsWorkspace(props: OperationsWorkspaceProps) {
         {props.tab === "settings" ? <WindowsNativePerformancePolicySetting /> : null}
         {props.tab === "performance" ? <PerformancePanel game={props.game} snapshot={props.performanceMonitor} onStart={props.onStartPerformanceMonitor} onStop={props.onStopPerformanceMonitor} onClear={props.onClearPerformanceMonitor} onExport={props.onExportPerformanceMonitor} /> : null}
         {props.tab === "saves" ? <SavesPanel {...props} /> : null}
-        {props.tab === "packs" ? <ContentPacksPanel game={props.game} registry={props.contentPackRegistry} validation={props.modValidation} onValidate={props.onValidateMod} onClearValidation={props.onClearModValidation} onExportTemplate={props.onExportModTemplate} onRegister={props.onRegisterContentPack} onSetEnabled={props.onSetContentPackEnabled} onRemove={props.onRemoveContentPack} onRestoreVanilla={props.onRestoreVanillaSave} operationPending={props.contentPackOperationPending} /> : null}
+        {props.tab === "packs" && !isEforgeDesktopTrimmed() ? <ContentPacksPanel game={props.game} registry={props.contentPackRegistry} validation={props.modValidation} onValidate={props.onValidateMod} onClearValidation={props.onClearModValidation} onExportTemplate={props.onExportModTemplate} onRegister={props.onRegisterContentPack} onSetEnabled={props.onSetContentPackEnabled} onRemove={props.onRemoveContentPack} onRestoreVanilla={props.onRestoreVanillaSave} operationPending={props.contentPackOperationPending} /> : null}
         {props.tab === "support" ? <SupportPanel game={props.game} report={props.performanceReport} /> : null}
       </div>
     </WorkspaceFrame>

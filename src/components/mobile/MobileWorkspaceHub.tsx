@@ -4,6 +4,7 @@ import type { OperationsTab } from "../OperationsWorkspace";
 import type { StatisticsTab } from "../StatisticsWorkspace";
 import type { MobileWorkspaceId } from "../../hooks/useMobileNavigation";
 import { WorkspaceFrame } from "../WorkspaceFrame";
+import { isEforgeDesktopTrimmed } from "../../eforge/desktopTrim";
 
 const RECENT_WORKSPACES_KEY = "dsp-idle-network.mobile-recent-workspaces.v1";
 
@@ -39,6 +40,8 @@ export function MobileWorkspaceHub({ hasConstructionCenter, onOpenWorkspace, onO
   onClose: () => void;
 }) {
   const [recentIds, setRecentIds] = useState(readRecentWorkspaces);
+  // M9：桌面版裁剪银河网络（账户/排行榜/云存档）与内容包入口。
+  const desktopTrimmed = isEforgeDesktopTrimmed();
   const groups = useMemo(() => {
     const production: HubAction[] = [
       { id: "statistics", label: "生产统计", detail: "产量、消耗、效率和电力", icon: <BarChart3 size={21} />, run: () => onOpenStatistics("production") },
@@ -52,7 +55,7 @@ export function MobileWorkspaceHub({ hasConstructionCenter, onOpenWorkspace, onO
       { id: "star-map", label: "星图与星际工业", detail: "探索、殖民、航线与行星分工", icon: <Telescope size={21} />, run: () => onOpenWorkspace("star-map") },
       { id: "logistics", label: "物流管理", detail: "跨星球编辑物流塔、轨道采集器与量子模式", icon: <Route size={21} />, run: () => onOpenOperations("logistics") },
       { id: "dyson", label: "戴森规划", detail: "太阳帆、轨道、壳层和发射", icon: <Orbit size={21} />, run: () => onOpenWorkspace("dyson") },
-      { id: "galaxy", label: "银河网络", detail: "排行榜、云存档与终局档案", icon: <Globe2 size={21} />, run: () => onOpenGalaxy("ranking") },
+      ...(desktopTrimmed ? [] : [{ id: "galaxy", label: "银河网络", detail: "排行榜、云存档与终局档案", icon: <Globe2 size={21} />, run: () => onOpenGalaxy("ranking") }]),
     ];
     const tools: HubAction[] = [
       { id: "campaign", label: "主线任务", detail: "章节目标、奖励与卡点定位", icon: <Flag size={21} />, run: () => onOpenWorkspace("campaign") },
@@ -63,11 +66,13 @@ export function MobileWorkspaceHub({ hasConstructionCenter, onOpenWorkspace, onO
     ];
     const system: HubAction[] = [
       { id: "saves", label: "存档管理", detail: "保存、槽位、快照、导入和导出", icon: <Save size={21} />, run: () => onOpenOperations("saves") },
-      { id: "cloud", label: "云存档", detail: "主存档、手动槽位与冲突处理", icon: <Database size={21} />, run: () => onOpenGalaxy("cloud") },
-      { id: "account", label: "账号", detail: "登录、邮箱、设备与数据安全", icon: <UserRound size={21} />, run: () => onOpenGalaxy("account") },
+      ...(desktopTrimmed ? [] : [
+        { id: "cloud", label: "云存档", detail: "主存档、手动槽位与冲突处理", icon: <Database size={21} />, run: () => onOpenGalaxy("cloud") },
+        { id: "account", label: "账号", detail: "登录、邮箱、设备与数据安全", icon: <UserRound size={21} />, run: () => onOpenGalaxy("account") },
+      ]),
       { id: "settings", label: "游戏设置", detail: "字号、性能、动效和自动保存", icon: <Settings size={21} />, run: () => onOpenOperations("settings") },
       { id: "performance", label: "性能监控", detail: "FPS、Worker、内存与卡顿归因", icon: <Activity size={21} />, run: () => onOpenOperations("performance") },
-      { id: "packs", label: "内容包", detail: "注册、依赖、启停与版本", icon: <PackageCheck size={21} />, run: () => onOpenOperations("packs") },
+      ...(desktopTrimmed ? [] : [{ id: "packs", label: "内容包", detail: "注册、依赖、启停与版本", icon: <PackageCheck size={21} />, run: () => onOpenOperations("packs") }]),
       { id: "support", label: "诊断与反馈", detail: "运行状态、问题反馈和数据说明", icon: <ShieldCheck size={21} />, run: () => onOpenOperations("support") },
       { id: "legacy-ui", label: "切换经典手机界面", detail: "立即回到原有手机布局，偏好会保留", icon: <Smartphone size={21} />, run: onSwitchLegacy },
       { id: "return-menu", label: "保存并返回主菜单", detail: "保存当前工厂后离开游戏", icon: <LogOut size={21} />, run: onRequestExit, danger: true },
