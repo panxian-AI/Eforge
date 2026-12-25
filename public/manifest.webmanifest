@@ -1,7 +1,7 @@
 {
-  "name": "DSP极简网络",
-  "short_name": "DSP极简网络",
-  "description": "戴森球计划风格的文字图形化挂机工厂原型",
+  "name": "集成工造 Eforge",
+  "short_name": "集成工造",
+  "description": "《集成工造》在线版：区域图采集、基地无限画布工厂、电力与物流；全部计算在本机完成。",
   "lang": "zh-CN",
   "start_url": "/",
   "display": "standalone",

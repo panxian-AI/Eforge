@@ -206,3 +206,53 @@
 - `build/eforge-installer.nsh` 的 `customInit`（默认改到 `E:/Eforge`）、`customRemoveFiles`
   （卸载保留 `data/`）、`customUnInstallSection`（提示存档保留）三处逻辑已按 NSIS 宏挂载点写好，
   但尚未实际跑一次安装 → 卸载 → 检查 `data/` 是否残留。
+
+---
+
+## 14. 在线可玩站与排行榜（2026-12-25）
+
+- **已上线**：<https://eforge.pages.dev>（Pages 静态站点 + 同源 Functions `/api/leaderboard`，KV 绑定
+  `LEADERBOARD_KV`）。备用独立 Worker：`eforge-leaderboard.467406476.workers.dev`（`*.workers.dev`
+  在中国大陆被 DNS 污染，默认不用）。部署细节见 `docs/eforge/site.md`。
+
+### 14.1 综合分无服务端校验（友好榜单，不是竞技榜）
+
+- **现状**：综合分由浏览器本地 `computeEforgeScore(state)` 算出后上报 `{ nickname, score }`；
+  服务端只校验类型、范围、频率，无法验证分数真伪 —— 改前端即可伪造任意分。
+- **原因**：用户约定「网页只负责同步排行，计算都在本机」。服务端复算需要上传存档或操作回放，
+  与约定冲突。
+- **缓解**：每设备只保留个人最佳；昵称 1–16 码点且拒绝不可见字符；同 IP 10 次/分钟；仅保留前 200 名；
+  计分口径带版本号，改公式后旧客户端被拒。
+- **后续可选**：若要防作弊，改为上传存档摘要（或周期快照）由服务端用同一份 `src/eforge` 逻辑离线复算
+  （Node 侧复用 `computeEforgeScore`，需先抽出不依赖 Vite 的纯模块）。
+
+### 14.2 KV 免费额度与一致性
+
+- 免费 KV：读 10 万/天、写 **1000/天**。每次提交约 2 次写（限流计数 + 榜单）→ 约 500 次提交/天；
+  GET 每次直读 KV 不缓存。
+- 榜单是单个 KV 键的读改写，**KV 最终一致**：并发提交可能丢一条记录（不会写坏）。
+- **后续可选**：GET 加边缘缓存；换 Durable Objects（强一致单对象）或 D1；限流改用内存 / 不做。
+
+### 14.3 未在沙箱端到端验证的项
+
+- 沙箱代理返回 502 且本机 DNS 对 `*.pages.dev` / `*.workers.dev` 不可用，**curl 无法直连线上域名**；
+  已通过独立抓取通道验证：`GET https://eforge.pages.dev/`（首页 HTML 正常）、`/api/health`、
+  `/api/leaderboard`（返回空榜 `{entries:[],total:0}`，证明 KV 绑定生效）。
+- **线上 POST 提交未在沙箱里实跑**（抓取通道只能 GET）；`handleFetch` 的 POST 分支由 10 项
+  `node --test` 单测覆盖，且与独立 Worker 同一份代码。建议上线后人工在浏览器提交一次确认。
+- 前端「排行」面板的交互（填昵称 → 提交 → 榜单刷新）只做了 SSR 静态渲染单测，
+  未做 Playwright 真浏览器 E2E。
+
+### 14.4 Pages 的 GitHub 自动构建尚未接入
+
+- API 直连创建 Git 源 Pages 项目报 `8000011`（账号未安装 Cloudflare Pages GitHub App，安装需浏览器授权）。
+- 当前为 `wrangler pages deploy` 直传（`wrangler.toml` 在仓库根提供 KV 绑定）；
+  用户在 Dashboard 走一次 Connect to Git 后即可改为 push 自动构建（步骤见 `site.md` §5.2）。
+- 直传部署注意：**KV 绑定只认部署时随包上传的 `wrangler.toml`**，只在 Dashboard/API 配
+  `deployment_configs.kv_namespaces` 时 Functions 拿不到绑定（实测「排行榜存储未配置」）。
+
+### 14.5 首页文案修正
+
+- `StartMenu.tsx` 项目说明原写「无账号、无云存档、无排行榜、无内购」与网页版现状不符，改为
+  「无账号、无云存档、无内购；网页版排行榜只在本机算出综合分后同步昵称与分数，桌面版完全离线单机」，
+  并把「独立桌面工厂游戏」改为「独立工厂游戏（网页版 / Windows 桌面版）」。

@@ -49,6 +49,7 @@ import { EforgeEnvironmentLayer } from "./components/eforge/EforgeEnvironmentLay
 import { RegionMapView } from "./components/eforge/RegionMapView";
 import { BriefingPanel } from "./components/eforge/BriefingPanel";
 import { OutpostPanel } from "./components/eforge/OutpostPanel";
+import { LeaderboardPanel } from "./components/eforge/LeaderboardPanel";
 import { getEforgeBaseLockReason, isEforgeRules } from "./game/eforge/flags";
 import { isBuildableWithExtraCores, isEforgeCoreBuilding } from "./game/eforge/zone";
 import { isEforgeDesktopTrimmed } from "./eforge/desktopTrim";
@@ -2392,6 +2393,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   const [environmentLayerOpen, setEnvironmentLayerOpen] = useState(false);
   const [eforgeBriefingOpen, setEforgeBriefingOpen] = useState(false);
   const [eforgeOutpostOpen, setEforgeOutpostOpen] = useState(false);
+  const [eforgeLeaderboardOpen, setEforgeLeaderboardOpen] = useState(false);
   const desktopBridge = getDesktopBridge();
   const windowsNativeCoreAvailable = Boolean(desktopBridge);
   const [windowsNativeCoreBetaEnabled, setWindowsNativeCoreBetaEnabled] = useState(() =>
@@ -22686,6 +22688,10 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         onCommit={(updater) => commitGame(updater)}
         onNotice={(message) => setNotice(message)}
       /> : null}
+      {isEforgeRules() && eforgeLeaderboardOpen && !isEforgeDesktopTrimmed() ? <LeaderboardPanel
+        state={game}
+        onClose={() => setEforgeLeaderboardOpen(false)}
+      /> : null}
       {nativePlayerAuthorityOwnsRuntime ? <NativeMobileGameShell
         enabled={nextMobileShell}
         layout={compactLayout}
@@ -23152,8 +23158,9 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           onOpenRegion={() => setRegionViewOpen(true)}
           environmentLayerOpen={environmentLayerOpen}
           onToggleEnvironmentLayer={() => setEnvironmentLayerOpen((open) => !open)}
-          onOpenBriefing={() => { setEforgeBriefingOpen(true); setEforgeOutpostOpen(false); }}
-          onOpenOutpost={() => { setEforgeOutpostOpen(true); setEforgeBriefingOpen(false); }}
+          onOpenBriefing={() => { setEforgeBriefingOpen(true); setEforgeOutpostOpen(false); setEforgeLeaderboardOpen(false); }}
+          onOpenOutpost={() => { setEforgeOutpostOpen(true); setEforgeBriefingOpen(false); setEforgeLeaderboardOpen(false); }}
+          onOpenLeaderboard={() => { setEforgeLeaderboardOpen(true); setEforgeBriefingOpen(false); setEforgeOutpostOpen(false); }}
           onOpenTechnology={() => { if (technologyOpen) closeAllWorkspaces(); else openCommandWorkspace("technology"); setCampaignFocusTechId(null); setNotice(null); }}
         /> : null}
         <RuntimeRenderProfile id="resource-rail">

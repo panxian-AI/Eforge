@@ -1,0 +1,18 @@
+# Eforge 在线排行榜 Worker（只存「昵称 + 综合分」）。
+# 部署见 docs/eforge/site.md：
+#   npx wrangler deploy --config worker/leaderboard/wrangler.toml
+# KV 命名空间 `eforge-leaderboard` 已创建（2026-12-25），id 如下；换账号时用
+#   npx wrangler kv namespace create EFORGE_LEADERBOARD
+# 重新创建并替换。
+name = "eforge-leaderboard"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "LEADERBOARD_KV"
+id = "30458c6e013a49eab515aa4e4e23733d"
+
+# 可选：限制允许跨域调用排行榜的站点来源（默认 *）。
+# [vars]
+# ALLOWED_ORIGIN = "https://eforge.pages.dev"
