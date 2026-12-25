@@ -131,9 +131,21 @@ export function RecipeWorkspace({ open, readOnly = false, readModel, onReadReque
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ItemFilter>("all");
   const [section, setSection] = useState<CodexSection>("items");
-  const [selectedItemId, setSelectedItemId] = useState<ItemId>(focusItemId ?? "iron_ore");
-  const [selectedBuildingId, setSelectedBuildingId] = useState<BuildingId>("assembling_machine_mk1");
-  const [selectedTechId, setSelectedTechId] = useState<TechId>("electromagnetic_matrix");
+  // 默认选中 id 必须落在当前内容表里：eforge 独占内容包裁剪了上游物品/建筑/科技，
+  // 直接写死 "iron_ore" 等上游 id 会让选择器校验失败 → 读模型永远 null → 面板卡在「正在读取同一版本的数据…」。
+  const [selectedItemId, setSelectedItemId] = useState<ItemId>(() => {
+    if (focusItemId && ITEMS[focusItemId]) return focusItemId;
+    if (ITEMS["iron_ore"]) return "iron_ore";
+    return Object.keys(ITEMS)[0] as ItemId;
+  });
+  const [selectedBuildingId, setSelectedBuildingId] = useState<BuildingId>(() => {
+    if (BUILDINGS["assembling_machine_mk1"]) return "assembling_machine_mk1";
+    return Object.keys(BUILDINGS)[0] as BuildingId;
+  });
+  const [selectedTechId, setSelectedTechId] = useState<TechId>(() => {
+    if (TECHNOLOGIES["electromagnetic_matrix"]) return "electromagnetic_matrix";
+    return Object.keys(TECHNOLOGIES)[0] as TechId;
+  });
   const [selectedPlanetId, setSelectedPlanetId] = useState<PlanetId>(PLANET_LIST[0].id);
   const [itemPage, setItemPage] = useState(0);
   const mobileScrollRef = useRef<HTMLElement | null>(null);

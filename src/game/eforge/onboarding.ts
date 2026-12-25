@@ -205,3 +205,14 @@ export function resetEforgeOnboarding(): void {
     /* optional UI state */
   }
 }
+
+/** 引导呼出/隐藏事件名（J 键 / 外部触发；EforgeOnboarding 监听并切换 dismissed）。 */
+export const EFORGE_ONBOARDING_TOGGLE_EVENT = "eforge:onboarding-toggle";
+
+/**
+ * 请求切换引导可见性（J 键）。
+ * 只派发事件，不直接改 localStorage —— 由已挂载的 EforgeOnboarding 统一读写，避免两处状态不同步。
+ */
+export function requestToggleEforgeOnboarding(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EFORGE_ONBOARDING_TOGGLE_EVENT));
+}

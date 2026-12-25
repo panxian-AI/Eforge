@@ -1171,3 +1171,39 @@
 - 现有 M9 遗留（`smoke:eforge` 物流干线、冷启动实测、NSIS 实测）不变。
 
 **下一步**：提交并推送本次改动；人工浏览器验证排行提交；可选补 Playwright E2E。
+
+---
+
+## 界面修复：主线/星图入口、资料库加载、J 键呼出引导（2026-12-25 下午）
+
+用户反馈：顶栏第 3、4、7 个按钮有问题（第 7 个一直加载不出来），且「引导要可以使用 J 呼出」。
+
+**诊断**
+- 第 3 个（主线任务）与第 4 个（星图）：`CampaignWorkspace` 渲染 `getItem(reward.itemId).name`、
+  `StarMapWorkspace` 读上游物品 `undefined.name` —— eforge 独占内容包裁掉了上游物品/建筑/科技，
+  `getItem` 返回 `undefined`，一打开就抛 `TypeError` → 错误边界 `runtime-type`。
+- 第 7 个（生产资料库）：`RecipeWorkspace` 的默认选中 id 写死上游 `"iron_ore"` / `"assembling_machine_mk1"` /
+  `"electromagnetic_matrix"`，eforge 内容表里没有 → 选择器校验失败、读模型永远 `null`，
+  面板一直停在「正在读取同一版本的数据…」。`App.tsx` 的 `recipeWorkspaceSelector` 初值同样写死 `"iron_ore"`。
+- 引导：`dismissed` 只读 localStorage，关闭后没有重新呼出的入口。
+
+**修复（8 个文件）**
+- `src/game/eforge/onboarding.ts`：新增 `EFORGE_ONBOARDING_TOGGLE_EVENT` 与 `requestToggleEforgeOnboarding()`
+  （只派发事件，不直接改 localStorage）。
+- `src/components/eforge/EforgeOnboarding.tsx`：监听该事件切换 `dismissed`（关→开调用 `resetEforgeOnboarding()`，开→关 `dismissEforgeOnboarding()`）。
+- `src/App.tsx`：全局 keydown 在批量模式 `X` 分支后加 `J` 分支（eforge 模式、非输入态、无对话框时 `preventDefault` 并派发切换事件）；
+  `recipeWorkspaceSelector` 初始 `selectedItemId` 改为按 `ITEMS` 兜底。
+- `src/components/RecipeWorkspace.tsx`：`selectedItemId` / `selectedBuildingId` / `selectedTechId` 初值改为按当前内容表兜底。
+- `src/components/GamePanels.tsx`：`HeaderControls` 在 `isEforgeRules()` 下不渲染主线任务（Flag）与星图（Telescope）两个顶栏按钮及其溢出菜单项。
+- `src/components/CommandPalette.tsx`：eforge 模式不生成 `star-map` / `campaign` 两条命令。
+- `src/components/mobile/MobileWorkspaceHub.tsx`：同样过滤 star-map / campaign 条目。
+- `src/components/mobile/MobileSheets.tsx`：隐藏「打开星图与行星探索」按钮。
+
+**验证**
+- `npx tsc -b --pretty false` 通过；`npm run check:eforge` → 28 passed | 1 skipped (29) / 211 passed | 2 skipped (213) + Worker 10/10。
+- 重新 `npm run build:site`（web）与 `pack-eforge.mjs`（desktop，132.4 MB zip）。
+- Electron 探针：顶栏按钮 = 保存并返回主菜单 / 设置 / 生产统计 / 蓝图工作区 / 生产资料库 / 科技树 / 命令面板 / 更多工作区 /
+  物资托盘 / 检查器 / 暂停模拟（主线、星图已消失）；点生产资料库 → 无 fatal、`loading=false`、面板正常渲染；
+  关闭引导后按 `J` 重新呼出（`dismissed` → null），再按 `J` 隐藏并保持关闭。
+
+**遗留**：云端直传部署需重新注入 Cloudflare 凭据（本轮凭据已不在新会话环境中），见 `placeholder-list.md` §15。

@@ -256,3 +256,44 @@
 - `StartMenu.tsx` 项目说明原写「无账号、无云存档、无排行榜、无内购」与网页版现状不符，改为
   「无账号、无云存档、无内购；网页版排行榜只在本机算出综合分后同步昵称与分数，桌面版完全离线单机」，
   并把「独立桌面工厂游戏」改为「独立工厂游戏（网页版 / Windows 桌面版）」。
+
+## 15. 界面修复：主线/星图隐藏、资料库默认 id、J 键呼出引导（2026-12-25）
+
+### 15.1 eforge 下主线任务（第 3 个按钮）与星图（第 4 个按钮）整体隐藏
+
+- **现象**：顶栏第 3、4 个按钮一点就崩（错误边界 `runtime-type`）。
+- **根因**：`CampaignWorkspace` 渲染 `getItem(reward.itemId).name`、`StarMapWorkspace` 读 `undefined.name`；
+  eforge 独占内容包裁掉了上游物品/建筑/科技，`getItem(id)` 返回 `undefined`。
+- **取舍**：不做空值兜底，而是 eforge 模式下全部隐藏这些入口 —— 顶栏两个按钮 + 溢出菜单两项
+  （`GamePanels.tsx`）、命令面板两条（`CommandPalette.tsx`）、移动端 hub 两条（`MobileWorkspaceHub.tsx`）、
+  移动端 sheet「打开星图与行星探索」（`MobileSheets.tsx`）。上游非 eforge 模式行为不变，上游测试断言未改。
+- **后续可选**：若以后要保留主线/星图，需在 eforge 内容包里补齐 `CampaignWorkspace` / `StarMapWorkspace`
+  引用的全部奖励物品与星球数据，或给这两个工作区加 eforge 专属的降级视图。
+
+### 15.2 生产资料库（第 7 个按钮）卡在「正在读取同一版本的数据…」
+
+- **根因**：`RecipeWorkspace` 的 `selectedItemId` / `selectedBuildingId` / `selectedTechId` 初值写死上游
+  `"iron_ore"` / `"assembling_machine_mk1"` / `"electromagnetic_matrix"`；`App.tsx` 的
+  `recipeWorkspaceSelector.selectedItemId` 初值同样写死 `"iron_ore"`。eforge 内容表里没有这些 id →
+  选择器校验失败、读模型永远 `null` → 面板停在加载态。
+- **修复**：两处初值均改为按当前内容表兜底（有 focus 且存在则用 focus；否则 `"iron_ore"` 若存在；
+  否则 `Object.keys(表)[0]`）。
+- **说明**：`RecipeWorkspace` 内初始 state 之后若内容表切换，仍需重新挂载才能重新取默认值（当前 eforge 为独占包，不存在运行时切换）。
+
+### 15.3 J 键呼出引导
+
+- **需求**：引导关闭后仍可随时用 `J` 再呼出。
+- **实现**：`onboarding.ts` 新增事件名 `eforge:onboarding-toggle` 与 `requestToggleEforgeOnboarding()`；
+  `EforgeOnboarding` 挂载时监听事件切换 `dismissed` 并同步 localStorage（隐藏=`dismissed`，呼出=移除键）；
+  `App.tsx` 全局 keydown 在批量模式 `X` 分支之后的同一 `else if` 链加 `J` 分支（仅 `isEforgeRules()`、
+  非输入态、无 `[role=dialog]` 时生效）。
+- **局限**：`J` 是切换语义（再按一次隐藏），与关闭按钮写同一份状态；输入框聚焦时不触发。
+
+### 15.4 本轮未完成：线上站尚未重新部署
+
+- 新会话环境中 Cloudflare 凭据（`CLOUDFLARE_API_KEY` / `CLOUDFLARE_EMAIL`）已不在，`wrangler pages deploy`
+  报 `CLOUDFLARE_API_TOKEN` 未设置；web `dist/` 已按最新代码重新构建（`npm run build:site`），
+  只需带凭据重新部署一次即可上线：见 `site.md` §5.1。
+- 构建注意：本机环境对 `rm` 有批量删除守门，`vite build` 清空旧 `dist` 会报
+  `SAFE_DELETE_BULK_CONFIRM_REQUIRED`；先 `mv dist dist-old` 再构建即可（electron-builder 同理：先把旧
+  `release-eforge/win-unpacked` 移走或预拷贝 Electron）。

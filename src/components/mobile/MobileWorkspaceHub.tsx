@@ -5,6 +5,7 @@ import type { StatisticsTab } from "../StatisticsWorkspace";
 import type { MobileWorkspaceId } from "../../hooks/useMobileNavigation";
 import { WorkspaceFrame } from "../WorkspaceFrame";
 import { isEforgeDesktopTrimmed } from "../../eforge/desktopTrim";
+import { isEforgeRules } from "../../game/eforge/flags";
 
 const RECENT_WORKSPACES_KEY = "dsp-idle-network.mobile-recent-workspaces.v1";
 
@@ -52,13 +53,13 @@ export function MobileWorkspaceHub({ hasConstructionCenter, onOpenWorkspace, onO
     ];
     const expansion: HubAction[] = [
       { id: "orbital-station", label: "全星系空间站", detail: "建设、出口合同、装饰与公开档案", icon: <RadioTower size={21} />, run: onOpenOrbitalStation },
-      { id: "star-map", label: "星图与星际工业", detail: "探索、殖民、航线与行星分工", icon: <Telescope size={21} />, run: () => onOpenWorkspace("star-map") },
+      ...(isEforgeRules() ? [] : [{ id: "star-map", label: "星图与星际工业", detail: "探索、殖民、航线与行星分工", icon: <Telescope size={21} />, run: () => onOpenWorkspace("star-map") }]),
       { id: "logistics", label: "物流管理", detail: "跨星球编辑物流塔、轨道采集器与量子模式", icon: <Route size={21} />, run: () => onOpenOperations("logistics") },
       { id: "dyson", label: "戴森规划", detail: "太阳帆、轨道、壳层和发射", icon: <Orbit size={21} />, run: () => onOpenWorkspace("dyson") },
       ...(desktopTrimmed ? [] : [{ id: "galaxy", label: "银河网络", detail: "排行榜、云存档与终局档案", icon: <Globe2 size={21} />, run: () => onOpenGalaxy("ranking") }]),
     ];
     const tools: HubAction[] = [
-      { id: "campaign", label: "主线任务", detail: "章节目标、奖励与卡点定位", icon: <Flag size={21} />, run: () => onOpenWorkspace("campaign") },
+      ...(isEforgeRules() ? [] : [{ id: "campaign", label: "主线任务", detail: "章节目标、奖励与卡点定位", icon: <Flag size={21} />, run: () => onOpenWorkspace("campaign") }]),
       { id: "blueprints", label: "蓝图库", detail: "保存、导入与部署生产布局", icon: <Layers3 size={21} />, run: () => onOpenWorkspace("blueprints") },
       { id: "construction-center", label: "建筑制造中心", detail: hasConstructionCenter ? "自动补足施工库存" : "需要先建造并放置建筑制造中心", icon: <Boxes size={21} />, run: () => onOpenWorkspace("construction-center"), disabled: !hasConstructionCenter },
       { id: "alerts", label: "警报与成就", detail: "停机原因、里程碑与定位", icon: <TriangleAlert size={21} />, run: () => onOpenOperations("alerts") },
