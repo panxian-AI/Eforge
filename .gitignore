@@ -1,6 +1,8 @@
 node_modules/
 native/target/
 dist/
+dist-shell/
+dist-assets/
 desktop/preload.bundle.cjs
 test-results/
 playwright-report/

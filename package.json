@@ -28,7 +28,7 @@
     "test:e2e": "playwright test",
     "test:e2e:durable": "cross-env VITE_DURABLE_RUNTIME_RECOVERY=true playwright test tests/e2e/v144-runtime-wal-integration.spec.ts",
     "test:e2e:nightly": "playwright test --config=playwright.nightly.config.ts",
-    "check:eforge": "tsc -b --pretty false && vitest run src/eforge src/game/eforge && node scripts/check-eforge.mjs && node --test worker/leaderboard/index.test.mjs",
+    "check:eforge": "tsc -b --pretty false && vitest run src/eforge src/game/eforge src/pwaServiceWorker.test.ts && node scripts/check-eforge.mjs && node --test worker/leaderboard/index.test.mjs",
     "bench:eforge": "node scripts/bench-eforge.mjs",
     "perf:gate": "node scripts/bench-eforge.mjs --check",
     "pack:eforge": "node scripts/pack-eforge.mjs",

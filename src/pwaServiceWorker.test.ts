@@ -35,6 +35,7 @@ function createHarness(options: {
   scope?: string;
   caches?: Map<string, CacheRecord>;
   failCachePut?: (cacheName: string, requestUrl: string) => boolean;
+  serviceWorkerState?: string;
 } = {}): WorkerHarness {
   const listeners = new Map<string, (event: Record<string, unknown>) => void>();
   const cacheRecords = options.caches ?? new Map<string, CacheRecord>();
@@ -96,6 +97,7 @@ function createHarness(options: {
     },
     skipWaiting: () => { skipCount += 1; },
     addEventListener: (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener),
+    ...(options.serviceWorkerState ? { serviceWorker: { state: options.serviceWorkerState } } : {}),
   };
 
   const workerFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -141,6 +143,15 @@ async function dispatchFetch(harness: WorkerHarness, request: Request): Promise<
     respondWith: (promise: Promise<Response>) => { response = promise; },
   });
   return response ? response : null;
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("condition was not met before timeout");
 }
 
 function makeCache(entries: Record<string, string>): CacheRecord {
@@ -518,5 +529,191 @@ describe("DSPidle service worker cache ownership", () => {
       "dsp-idle-pwa-v2::shell::canary-build-a::build-a",
       "dsp-idle-pwa-v2::shell::previous::stable-old",
     ]));
+  });
+});
+
+describe("Eforge split deployment: remote asset source", () => {
+  const REMOTE_ORIGIN = "https://assets.example";
+  const BUILD_ID_RAW = "1.3.19+abc.dirty";
+  const BUILD_ID_TOKEN = "1.3.19_abc.dirty";
+  const REMOTE_WORKER_URL = `https://game.example/sw.js?v=${encodeURIComponent(BUILD_ID_RAW)}&route=root&base=%2F&src=${encodeURIComponent(REMOTE_ORIGIN)}`;
+
+  function createRemoteFetchHandler(options: {
+    manifestBuildId?: string;
+    onSameOriginAsset?: () => Response;
+  } = {}) {
+    const manifestBuildId = options.manifestBuildId ?? BUILD_ID_RAW;
+    return async (request: Request): Promise<Response> => {
+      const url = new URL(request.url);
+      if (url.origin === REMOTE_ORIGIN) {
+        if (url.pathname === "/assets-manifest.json") {
+          return new Response(JSON.stringify({
+            buildId: manifestBuildId,
+            files: {
+              "assets/entry-abc123.js": 15,
+              "assets/style-def456.css": 15,
+            },
+          }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        if (url.pathname === "/assets/entry-abc123.js") {
+          return new Response("export const x=1", { status: 200, headers: { "Content-Type": "application/javascript; charset=utf-8", "Access-Control-Allow-Origin": "*" } });
+        }
+        if (url.pathname === "/assets/style-def456.css") {
+          return new Response("body{color:red}", { status: 200, headers: { "Content-Type": "text/plain" } });
+        }
+        if (url.pathname === "/assets/lazy-xyz789.js") {
+          return new Response("export const lazy=1", { status: 200, headers: { "Content-Type": "application/javascript" } });
+        }
+        return new Response("not found", { status: 404 });
+      }
+      if (url.pathname === "/version.json") {
+        return new Response(JSON.stringify({ version: "1.3.19", buildId: BUILD_ID_RAW }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.pathname.startsWith("/assets/") && options.onSameOriginAsset) {
+        return options.onSameOriginAsset();
+      }
+      return new Response(`shell:${url.pathname}`, { status: 200 });
+    };
+  }
+
+  it("downloads hashed assets from the asset source, rewrites content-type and broadcasts first-load progress", async () => {
+    const harness = createHarness({ workerUrl: REMOTE_WORKER_URL });
+    harness.setFetch(createRemoteFetchHandler());
+
+    await dispatchWait(harness, "install");
+    // 远端模式安装阶段不预缓存 hashed 资源（Cloudflare 会把 /assets/* 回退成 HTML）。
+    expect(harness.fetchCalls.some((request) => new URL(request.url).pathname.startsWith("/assets/"))).toBe(false);
+
+    await dispatchWait(harness, "activate");
+    await waitFor(() => harness.messages.some((message) => {
+      const candidate = message as { type?: string; phase?: string };
+      return candidate.type === "DSP_ASSET_PROGRESS" && candidate.phase === "done";
+    }));
+
+    const cache = harness.caches.get(`dsp-idle-pwa-v2::shell::root::${BUILD_ID_TOKEN}`)!;
+    expect(cache.requests.has("https://game.example/assets/entry-abc123.js")).toBe(true);
+    expect(cache.requests.has("https://game.example/assets/style-def456.css")).toBe(true);
+    const jsResponse = cache.requests.get("https://game.example/assets/entry-abc123.js")!;
+    expect(jsResponse.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    await expect(jsResponse.clone().text()).resolves.toBe("export const x=1");
+    const cssResponse = cache.requests.get("https://game.example/assets/style-def456.css")!;
+    expect(cssResponse.headers.get("content-type")).toBe("text/css; charset=utf-8");
+    expect(cache.requests.has("https://game.example/__dsp_asset_manifest__")).toBe(true);
+
+    const phases = harness.messages
+      .filter((message) => (message as { type?: string }).type === "DSP_ASSET_PROGRESS")
+      .map((message) => (message as { phase?: string }).phase);
+    expect(phases).toContain("manifest");
+    expect(phases).toContain("downloading");
+    expect(phases).toContain("done");
+    expect(harness.messages).toContainEqual(expect.objectContaining({
+      type: "DSP_ASSET_PROGRESS",
+      phase: "done",
+      completed: 2,
+      total: 2,
+    }));
+    // 资源只从远端源下载，从未向同源 /assets/* 发请求。
+    expect(harness.fetchCalls.some((request) => {
+      const url = new URL(request.url);
+      return url.origin === "https://game.example" && url.pathname.startsWith("/assets/");
+    })).toBe(false);
+  });
+
+  it("rejects a manifest for another build and reports a failure without caching assets", async () => {
+    const harness = createHarness({ workerUrl: REMOTE_WORKER_URL });
+    harness.setFetch(createRemoteFetchHandler({ manifestBuildId: "1.3.19+other" }));
+
+    await dispatchWait(harness, "install");
+    await dispatchWait(harness, "activate");
+    await waitFor(() => harness.messages.some((message) => {
+      const candidate = message as { type?: string; phase?: string };
+      return candidate.type === "DSP_ASSET_PROGRESS" && candidate.phase === "failed";
+    }));
+
+    const cache = harness.caches.get(`dsp-idle-pwa-v2::shell::root::${BUILD_ID_TOKEN}`)!;
+    expect(cache.requests.has("https://game.example/assets/entry-abc123.js")).toBe(false);
+    expect(cache.requests.has("https://game.example/__dsp_asset_manifest__")).toBe(false);
+    expect(harness.messages).toContainEqual(expect.objectContaining({
+      type: "DSP_ASSET_PROGRESS",
+      phase: "failed",
+      message: "资源清单不可用",
+    }));
+  });
+
+  it("fetches uncached /assets/* only from the asset source, never the same-origin SPA fallback", async () => {
+    const harness = createHarness({ workerUrl: REMOTE_WORKER_URL });
+    let sameOriginAssetHits = 0;
+    harness.setFetch(createRemoteFetchHandler({
+      onSameOriginAsset: () => {
+        sameOriginAssetHits += 1;
+        return new Response("<!doctype html><html></html>", { status: 200, headers: { "Content-Type": "text/html" } });
+      },
+    }));
+
+    await dispatchWait(harness, "install");
+    await dispatchWait(harness, "activate");
+    await waitFor(() => harness.messages.some((message) => {
+      const candidate = message as { type?: string; phase?: string };
+      return candidate.type === "DSP_ASSET_PROGRESS" && candidate.phase === "done";
+    }));
+
+    const response = await dispatchFetch(harness, new Request("https://game.example/assets/lazy-xyz789.js"));
+    await expect(response!.text()).resolves.toBe("export const lazy=1");
+    expect(response!.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    expect(sameOriginAssetHits).toBe(0);
+    expect(harness.fetchCalls.some((request) => request.url === `${REMOTE_ORIGIN}/assets/lazy-xyz789.js`)).toBe(true);
+  });
+
+  it("reuses the cached manifest and assets on a later visit without any network request", async () => {
+    const caches = new Map<string, CacheRecord>();
+    const first = createHarness({ caches, workerUrl: REMOTE_WORKER_URL });
+    first.setFetch(createRemoteFetchHandler());
+    await dispatchWait(first, "install");
+    await dispatchWait(first, "activate");
+    await waitFor(() => first.messages.some((message) => {
+      const candidate = message as { type?: string; phase?: string };
+      return candidate.type === "DSP_ASSET_PROGRESS" && candidate.phase === "done";
+    }));
+
+    // 模拟二次访问：浏览器重启了已激活的 SW（不再触发 install/activate），页面发来 SYNC 消息。
+    const second = createHarness({ caches, workerUrl: REMOTE_WORKER_URL, serviceWorkerState: "activated" });
+    second.setFetch(async () => { throw new TypeError("offline"); });
+    second.dispatch("message", { data: { type: "SYNC_ASSET_SOURCE" } });
+    await waitFor(() => second.messages.some((message) => {
+      const candidate = message as { type?: string; phase?: string };
+      return candidate.type === "DSP_ASSET_PROGRESS" && candidate.phase === "done";
+    }));
+
+    expect(second.fetchCalls).toHaveLength(0);
+    expect(second.messages).toContainEqual(expect.objectContaining({
+      type: "DSP_ASSET_PROGRESS",
+      phase: "done",
+      completed: 2,
+      total: 2,
+    }));
+  });
+
+  it("reports the latest asset progress when the page asks for it", async () => {
+    const harness = createHarness({ workerUrl: REMOTE_WORKER_URL });
+    harness.setFetch(createRemoteFetchHandler());
+    await dispatchWait(harness, "install");
+    await dispatchWait(harness, "activate");
+    await waitFor(() => harness.messages.some((message) => {
+      const candidate = message as { type?: string; phase?: string };
+      return candidate.type === "DSP_ASSET_PROGRESS" && candidate.phase === "done";
+    }));
+
+    const replies: unknown[] = [];
+    harness.dispatch("message", {
+      data: { type: "GET_ASSET_PROGRESS" },
+      source: { postMessage: (message: unknown) => replies.push(message) },
+    });
+    expect(replies).toContainEqual(expect.objectContaining({
+      type: "DSP_ASSET_PROGRESS",
+      phase: "done",
+    }));
   });
 });

@@ -102,6 +102,10 @@ export function createPwaWorkerUrl(buildId: string, context: PwaRouteContext): s
     route: context.routeKey,
     base: context.basePath,
   });
+  // M9-CDN 拆分：hashed 资源改由远端源（GitHub Pages）提供时，把源地址交给 SW；
+  // 为空则不追加参数，URL 与上游测试断言保持一致。
+  const assetSource = typeof __ASSET_SOURCE__ === "string" ? __ASSET_SOURCE__.trim() : "";
+  if (assetSource) parameters.set("src", assetSource);
   return `/sw.js?${parameters.toString()}`;
 }
 
@@ -434,6 +438,22 @@ async function registerPwaOnce(): Promise<void> {
 export async function registerPwa(): Promise<void> {
   registrationPromise ??= registerPwaOnce();
   await registrationPromise;
+}
+
+/** 让 SW 立即检查并同步远端资源（首次加载可视化界面在拿到控制权后调用）。 */
+export function requestAssetSourceSync(): boolean {
+  const controller = typeof navigator !== "undefined" ? navigator.serviceWorker?.controller : null;
+  if (!controller) return false;
+  controller.postMessage({ type: "SYNC_ASSET_SOURCE" });
+  return true;
+}
+
+/** 主动询问 SW 当前资源同步进度（刷新后重新挂载进度界面时用）。 */
+export function requestAssetSourceProgress(): boolean {
+  const controller = typeof navigator !== "undefined" ? navigator.serviceWorker?.controller : null;
+  if (!controller) return false;
+  controller.postMessage({ type: "GET_ASSET_PROGRESS" });
+  return true;
 }
 
 export async function requestPwaInstall(): Promise<boolean> {

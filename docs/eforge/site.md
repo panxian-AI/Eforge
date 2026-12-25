@@ -5,6 +5,7 @@
 
 - 线上地址：<https://eforge.pages.dev>
 - 同源接口：`https://eforge.pages.dev/api/leaderboard`（Pages Functions）
+- 资源仓库：<https://panxian-ai.github.io/Eforge-assets/>（GitHub Pages，只放 hashed 资源；2026-12-25 起启用拆分部署，见 §7）
 - 备用独立 Worker：`https://eforge-leaderboard.467406476.workers.dev`（默认不用，原因见下）
 
 ---
@@ -29,6 +30,11 @@
 - **为什么不默认用 workers.dev**：`*.workers.dev` 在中国大陆被 DNS 污染（本机解析到
   `2a03:2880:f102:183:face:b00c:0:25de` 等无效地址），对玩家不可达；`*.pages.dev` 可直接访问。
   所以排行榜挂在 Pages 同源 `/api/leaderboard` 下，前端默认不配置 `VITE_LEADERBOARD_URL`。
+- **资源分流（拆分部署，2026-12-25 起）**：Cloudflare Pages 只托管外壳（`index.html` 进度引导页、
+  `sw.js`、`manifest.webmanifest`、`icon.svg`、`version.json`、`/api/*` Functions）；体积大的
+  hashed 资源（`assets/*`，约 11.5 MB）改由 GitHub Pages 仓库 `panxian-AI/Eforge-assets` 提供。
+  游戏内请求仍是同源 `/assets/*`，由 Service Worker 从 GitHub 拉取并写入同源 `CacheStorage`，
+  所以 Worker、动态 import、modulepreload 路径零改动。首次打开会看到资源下载进度界面，第二次访问直接命中缓存。详见 §7。
 
 ### 代码位置
 
@@ -106,8 +112,10 @@
 | --- | --- |
 | Cloudflare 账号 | `9be4532e6bc293169db7048a21b0e92f` |
 | KV 命名空间 `eforge-leaderboard` | `30458c6e013a49eab515aa4e4e23733d`（绑定名 `LEADERBOARD_KV`） |
-| Pages 项目 `eforge` | <https://eforge.pages.dev>（部署 `b362df87`，2026-12-25） |
+| Pages 项目 `eforge` | <https://eforge.pages.dev>（2026-12-25 起为拆分外壳：进度引导 `index.html` + `sw.js` + Functions；旧整包部署 `b362df87`） |
 | Pages Functions | `/api/*` → `worker/leaderboard/index.mjs`（KV 已验证可读） |
+| GitHub 资源仓库 | `panxian-AI/Eforge-assets`（公开）→ <https://panxian-ai.github.io/Eforge-assets/>，`assets/*` + `assets-manifest.json` + `.nojekyll` |
+| 资源源配置 | `VITE_ASSET_SOURCE_URL`（默认 `https://panxian-ai.github.io/Eforge-assets`，构建时注入 `__ASSET_SOURCE__`） |
 | 独立 Worker `eforge-leaderboard` | <https://eforge-leaderboard.467406476.workers.dev>（`/api/*`，备用） |
 | Workers 子域 | `467406476` |
 
@@ -185,3 +193,74 @@ npx wrangler pages dev dist --kv=LEADERBOARD_KV --port 8788
 - **桌面版不显示排行入口**：按 M9 裁剪清单（`EFORGE_DESKTOP_TRIMMED_ENTRIES` 含 `leaderboard`），
   Electron 版保持完全离线单机，`isEforgeDesktopTrimmed()` 为 true 时 HUD 不渲染「排行」按钮、
   面板也不挂载。
+
+---
+
+## 7. 拆分部署：Cloudflare 外壳 + GitHub 资源（2026-12-25）
+
+**动机**：Cloudflare Pages 在中国大陆访问慢，不希望它承担 11.5 MB 的 hashed 资源流量；页面外壳
+（几 KB 的 `index.html` / `sw.js` / 版本文件 / `/api/*`）仍由 Cloudflare Pages 托管，大资源改由
+GitHub Pages 提供。
+
+### 7.1 运行机制
+
+```
+首次打开 https://eforge.pages.dev/
+  → 返回外壳 index.html（内联进度可视化引导页，不含游戏入口 script）
+  → 注册 /sw.js?v=<buildId>&route=root&base=/&src=https://panxian-ai.github.io/Eforge-assets
+  → SW install：只缓存外壳（index.html / manifest / icon / version），不预缓存 assets
+  → SW activate：clients.claim() 后从 <src>/assets-manifest.json 读清单
+  → 并发 6 路从 GitHub 下载缺失的 assets/*（重试 3 次），写入同源 shell 缓存
+      dsp-idle-pwa-v2::shell::root::<buildId>
+  → 每完成一个文件 postMessage(DSP_ASSET_PROGRESS{phase, completed, total, bytes, totalBytes, current})
+  → 页面进度条/文件数/字节/速度/当前文件实时更新；phase=done 后移除引导页、import 入口 JS
+  → 游戏内 /assets/* 请求全部由 SW 命中同源缓存（离线可玩）
+第二次打开：清单与全部资源已在 CacheStorage → SW 不发任何网络请求，直接 done → 秒开
+```
+
+- **路径零改动**：Vite `base` 仍是 `/`，Worker / 动态 import / modulepreload 全部走同源 `/assets/*`，
+  由 SW 代理到 GitHub 并把 `content-type` 重写为 `text/javascript` / `text/css` 等。
+- **Cloudflare SPA 回退陷阱**：`eforge.pages.dev/assets/*` 不存在时会返回 `index.html`（200 text/html），
+  所以远端模式下 SW 对 `assets/` **只认 GitHub 源**，绝不回退同源；`_headers` 也不再给 `/assets/*` 配缓存。
+- **buildId 归一化**：`sw.js` 用 `sanitizeToken` 把 `v` 里的 `+` 等字符换成 `_` 作为缓存名；
+  比对清单 `buildId` 时两边用同一规则归一化（否则 `1.3.19+<hash>` 永远匹配不上）。
+- **二次访问依赖缓存**：清单本身缓存到 `__dsp_asset_manifest__`；`SYNC_ASSET_SOURCE` /
+  `GET_ASSET_PROGRESS` 消息让重启后的 SW 也能立即回放进度。第二次访问仍会经过引导页（同一份 HTML），
+  但 SW 在约百毫秒内回 `done` 并启动游戏；若引导页先于 SW 接管出现 `done`，会等 `controllerchange`
+  再 `import` 入口，避免未受控请求打到 Cloudflare 的 HTML 回退。
+
+### 7.2 构建 / 发布脚本
+
+| 文件 | 作用 |
+| --- | --- |
+| `scripts/build-eforge-split.mjs` | `vite build`（web / stable / base=/）→ 拆成 `dist-shell/`（Cloudflare）与 `dist-assets/`（GitHub）：外壳引导页由 `scripts/eforge-shell-template.html` 渲染，资源目录含 `assets/*` + `assets-manifest.json`（buildId + 每文件字节数）+ `.nojekyll` |
+| `scripts/publish-eforge-assets.mjs` | 用 GitHub Git Data API 把 `dist-assets/` 推到 `panxian-AI/Eforge-assets@main`（按 blob SHA 复用未变文件；空仓库先写 `.nojekyll` 初始化）；令牌取 `GH_PAT` 或 `.tmp-eforge/.gh_token` |
+| `scripts/eforge-shell-template.html` | 首次加载可视化引导页模板（深色主题、进度条、三步状态、速度、当前文件、失败重试、构建号/资源源脚注） |
+| `public/sw.js` | 新增远端资源模式（`src` 参数）、清单解析、并发下载、进度广播、远端 `content-type` 重写；`src` 为空时保持上游全同源行为 |
+| `src/pwa.ts` / `vite.config.ts` / `src/vite-env.d.ts` | `createPwaWorkerUrl` 追加 `src` 参数；`__ASSET_SOURCE__` 由 `VITE_ASSET_SOURCE_URL` 注入（默认空 = 上游行为） |
+| `src/pwaServiceWorker.test.ts` | 新增 5 项远端模式单测（下载与 content-type、buildId 不匹配回退、同源回退规避、缓存清单零网络二次访问、GET_ASSET_PROGRESS 回放） |
+
+```bash
+# 1. 拆分构建（产物在 dist-shell/ 与 dist-assets/，均在 .gitignore 中，不入库）
+node scripts/build-eforge-split.mjs
+
+# 2. 推资源到 GitHub Pages（令牌从 .tmp-eforge/.gh_token 读取）
+node scripts/publish-eforge-assets.mjs
+
+# 3. 部署外壳到 Cloudflare Pages
+CLOUDFLARE_API_KEY=<Global API Key> CLOUDFLARE_EMAIL=<账号邮箱> \
+CLOUDFLARE_ACCOUNT_ID=9be4532e6bc293169db7048a21b0e92f \
+node E:/tools/toolkit/node_modules/wrangler/bin/wrangler.js pages deploy dist-shell \
+  --project-name eforge --branch main --commit-dirty=true
+```
+
+- **发布顺序**：先推 GitHub 资源并等 Pages 生效（`curl -s https://panxian-ai.github.io/Eforge-assets/assets-manifest.json`
+  返回新 `buildId`），再部署 Cloudflare 外壳；否则新外壳的 SW 会按新 buildId 找清单而 404。
+- **GitHub Pages 特性（已实测）**：需要 `.nojekyll`；`assets-manifest.json` 与 `.js` 都带
+  `Access-Control-Allow-Origin: *`，SW 可直接跨源 `fetch`。
+- **本地端到端验证**：`dist-shell` 与 `dist-assets` 分别用 4173 / 4174 两个本地端口起静态服务
+  （资源端口加 CORS、外壳 `/assets/*` 故意返回 HTML 模拟 Cloudflare SPA 回退），用 Edge headless 跑
+  `.tmp-eforge/local-split-test.mjs`：首次 0→100% 进度后进入开始菜单；缓存 194 条（5 壳 + 188 资源 + 清单）；
+  第二次访问资源源命中 0 次（完全走缓存）。
+- **线上验证注意**：沙箱代理对 `*.pages.dev` / `github.io` 偶发 30s+ 超时或限速到几十 KB/s，
+  首次全量下载 11.5 MB 可能需要数分钟；这属于沙箱网络，不是站点逻辑问题。

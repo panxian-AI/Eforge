@@ -1207,3 +1207,51 @@
   关闭引导后按 `J` 重新呼出（`dismissed` → null），再按 `J` 隐藏并保持关闭。
 
 **遗留**：云端直传部署需重新注入 Cloudflare 凭据（本轮凭据已不在新会话环境中），见 `placeholder-list.md` §15。
+
+---
+
+## 界面收尾两处修复（2026-12-25 晚，提交 `d6c60dc`）
+
+- **侧栏「当前任务」区块在 eforge 下隐藏**（`src/components/GamePanels.tsx`）：eforge 入口下点击该区块会进入
+  `CampaignWorkspace`，其 `getItem(reward.itemId).name` 因独占内容包裁掉上游物品而抛 `TypeError`。
+  用 `!isEforgeRules()` 包住 `section.rail-block.campaign-summary-block`。
+- **科研模式节点改用本包研究数据输入口**（`src/components/FactoryNodes.tsx`）：`matrix_research` 节点在 eforge 下
+  输入口取 `getEforgeRules()?.researchItems`（与引擎 `researchAcceptedItemIds()` 同源），未选科技时也显示
+  全部 3 档输入口允许预投料；新增 `src/game/eforge/researchNodeInputs.test.tsx`（2 项，jsdom + mock `@xyflow/react`）。
+- 质量门：`29 passed | 1 skipped (30)` / `213 passed | 2 skipped (215)` + Worker 10/10。
+
+## M9-CDN 拆分部署：Cloudflare 外壳 + GitHub 资源 + 首次加载可视化（2026-12-25 晚）
+
+**需求**：Cloudflare 连接缓慢，不想让它承担大资源流量；站点仍由 Cloudflare 托管，`assets/*` 改从 GitHub 获取；
+首次打开下载资源时要有可视化进度。
+
+- **架构**：Cloudflare Pages 只托管外壳（进度引导 `index.html`、`sw.js`、manifest、icon、version.json、`/api/*`）；
+  新建公开仓库 `panxian-AI/Eforge-assets` 开 GitHub Pages 放 `assets/*`（188 文件，11.46 MB）+ `assets-manifest.json` + `.nojekyll`。
+  游戏内请求仍是同源 `/assets/*`，由 SW 从 GitHub 拉字节写入同源 `CacheStorage`；`base` 保持 `/`，Worker/动态 import 零改动。
+- **`public/sw.js`**：新增 `src` 参数（远端资源模式，空 = 上游全同源行为）、`parseAssetManifest`（buildId 归一化比对）、
+  `syncRemoteAssets`（读缓存清单 → 否则 GitHub 拉取并缓存 `__dsp_asset_manifest__`；并发 6 路、重试 3 次、跳过已缓存；
+  每文件广播 `DSP_ASSET_PROGRESS`）、`remoteAssetContentType`（重写 content-type）、`cacheFirstAsset` 远端模式只认 GitHub 源
+  （规避 Cloudflare `/assets/*` SPA 回退成 HTML）、activate 后 `clients.claim()` 再启动同步（消息触发的同步在 activate 完成前被门控）；
+  `SYNC_ASSET_SOURCE` / `GET_ASSET_PROGRESS` 消息。
+- **`src/pwa.ts` / `vite.config.ts` / `src/vite-env.d.ts`**：`__ASSET_SOURCE__`（默认空）；SW URL 追加 `src`。
+- **`scripts/eforge-shell-template.html`（新）**：首次加载可视化（深色卡片、进度条/百分比、文件数、字节、速度、当前文件、
+  三步 connect/download/launch、失败重试、构建号/资源源）。done 后等 `controllerchange` 再 `import` 入口（避免未受控请求打到 HTML 回退）。
+- **`scripts/build-eforge-split.mjs`（新）**：vite build → `dist-shell/` + `dist-assets/`（清单含 buildId/version/totalBytes/files）。
+- **`scripts/publish-eforge-assets.mjs`（新）**：GitHub Git Data API 推 `Eforge-assets@main`（按 blob SHA 复用、空仓库先写 `.nojekyll`）。
+- **测试**：`src/pwaServiceWorker.test.ts` 新增 5 项远端模式用例（该文件共 21 项）；`check:eforge` 质量门把该文件纳入（`30 passed | 1 skipped (31)` / `234 passed | 2 skipped (236)`，较此前 +5 项远端用例）。
+
+**踩坑与修复**
+- `sanitizeToken` 把 buildId 的 `+` 换成 `_`，与清单原始 `buildId` 不一致导致「资源清单不可用」→ 比对两边同规则归一化。
+- SW 在 install/activate 阶段收到页面的 `SYNC_ASSET_SOURCE` 会提前启动同步 → 增加 `remoteAssetSyncReady` 门控，activate 完成才置 true。
+- 引导页 `done` 时若 SW 尚未接管页面，入口 `import` 会打到 Cloudflare 的 SPA 回退 HTML → 等 `controllerchange`（8s 兜底）。
+- 模板 `downloading` 阶段缺阶段文案（停留在「正在检查本地资源」）、速度用 `syncStartedAt` 被清单读取时间摊薄 → 补文案、改用 `downloadStartedAt`。
+- 第二次访问的进度条记录比预估长（约 14s）是本地存档写者租约（15s TTL）在前一页签关闭后的接管等待，与资源加载无关；缓存命中已确认（资源源请求 0 次）。
+
+**验证**
+- `npm run check:eforge`：`30 passed | 1 skipped (31)` / `234 passed | 2 skipped (236)` + 静态门通过 + Worker 10/10。
+- 本地端到端（Edge headless，双端口模拟，`.tmp-eforge/local-split-test.mjs`）：首次 0→100% 进度（0.8 s 本地）后进入开始菜单；
+  缓存 194 条（5 壳 + 188 资源 + 清单）；第二次访问资源源 0 请求。
+- 线上：`dist-shell` 已部署 `b07f570c` → <https://eforge.pages.dev>（`/sw.js` 含 `remoteAssetSyncReady` 与归一化比对、
+  `/api/health` 正常）；`Eforge-assets` 推送 commit `c35641822f`。线上首次加载在沙箱里能进入下载阶段并真实从 GitHub 拉取
+  （进度已显示 111/188、5.75 MB / 11.5 MB），但沙箱代理把 GitHub 限速到约 26 KB/s + 偶发超时，未能等到 100%（沙箱网络因素）。
+- 构建产物 `dist-shell/`、`dist-assets/` 已加入 `.gitignore`（不入库，按 `site.md` §7.2 重新生成即可）。

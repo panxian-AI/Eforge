@@ -87,6 +87,8 @@ export default defineConfig({
     __BUILD_ID__: JSON.stringify(buildId),
     __APP_PLATFORM__: JSON.stringify(appPlatform),
     __RELEASE_CHANNEL__: JSON.stringify(releaseChannel),
+    // M9-CDN 拆分：hashed 资源（assets/*）的远端源（GitHub Pages）。空 = 全同源。
+    __ASSET_SOURCE__: JSON.stringify((process.env.VITE_ASSET_SOURCE_URL ?? "").trim().replace(/\/+$/, "")),
   },
   build: {
     // The release gate consumes Vite's authoritative static/dynamic module
