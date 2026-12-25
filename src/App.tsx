@@ -14755,11 +14755,38 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
     setAccountState(next);
   }, []);
 
+  // eforge 独占内容包不含上游教程（戴森/时间扭曲/建筑制造中心/云存档章节），
+  // 教程入口一律不打开上游教程页，改为提示。
+  const openTutorialWorkspace = useCallback((sectionId?: string) => {
+    if (isEforgeRules()) {
+      setNotice("集成工造不包含上游教程；玩法说明见主菜单项目介绍与资料库「科研与机制」");
+      return;
+    }
+    setTutorialSectionId(sectionId);
+    setTutorialOpen(true);
+  }, []);
+
   const openCommandWorkspace = useCallback(async (workspace: CommandWorkspace) => {
     // M9：桌面版裁剪银河网络（账户/排行榜/云存档）。
     if (workspace === "galaxy" && isEforgeDesktopTrimmed()) {
       setNotice("单机离线版不包含银河账户与排行榜");
       return;
+    }
+    // eforge 独占内容包已裁剪上游星图/主线任务/戴森规划/银河网络/建筑制造中心：
+    // 这些入口（含深链与命令面板）统一拦截并提示，绝不打开上游工作区页面。
+    if (isEforgeRules()) {
+      const upstreamOnly = {
+        "star-map": "星图与星际工业",
+        campaign: "主线任务中心",
+        dyson: "戴森球规划",
+        galaxy: "银河网络",
+        "construction-center": "建筑制造中心",
+      } as const;
+      const label = (upstreamOnly as Record<string, string | undefined>)[workspace];
+      if (label) {
+        setNotice(`集成工造不包含${label}`);
+        return;
+      }
     }
     if (workspace === "resources" && rejectLegacyFactoryInteractionWhileNative("托盘与手持物")) return;
     closeAllWorkspaces();
@@ -14849,6 +14876,11 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   }, [closeAllWorkspaces, mobileNavigation.openSheet, mobileNavigation.openWorkspace, mobileNavigation.replaceModalWithSheet, mobileNavigation.replaceModalWithWorkspace, nextMobileShell, refreshAuthoritativeUiMirror, rejectLegacyFactoryInteractionWhileNative, requestAuthoritativeStatisticsHistory]);
 
   const openSystemSpaceStation = useCallback((systemId: StarSystemId) => {
+    // eforge 独占内容包不含全星系空间站与上游出口合同体系。
+    if (isEforgeRules()) {
+      setNotice("集成工造不包含全星系空间站");
+      return;
+    }
     closeAllWorkspaces();
     setSystemSpaceStationId(systemId);
     setSystemSpaceStationOpen(true);
@@ -14856,6 +14888,10 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   }, [closeAllWorkspaces]);
 
   const openOrbitalStation = useCallback((initialTab?: StationTab) => {
+    if (isEforgeRules()) {
+      setNotice("集成工造不包含全星系空间站");
+      return;
+    }
     if (gameRef.current.mode === "speedrun") return;
     closeAllWorkspaces();
     setMobilePanel(null);
@@ -22085,6 +22121,10 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
       return;
     }
     if (id === "construction-center") {
+      if (isEforgeRules()) {
+        setNotice("集成工造不包含建筑制造中心");
+        return;
+      }
       if (rejectLegacyFactoryInteractionWhileNative("建筑制造中心")) return;
       closeAllWorkspaces();
       setConstructionCenterOpen(true);
@@ -22094,7 +22134,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
     }
     if (id === "orbital-station") {
       openOrbitalStation();
-      mobileNavigation.openWorkspace(id);
+      if (!isEforgeRules()) mobileNavigation.openWorkspace(id);
       return;
     }
     openCommandWorkspace(id);
@@ -22126,8 +22166,8 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   };
 
   const openMobileGalaxy = (tab: "ranking" | "speedrun" | "cloud" | "account") => {
-    if (isEforgeDesktopTrimmed()) {
-      setNotice("单机离线版不包含银河账户与排行榜");
+    if (isEforgeDesktopTrimmed() || isEforgeRules()) {
+      setNotice("集成工造不包含银河账户与排行榜");
       return;
     }
     setNotice(null);
@@ -23539,7 +23579,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
             <i aria-hidden="true"><b style={{ transform: `scaleX(${canvasDetailProgressSnapshot.ratio})` }} /></i>
             {canvasStackGrouping.groupCount > 0 ? <small>{canvasStackGrouping.groupCount} 组重叠 · {canvasStackGrouping.markerCount} 个标记 · {canvasStackGrouping.hiddenCount} 个隐藏成员</small> : null}
           </div>
-          {!nativePlayerAuthorityOwnsRuntime && game.mode === "normal" && isSpaceStationFeatureEnabled() ? <div className="canvas-global-navigation nodrag nopan">
+          {!nativePlayerAuthorityOwnsRuntime && game.mode === "normal" && isSpaceStationFeatureEnabled() && !isEforgeRules() ? <div className="canvas-global-navigation nodrag nopan">
             <button
               className={`orbital-station-entry${orbitalStationOpen ? " active" : ""}${game.orbitalStation.contractBoard.accepted.some((contract) => contract.status === "claimable") ? " claimable" : ""}`}
               type="button"
@@ -24051,7 +24091,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           onTimeWarpControllerChange={(entityId) => commitGame((current) => setTimeWarpController(current, entityId))}
           onTimeWarpEnabledChange={handleTimeWarpEnabledChange}
           onTimeWarpRequestedMultiplierChange={(multiplier) => commitGame((current) => setTimeWarpRequestedMultiplier(current, multiplier))}
-          onOpenTutorial={(sectionId) => { setTutorialSectionId(sectionId); setTutorialOpen(true); }}
+          onOpenTutorial={openTutorialWorkspace}
           galacticActivityStatus={galacticActivityStatus}
           onSplitterModeChange={(entityId, mode) => commitGame((current) => setSplitterMode(current, entityId, mode))}
           onBeltPriorityChange={(beltId, priority) => commitGame((current) => setBeltPriority(current, beltId, priority))}
@@ -25018,7 +25058,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
             onManualCheckpoint={manualSave}
             onExportV47={downloadSave}
             onAlertSelect={selectNativeOperationsAlert}
-            onOpenTutorial={() => { setTutorialSectionId(undefined); setTutorialOpen(true); }}
+            onOpenTutorial={openTutorialWorkspace}
             onOpenReleaseNotes={onOpenReleaseNotes}
             onClose={() => nextMobileShell ? mobileNavigation.requestBack() : setOperationsOpen(false)}
           />
@@ -25116,7 +25156,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
             onDeleteSnapshots={deleteSnapshots}
             onRunBenchmark={runBenchmark}
             onOpenReleaseNotes={onOpenReleaseNotes}
-            onOpenTutorial={(sectionId) => { setTutorialSectionId(sectionId); setTutorialOpen(true); }}
+            onOpenTutorial={openTutorialWorkspace}
             onValidateMod={validateMod}
             onClearModValidation={clearModValidation}
             onExportModTemplate={downloadModTemplate}

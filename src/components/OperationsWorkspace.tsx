@@ -58,6 +58,7 @@ import { exportTextFile } from "../game/fileExport";
 import { ContentPackAuthor } from "./ContentPackAuthor";
 import { prepareContentPackRemoval } from "../game/contentPackRemoval";
 import { isEforgeDesktopTrimmed } from "../eforge/desktopTrim";
+import { isEforgeRules } from "../game/eforge/flags";
 import { getVanillaSaveConversionPreview } from "../game/vanillaSaveConversion";
 import type { AutomaticPerformanceReport } from "../game/benchmark";
 import { NativeUpdateCard } from "./NativeUpdateCard";
@@ -215,6 +216,15 @@ const TABS: Array<{ id: OperationsTab; label: string; icon: typeof Bell }> = [
   { id: "support", label: "诊断反馈", icon: MessageSquare },
 ];
 
+// eforge 独占内容包裁剪了上游成就、星际物流管理与自定义内容包；这些页签在 eforge 下整页隐藏，
+// 避免点到依赖上游 ITEMS/ACHIEVEMENTS 的面板直接抛错。
+const EFORGE_HIDDEN_OPERATIONS_TABS: readonly OperationsTab[] = ["achievements", "logistics", "packs"];
+
+function visibleOperationsTabs(): typeof TABS {
+  const eforge = isEforgeRules();
+  return TABS.filter((tab) => !eforge || !EFORGE_HIDDEN_OPERATIONS_TABS.includes(tab.id));
+}
+
 const PROJECT_SOURCE_URL = "https://github.com/snowsnow0926/DSPONLINE";
 
 function formatRuntime(seconds: number): string {
@@ -225,6 +235,7 @@ function formatRuntime(seconds: number): string {
 
 function AlertsPanel({ alerts, enabled, onSelect, onOpenTutorial }: { alerts: FactoryAlert[]; enabled: boolean; onSelect: (alert: FactoryAlert) => void; onOpenTutorial: (sectionId?: string) => void }) {
   const criticalCount = alerts.filter((alert) => alert.severity === "critical").length;
+  const showTutorial = !isEforgeRules();
   return (
     <div className="operations-panel operations-alerts">
       <header className="operations-section-header">
@@ -245,7 +256,7 @@ function AlertsPanel({ alerts, enabled, onSelect, onOpenTutorial }: { alerts: Fa
           <CheckCircle2 size={28} />
           <strong>生产网络运行正常</strong>
           <span>当前没有需要处理的设备警报</span>
-          <button type="button" onClick={() => onOpenTutorial("troubleshooting")}><GraduationCap size={14} />查看排障教程</button>
+          {showTutorial ? <button type="button" onClick={() => onOpenTutorial("troubleshooting")}><GraduationCap size={14} />查看排障教程</button> : null}
         </div>
       ) : (
         <div className="alert-list">
@@ -256,7 +267,7 @@ function AlertsPanel({ alerts, enabled, onSelect, onOpenTutorial }: { alerts: Fa
               <em><MapPin size={12} />{alert.location}</em>
             </button>
           ))}
-          <button className="operations-tutorial-link" type="button" onClick={() => onOpenTutorial("troubleshooting")}><GraduationCap size={14} />打开常见故障排查教程</button>
+          {showTutorial ? <button className="operations-tutorial-link" type="button" onClick={() => onOpenTutorial("troubleshooting")}><GraduationCap size={14} />打开常见故障排查教程</button> : null}
         </div>
       )}
     </div>
@@ -888,15 +899,17 @@ function SettingsPanel({ game, report, productionRefreshPreference, productionRe
           {report.recommendedPerformanceMode ? <small className="automatic-performance-recommendation"><Cpu size={12} />当前工厂规模建议开启性能模式。</small> : null}
         </div> : null}
       </section>
-      {!isEforgeDesktopTrimmed() ? <NativeUpdateCard showWebFallback /> : null}
-      <section className="settings-group settings-tutorial-entry" data-settings-category="other">
-        <header><GraduationCap size={14} /><span>零基础教程</span><small>桌面与手机通用</small></header>
-        <button type="button" onClick={onOpenTutorial} aria-label="打开新手教程"><GraduationCap size={15} /><span><strong>打开完整自然语言教程</strong><small>从采集、传送带到物流、戴森和存档</small></span><ChevronRight size={15} /></button>
-      </section>
-      <section className="settings-group settings-release-notes" data-settings-category="other">
-        <header><History size={14} /><span>版本更新记录</span><small>{currentReleaseNotes.date}</small></header>
-        <button type="button" onClick={onOpenReleaseNotes} aria-label="查看版本更新记录"><History size={15} /><span><strong>{currentReleaseNotes.title}</strong><small>{currentReleaseNotes.items.length} 项体验更新</small></span></button>
-      </section>
+      {!isEforgeDesktopTrimmed() && !isEforgeRules() ? <NativeUpdateCard showWebFallback /> : null}
+      {!isEforgeRules() ? <>
+        <section className="settings-group settings-tutorial-entry" data-settings-category="other">
+          <header><GraduationCap size={14} /><span>零基础教程</span><small>桌面与手机通用</small></header>
+          <button type="button" onClick={onOpenTutorial} aria-label="打开新手教程"><GraduationCap size={15} /><span><strong>打开完整自然语言教程</strong><small>从采集、传送带到物流、戴森和存档</small></span><ChevronRight size={15} /></button>
+        </section>
+        <section className="settings-group settings-release-notes" data-settings-category="other">
+          <header><History size={14} /><span>版本更新记录</span><small>{currentReleaseNotes.date}</small></header>
+          <button type="button" onClick={onOpenReleaseNotes} aria-label="查看版本更新记录"><History size={15} /><span><strong>{currentReleaseNotes.title}</strong><small>{currentReleaseNotes.items.length} 项体验更新</small></span></button>
+        </section>
+      </> : null}
       {!isEforgeDesktopTrimmed() ? <section className="settings-group settings-community" data-settings-category="other">
         <header><MessageSquare size={14} /><span>QQ 交流群</span><small>意见、建议与问题反馈</small></header>
         <div><span>群号</span><strong>1076757280</strong></div>
@@ -1470,6 +1483,7 @@ function WindowsNativeCoreBetaSetting(props: Pick<OperationsWorkspaceProps,
 
 export function OperationsWorkspace(props: OperationsWorkspaceProps) {
   if (!props.open) return null;
+  const eforgeRules = isEforgeRules();
   const unlockedCount = props.game.achievements.unlockedIds.length;
   const resolveLocalSaveConflict = () => {
     props.onClose();
@@ -1486,12 +1500,12 @@ export function OperationsWorkspace(props: OperationsWorkspaceProps) {
         </div>
         <div className="operations-summary">
           <span className={props.alertCount > 0 ? "warning" : "positive"}><Bell size={13} />警报 <strong>{props.alertCount}</strong></span>
-          <span><Trophy size={13} />成就 <strong>{unlockedCount}/{ACHIEVEMENTS.length}</strong></span>
+          {!eforgeRules ? <span><Trophy size={13} />成就 <strong>{unlockedCount}/{ACHIEVEMENTS.length}</strong></span> : null}
         </div>
         <button className="operations-close" type="button" onClick={props.onClose} title="关闭运营中心" aria-label="关闭运营中心"><X size={18} /></button>
       </header>
       <nav className="operations-tabs" role="tablist" aria-label="运营中心视图">
-        {(isEforgeDesktopTrimmed() ? TABS.filter((tab) => tab.id !== "packs") : TABS).map((tab) => {
+        {(isEforgeRules() ? visibleOperationsTabs() : (isEforgeDesktopTrimmed() ? TABS.filter((tab) => tab.id !== "packs") : TABS)).map((tab) => {
           const Icon = tab.icon;
           const count = tab.id === "alerts" ? props.alertCount : tab.id === "achievements" ? unlockedCount : null;
           return (
@@ -1503,8 +1517,8 @@ export function OperationsWorkspace(props: OperationsWorkspaceProps) {
       </nav>
       <div className="operations-body">
         {props.tab === "alerts" ? <AlertsPanel alerts={props.alerts} enabled={props.factoryAlertsEnabled} onSelect={props.onAlertSelect} onOpenTutorial={props.onOpenTutorial} /> : null}
-        {props.tab === "achievements" ? <AchievementsPanel game={props.game} /> : null}
-        {props.tab === "logistics" ? <LogisticsManagementPanel game={props.game} {...props.logisticsActions} /> : null}
+        {props.tab === "achievements" && !eforgeRules ? <AchievementsPanel game={props.game} /> : null}
+        {props.tab === "logistics" && !eforgeRules ? <LogisticsManagementPanel game={props.game} {...props.logisticsActions} /> : null}
         {props.tab === "settings" ? <SettingsPanel game={props.game} report={props.performanceReport} productionRefreshPreference={props.productionRefreshPreference} productionRefreshIntervalMs={props.productionRefreshIntervalMs} endgameExtremeMode={props.endgameExtremeMode} connectExpandAll={props.connectExpandAll} fullRealtimeSimulation={props.fullRealtimeSimulation} factoryAlertsEnabled={props.factoryAlertsEnabled} largeSaveAutosaveProtection={props.largeSaveAutosaveProtection} largeSaveAutosavePolicy={props.largeSaveAutosavePolicy} memoryAutoPauseEnabled={props.memoryAutoPauseEnabled} memoryAutoPauseThresholdMiB={props.memoryAutoPauseThresholdMiB} blueprintAllowOverlap={props.blueprintAllowOverlap} canvasDetailPreference={props.canvasDetailPreference} canvasWheelZoom={props.canvasWheelZoom} onCanvasWheelZoomChange={props.onCanvasWheelZoomChange} canvasOverlapPreference={props.canvasOverlapPreference} canvasInteractionDetailPreference={props.canvasInteractionDetailPreference} canvasDetailStage={props.canvasDetailStage} canvasVisibleNodeCount={props.canvasVisibleNodeCount} canvasStackGroupCount={props.canvasStackGroupCount} canvasStackHiddenCount={props.canvasStackHiddenCount} canvasPerformanceFeatures={props.canvasPerformanceFeatures} onEndgameExtremeModeChange={props.onEndgameExtremeModeChange} onConnectExpandAllChange={props.onConnectExpandAllChange} onFullRealtimeSimulationChange={props.onFullRealtimeSimulationChange} onFactoryAlertsEnabledChange={props.onFactoryAlertsEnabledChange} onLargeSaveAutosaveProtectionChange={props.onLargeSaveAutosaveProtectionChange} onMemoryAutoPauseEnabledChange={props.onMemoryAutoPauseEnabledChange} onMemoryAutoPauseThresholdChange={props.onMemoryAutoPauseThresholdChange} allowEditsDuringSave={props.allowEditsDuringSave} onAllowEditsDuringSaveChange={props.onAllowEditsDuringSaveChange} onBlueprintAllowOverlapChange={props.onBlueprintAllowOverlapChange} onCanvasDetailPreferenceChange={props.onCanvasDetailPreferenceChange} onCanvasOverlapPreferenceChange={props.onCanvasOverlapPreferenceChange} onCanvasInteractionDetailPreferenceChange={props.onCanvasInteractionDetailPreferenceChange} onCanvasPerformanceFeatureChange={props.onCanvasPerformanceFeatureChange} lineFindMode={props.lineFindMode} onLineFindModeChange={props.onLineFindModeChange} connectionPointSize={props.connectionPointSize} onConnectionPointSizeChange={props.onConnectionPointSizeChange} connectionHitArea={props.connectionHitArea} onConnectionHitAreaChange={props.onConnectionHitAreaChange} defaultBeltLanes={props.defaultBeltLanes} onDefaultBeltLanesChange={props.onDefaultBeltLanesChange} showRunLog={props.showRunLog} onRunLogChange={props.onRunLogChange} showItemHover={props.showItemHover} onItemHoverChange={props.onItemHoverChange} onProductionRefreshPreferenceChange={props.onProductionRefreshPreferenceChange} onChange={props.onSettingsChange} onRunBenchmark={props.onRunBenchmark} onOpenReleaseNotes={props.onOpenReleaseNotes} onOpenTutorial={props.onOpenTutorial} onResolveLocalSaveConflict={resolveLocalSaveConflict} /> : null}
         {props.tab === "settings" && props.windowsNativeCoreAvailable ? <WindowsNativeCoreBetaSetting {...props} /> : null}
         {props.tab === "settings" ? <WindowsNativePerformancePolicySetting /> : null}

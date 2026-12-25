@@ -23,6 +23,7 @@ import { importWithRecovery, isDynamicImportFailure, reloadLatestBuild, runtimeE
 import { initializeDocumentTheme } from "./game/uiPreferences";
 import { resolveApplicationRoute } from "./game/applicationRoute";
 import { isSpaceStationFeatureEnabled } from "./game/spaceStationFeature";
+import { isEforgeRules } from "./game/eforge/flags";
 
 // Apply the device-only theme before the first React paint. The legacy
 // GameState theme is still read for old saves, but it is no longer the source
@@ -58,7 +59,7 @@ async function mountApplication(): Promise<void> {
   })();
   const applicationReady = applicationRoute.kind === "admin"
     ? importWithRecovery(() => import("./components/AdminDashboard"), "管理后台模块").then(({ AdminDashboard }) => <AdminDashboard />)
-    : applicationRoute.kind === "public-station" && isSpaceStationFeatureEnabled()
+    : applicationRoute.kind === "public-station" && isSpaceStationFeatureEnabled() && !isEforgeRules()
       ? importWithRecovery(() => import("./components/PublicStationPage"), "公开空间站页面").then(({ PublicStationPage }) => <PublicStationPage publicId={applicationRoute.publicId} />)
       : importWithRecovery(() => import("./GameLauncher"), "游戏启动模块").then(({ App }) => <App />);
   // Module loading can overlap the catalog initialization. React must still

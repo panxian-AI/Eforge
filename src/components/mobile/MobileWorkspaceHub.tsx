@@ -42,7 +42,9 @@ export function MobileWorkspaceHub({ hasConstructionCenter, onOpenWorkspace, onO
 }) {
   const [recentIds, setRecentIds] = useState(readRecentWorkspaces);
   // M9：桌面版裁剪银河网络（账户/排行榜/云存档）与内容包入口。
+  // eforge 规则（web + desktop）：隐藏上游全星系空间站、星际物流管理、戴森规划、成就与自定义内容包。
   const desktopTrimmed = isEforgeDesktopTrimmed();
+  const eforgeRules = isEforgeRules();
   const groups = useMemo(() => {
     const production: HubAction[] = [
       { id: "statistics", label: "生产统计", detail: "产量、消耗、效率和电力", icon: <BarChart3 size={21} />, run: () => onOpenStatistics("production") },
@@ -52,17 +54,19 @@ export function MobileWorkspaceHub({ hasConstructionCenter, onOpenWorkspace, onO
       { id: "planning", label: "工业规划", detail: "按目标产量反推设备需求", icon: <Calculator size={21} />, run: () => onOpenStatistics("planning") },
     ];
     const expansion: HubAction[] = [
-      { id: "orbital-station", label: "全星系空间站", detail: "建设、出口合同、装饰与公开档案", icon: <RadioTower size={21} />, run: onOpenOrbitalStation },
-      ...(isEforgeRules() ? [] : [{ id: "star-map", label: "星图与星际工业", detail: "探索、殖民、航线与行星分工", icon: <Telescope size={21} />, run: () => onOpenWorkspace("star-map") }]),
-      { id: "logistics", label: "物流管理", detail: "跨星球编辑物流塔、轨道采集器与量子模式", icon: <Route size={21} />, run: () => onOpenOperations("logistics") },
-      { id: "dyson", label: "戴森规划", detail: "太阳帆、轨道、壳层和发射", icon: <Orbit size={21} />, run: () => onOpenWorkspace("dyson") },
+      ...(eforgeRules ? [] : [{ id: "orbital-station", label: "全星系空间站", detail: "建设、出口合同、装饰与公开档案", icon: <RadioTower size={21} />, run: onOpenOrbitalStation }]),
+      ...(eforgeRules ? [] : [{ id: "star-map", label: "星图与星际工业", detail: "探索、殖民、航线与行星分工", icon: <Telescope size={21} />, run: () => onOpenWorkspace("star-map") }]),
+      ...(eforgeRules ? [] : [{ id: "logistics", label: "物流管理", detail: "跨星球编辑物流塔、轨道采集器与量子模式", icon: <Route size={21} />, run: () => onOpenOperations("logistics") }]),
+      ...(eforgeRules ? [] : [{ id: "dyson", label: "戴森规划", detail: "太阳帆、轨道、壳层和发射", icon: <Orbit size={21} />, run: () => onOpenWorkspace("dyson") }]),
       ...(desktopTrimmed ? [] : [{ id: "galaxy", label: "银河网络", detail: "排行榜、云存档与终局档案", icon: <Globe2 size={21} />, run: () => onOpenGalaxy("ranking") }]),
     ];
     const tools: HubAction[] = [
-      ...(isEforgeRules() ? [] : [{ id: "campaign", label: "主线任务", detail: "章节目标、奖励与卡点定位", icon: <Flag size={21} />, run: () => onOpenWorkspace("campaign") }]),
+      ...(eforgeRules ? [] : [{ id: "campaign", label: "主线任务", detail: "章节目标、奖励与卡点定位", icon: <Flag size={21} />, run: () => onOpenWorkspace("campaign") }]),
       { id: "blueprints", label: "蓝图库", detail: "保存、导入与部署生产布局", icon: <Layers3 size={21} />, run: () => onOpenWorkspace("blueprints") },
-      { id: "construction-center", label: "建筑制造中心", detail: hasConstructionCenter ? "自动补足施工库存" : "需要先建造并放置建筑制造中心", icon: <Boxes size={21} />, run: () => onOpenWorkspace("construction-center"), disabled: !hasConstructionCenter },
-      { id: "alerts", label: "警报与成就", detail: "停机原因、里程碑与定位", icon: <TriangleAlert size={21} />, run: () => onOpenOperations("alerts") },
+      ...(eforgeRules ? [] : [{ id: "construction-center", label: "建筑制造中心", detail: hasConstructionCenter ? "自动补足施工库存" : "需要先建造并放置建筑制造中心", icon: <Boxes size={21} />, run: () => onOpenWorkspace("construction-center"), disabled: !hasConstructionCenter }]),
+      eforgeRules
+        ? { id: "alerts", label: "警报", detail: "停机原因与定位", icon: <TriangleAlert size={21} />, run: () => onOpenOperations("alerts") }
+        : { id: "alerts", label: "警报与成就", detail: "停机原因、里程碑与定位", icon: <TriangleAlert size={21} />, run: () => onOpenOperations("alerts") },
       { id: "command", label: "命令面板", detail: "搜索设备、物品和快速动作", icon: <Command size={21} />, run: onOpenCommandPalette },
     ];
     const system: HubAction[] = [
@@ -73,7 +77,7 @@ export function MobileWorkspaceHub({ hasConstructionCenter, onOpenWorkspace, onO
       ]),
       { id: "settings", label: "游戏设置", detail: "字号、性能、动效和自动保存", icon: <Settings size={21} />, run: () => onOpenOperations("settings") },
       { id: "performance", label: "性能监控", detail: "FPS、Worker、内存与卡顿归因", icon: <Activity size={21} />, run: () => onOpenOperations("performance") },
-      ...(desktopTrimmed ? [] : [{ id: "packs", label: "内容包", detail: "注册、依赖、启停与版本", icon: <PackageCheck size={21} />, run: () => onOpenOperations("packs") }]),
+      ...(desktopTrimmed || eforgeRules ? [] : [{ id: "packs", label: "内容包", detail: "注册、依赖、启停与版本", icon: <PackageCheck size={21} />, run: () => onOpenOperations("packs") }]),
       { id: "support", label: "诊断与反馈", detail: "运行状态、问题反馈和数据说明", icon: <ShieldCheck size={21} />, run: () => onOpenOperations("support") },
       { id: "legacy-ui", label: "切换经典手机界面", detail: "立即回到原有手机布局，偏好会保留", icon: <Smartphone size={21} />, run: onSwitchLegacy },
       { id: "return-menu", label: "保存并返回主菜单", detail: "保存当前工厂后离开游戏", icon: <LogOut size={21} />, run: onRequestExit, danger: true },
@@ -83,8 +87,8 @@ export function MobileWorkspaceHub({ hasConstructionCenter, onOpenWorkspace, onO
       { id: "expansion", label: "扩张", icon: <RadioTower size={17} />, actions: expansion },
       { id: "tools", label: "工具", icon: <Route size={17} />, actions: tools },
       { id: "system", label: "系统", icon: <Settings size={17} />, actions: system },
-    ];
-  }, [hasConstructionCenter, onOpenCommandPalette, onOpenGalaxy, onOpenOperations, onOpenOrbitalStation, onOpenStatistics, onOpenWorkspace, onRequestExit, onSwitchLegacy]);
+    ].filter((group) => group.actions.length > 0);
+  }, [desktopTrimmed, eforgeRules, hasConstructionCenter, onOpenCommandPalette, onOpenGalaxy, onOpenOperations, onOpenOrbitalStation, onOpenStatistics, onOpenWorkspace, onRequestExit, onSwitchLegacy]);
   const allActions = groups.flatMap((group) => group.actions);
   const recentActions = recentIds.flatMap((id) => allActions.find((action) => action.id === id) ?? []);
   const runAction = (action: HubAction) => {

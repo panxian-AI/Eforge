@@ -28,6 +28,7 @@ import {
   type ProductionTrendPoint,
 } from "../game/productionStatistics";
 import { ExactValue } from "./ExactValue";
+import { isEforgeRules } from "../game/eforge/flags";
 import { useAppLocale } from "../i18n/locale";
 import { StableTextInput, clearStableTextDraft } from "./CompositionSafeInput";
 import { WorkspaceFrame } from "./WorkspaceFrame";
@@ -271,13 +272,14 @@ function NetworkOverview({ game, onFocusBeltNetwork, onBulkBeltUpgrade, onBulkBe
 export function StatisticsWorkspace({ open, game, productionHistory, onClose, onCreatePlan, onUpdatePlan, onSetPlanRecipe, onRemovePlan, onSelectInfiniteResearch, onInfiniteResearchAutomation, onGalacticDispatchAutomation, onGalacticDispatchThrottle, onGalacticExporterPausedChange, onGalacticExportEnabled, onGalacticExportPriority, onDispatchGalacticExport, onFocusEntity, onFocusBeltNetwork, onBulkRecipeChange, onBulkStationSlotApply, onBulkBeltUpgrade, onBulkBeltRoute, onBulkBeltConfiguration, onBulkBeltRemove, onBeltHeatmapChange, onAddCanvasBookmark, onRenameCanvasBookmark, onOpenCanvasBookmark, onRemoveCanvasBookmark, focusTab, mobile = false, galacticActivityStatus, contentPackRuntimeSnapshot }: StatisticsWorkspaceProps) {
   const { isEnglish } = useAppLocale();
   const [tab, setTab] = useState<StatisticsTab>("production");
+  const eforgeRules = isEforgeRules();
   const [filter, setFilter] = useState<ItemFilter>("all");
   const [sort, setSort] = useState<ItemSort>({ key: "catalog", direction: "asc" });
   const [productionWindowId, setProductionWindowId] = useState<ProductionStatisticsWindow>("minute");
   const [trendItemId, setTrendItemId] = useState<ItemId | null>(null);
   const [query, setQuery] = useState("");
   const [planetScope, setPlanetScope] = useState<PlanetId | "all">("all");
-  const [planItemId, setPlanItemId] = useState<ItemId>("electromagnetic_matrix");
+  const [planItemId, setPlanItemId] = useState<ItemId>(() => (ITEMS["electromagnetic_matrix"] ? "electromagnetic_matrix" : (Object.keys(ITEMS)[0] as ItemId)));
   const [planTarget, setPlanTarget] = useState(60);
   const [planPlanetId, setPlanPlanetId] = useState<PlanetId | "all">("all");
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
@@ -456,8 +458,12 @@ export function StatisticsWorkspace({ open, game, productionHistory, onClose, on
   const latestEfficiency = efficiencyHistory.at(-1);
 
   useEffect(() => {
-    if (open && focusTab) setTab(focusTab);
-  }, [focusTab, open]);
+    if (open && focusTab) {
+      // eforge 不含银河终局工业：外部深链聚焦 galaxy 时回落到生产页。
+      if (eforgeRules && focusTab === "galaxy") setTab("production");
+      else setTab(focusTab);
+    }
+  }, [eforgeRules, focusTab, open]);
 
   if (!open) return null;
   const activeStatisticsPlanet = getPlanet(game.activePlanetId);
@@ -490,7 +496,7 @@ export function StatisticsWorkspace({ open, game, productionHistory, onClose, on
         <button type="button" role="tab" aria-selected={tab === "planning"} className={tab === "planning" ? "active" : ""} onClick={() => setTab("planning")}><Calculator size={15} />规划 <strong>{game.productionPlans.length}</strong></button>
         <button type="button" role="tab" aria-selected={tab === "power"} className={tab === "power" ? "active" : ""} onClick={() => setTab("power")}><Zap size={15} />电力</button>
         <button type="button" role="tab" aria-selected={tab === "issues"} className={tab === "issues" ? "active" : ""} onClick={() => setTab("issues")}><AlertTriangle size={15} />瓶颈 <strong>{statistics.issues.length}</strong></button>
-        <button type="button" role="tab" aria-selected={tab === "galaxy"} className={tab === "galaxy" ? "active" : ""} onClick={() => setTab("galaxy")}><Orbit size={15} />银河 {galactic ? <strong title={formatQuantityExact(galactic.galacticScore)}>{formatQuantityCompact(galactic.galacticScore)}</strong> : null}</button>
+        {!eforgeRules ? <button type="button" role="tab" aria-selected={tab === "galaxy"} className={tab === "galaxy" ? "active" : ""} onClick={() => setTab("galaxy")}><Orbit size={15} />银河 {galactic ? <strong title={formatQuantityExact(galactic.galacticScore)}>{formatQuantityCompact(galactic.galacticScore)}</strong> : null}</button> : null}
       </nav>
 
       {tab === "management" ? <ProductionManagement
@@ -666,20 +672,24 @@ export function StatisticsWorkspace({ open, game, productionHistory, onClose, on
             <div><span>风力容量</span><strong><PowerValue valueKw={game.metrics.windGenerationKw} /></strong></div>
             <div><span>太阳能容量</span><strong><PowerValue valueKw={game.metrics.solarGenerationKw} /></strong></div>
             <div><span>地热容量</span><strong><PowerValue valueKw={game.metrics.geothermalGenerationKw} /></strong></div>
-            <div><span>射线电力</span><strong><PowerValue valueKw={game.metrics.rayGenerationKw} /></strong></div>
-            <div><span>火电出力</span><strong><PowerValue valueKw={game.metrics.thermalGenerationKw} /></strong></div>
-            <div><span>聚变出力</span><strong><PowerValue valueKw={game.metrics.fusionGenerationKw} /></strong></div>
-            <div><span>人造恒星</span><strong><PowerValue valueKw={game.metrics.artificialStarGenerationKw} /></strong></div>
+            {!eforgeRules ? <>
+              <div><span>射线电力</span><strong><PowerValue valueKw={game.metrics.rayGenerationKw} /></strong></div>
+              <div><span>火电出力</span><strong><PowerValue valueKw={game.metrics.thermalGenerationKw} /></strong></div>
+              <div><span>聚变出力</span><strong><PowerValue valueKw={game.metrics.fusionGenerationKw} /></strong></div>
+              <div><span>人造恒星</span><strong><PowerValue valueKw={game.metrics.artificialStarGenerationKw} /></strong></div>
+            </> : <div><span>火电出力</span><strong><PowerValue valueKw={game.metrics.thermalGenerationKw} /></strong></div>}
             <div><span>供电效率</span><strong>{Math.round(game.metrics.powerFactor * 100)}%</strong></div>
             <div><span>燃料续航</span><strong>{reserveTime(game.metrics.fuelReserveSeconds)}</strong></div>
             <div><span>储能水平</span><strong>{game.metrics.storedEnergyMj.toFixed(1)} / {game.metrics.storageCapacityMj.toFixed(0)} MJ</strong></div>
             <div><span>储能充电</span><strong><PowerValue valueKw={game.metrics.storageChargeKw} /></strong></div>
             <div><span>储能放电</span><strong><PowerValue valueKw={game.metrics.storageDischargeKw} /></strong></div>
-            <div><span>在轨太阳帆</span><strong><QuantityValue value={game.dysonSwarm.sailsInOrbit} /></strong></div>
-            <div><span>戴森云功率</span><strong><PowerValue valueKw={game.dysonSwarm.generationKw} /></strong></div>
-            <div><span>永久结构点</span><strong><QuantityValue value={game.dysonSphere.structurePoints} /></strong></div>
-            <div><span>壳面太阳帆</span><strong><QuantityValue value={game.dysonSphere.shellSails} /></strong></div>
-            <div><span>戴森球功率</span><strong><PowerValue valueKw={game.dysonSphere.generationKw} /></strong></div>
+            {!eforgeRules ? <>
+              <div><span>在轨太阳帆</span><strong><QuantityValue value={game.dysonSwarm.sailsInOrbit} /></strong></div>
+              <div><span>戴森云功率</span><strong><PowerValue valueKw={game.dysonSwarm.generationKw} /></strong></div>
+              <div><span>永久结构点</span><strong><QuantityValue value={game.dysonSphere.structurePoints} /></strong></div>
+              <div><span>壳面太阳帆</span><strong><QuantityValue value={game.dysonSphere.shellSails} /></strong></div>
+              <div><span>戴森球功率</span><strong><PowerValue valueKw={game.dysonSphere.generationKw} /></strong></div>
+            </> : null}
           </div>
           <div className="grid-load"><i><b style={{ width: `${generationUtilization}%` }} /></i><span>容量利用率</span><strong>{Math.round(generationUtilization)}%</strong></div>
           <section className="power-grid-ledger">

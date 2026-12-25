@@ -98,17 +98,17 @@ function OpenCommandPalette({
     const eforgeRules = isEforgeRules();
     const workspaceCommands: PaletteCommand[] = [
       ...(eforgeRules ? [] : [workspace("star-map", "打开星图与星际工业", "探索、航线和行星角色", <Telescope size={16} />, "star-map")]),
-      ...(isEforgeDesktopTrimmed()
+      ...(isEforgeDesktopTrimmed() || eforgeRules
         ? []
         : [workspace("galaxy", "打开银河网络", "账户、累计发电与白矩阵排行榜", <Globe2 size={16} />, "galaxy")]),
       workspace("statistics", "打开生产统计", "网络、吞吐和工业规划", <BarChart3 size={16} />, "statistics"),
-      workspace("recipes", "打开生产资料库", "物品、建筑、物流、能源、星球、戴森与科研", <BookOpen size={16} />, "recipes"),
+      workspace("recipes", "打开生产资料库", eforgeRules ? "物品、建筑、物流、能源与科研" : "物品、建筑、物流、能源、星球、戴森与科研", <BookOpen size={16} />, "recipes"),
       workspace("technology", "打开科技树", "科研队列和解锁路径", <FlaskConical size={16} />, "technology"),
       workspace("operations", "打开运营中心", "警报、设置和存档", <Gauge size={16} />, "operations"),
       ...(eforgeRules ? [] : [workspace("campaign", "打开主线任务", "查看章节目标和奖励", <Flag size={16} />, "campaign")]),
       workspace("blueprints", "打开蓝图库", "部署和管理生产蓝图", <Factory size={16} />, "blueprints"),
-      workspace("construction-center", "打开建筑制造中心", "原生自动补足与量子仓库直供", <Factory size={16} />, "construction-center"),
-      workspace("dyson", "打开戴森规划", "轨道、壳层和发射", <Map size={16} />, "dyson"),
+      ...(eforgeRules ? [] : [workspace("construction-center", "打开建筑制造中心", "原生自动补足与量子仓库直供", <Factory size={16} />, "construction-center")]),
+      ...(eforgeRules ? [] : [workspace("dyson", "打开戴森规划", "轨道、壳层和发射", <Map size={16} />, "dyson")]),
       workspace("inspector", "打开设备检查器", "查看当前选中设备", <Wrench size={16} />, "inspector"),
       workspace("resources", "打开物资托盘", "库存与跨星球物资", <PackageOpen size={16} />, "resources"),
     ];

@@ -54,6 +54,7 @@ import type {
 } from "../game/types";
 import { ItemGlyph } from "./ItemReference";
 import { StableTextInput } from "./CompositionSafeInput";
+import { isEforgeRules } from "../game/eforge/flags";
 import "../styles/codex.css";
 
 export type CodexSection = "items" | "buildings" | "logistics" | "energy" | "planets" | "dyson" | "research";
@@ -67,6 +68,14 @@ export const CODEX_SECTION_LABELS: Record<CodexSection, string> = {
   dyson: "戴森工程",
   research: "科研与机制",
 };
+
+// eforge 独占内容包不含戴森工程与上游星球档案：这两个分类在 eforge 下整页隐藏，
+// 避免 getBuilding(undefined)/getItem(undefined).name 这类空值崩溃。
+const EFORGE_HIDDEN_CODEX_SECTIONS: readonly CodexSection[] = ["planets", "dyson"];
+
+export function visibleCodexSections(eforge = false): CodexSection[] {
+  return (Object.keys(CODEX_SECTION_LABELS) as CodexSection[]).filter((section) => !eforge || !EFORGE_HIDDEN_CODEX_SECTIONS.includes(section));
+}
 
 const BUILDING_KIND_LABELS: Record<BuildingDefinition["kind"], string> = {
   machine: "生产设备",
@@ -180,17 +189,33 @@ function EnergySection({ readModel, onSelectBuilding, onSelectItem }: { readMode
 }
 
 function PlanetSection({ readModel, selectedId, detailOnly, onSelect, onSelectItem }: { readModel: RecipeWorkspaceReadModel; selectedId: PlanetId; detailOnly: boolean; onSelect: (planetId: PlanetId) => void; onSelectItem: (itemId: ItemId) => void }) {
+  // eforge 只有基地槽位，没有上游行星殖民与资源档案。
+  if (isEforgeRules()) {
+    return <div className="codex-overview"><div className="codex-empty-state"><Orbit size={24} /><strong>集成工造不包含星球殖民</strong><span>基地槽位见基地切换面板；区域资源在区域图上直接采集。</span></div></div>;
+  }
   const planet = getPlanet(selectedId);
   const profile = readModel.planetProfiles[selectedId];
   const system = getStarSystem(planet.systemId);
-  return <div className={`codex-master-detail${detailOnly ? " codex-master-detail--detail" : ""}`}>{!detailOnly ? <aside className="codex-index"><small>{PLANET_LIST.length} 颗确定性行星</small><div>{PLANET_LIST.map((candidate) => { const candidateProfile = readModel.planetProfiles[candidate.id]; return <button className={candidate.id === selectedId ? "active" : ""} type="button" key={candidate.id} onClick={() => onSelect(candidate.id)}><i style={{ color: candidate.color }}><Orbit size={17} /></i><span><strong>{candidate.name}</strong><small>{candidateProfile.climateName} · {getStarSystem(candidate.systemId).name}</small></span></button>; })}</div></aside> : null}<article className="codex-detail"><header className="codex-detail-heading"><i style={{ color: planet.color }}><Orbit size={22} /></i><span><small>{system.name} · {profile.starTypeName}</small><strong>{planet.name}</strong><p>{planet.environment}</p></span><b>{profile.tidalLocked ? "潮汐锁定" : planet.kind === "gas-giant" ? "气态巨星" : "类地行星"}</b></header><dl className="codex-metrics"><div><dt>海洋</dt><dd>{OCEAN_LABELS[profile.oceanType]}</dd></div><div><dt>矿储倍率</dt><dd>{Math.round(profile.reserveScale * 100)}%</dd></div><div><dt>采矿倍率</dt><dd>{Math.round(profile.miningMultiplier * 100)}%</dd></div><div><dt>风力倍率</dt><dd>{Math.round(profile.windMultiplier * 100)}%</dd></div><div><dt>太阳能倍率</dt><dd>{Math.round(profile.solarPowerMultiplier * 100)}%</dd></div><div><dt>地热倍率</dt><dd>{Math.round(profile.geothermalMultiplier * 100)}%</dd></div></dl><section className="codex-section-block"><header><MapPin size={16} /><strong>资源目录</strong></header><div className="codex-link-grid">{profile.resourceIds.map((itemId) => <ItemButton key={itemId} itemId={itemId} onSelect={onSelectItem} />)}{Object.keys(profile.orbitalYields).map((itemId) => <ItemButton key={itemId} itemId={itemId as ItemId} suffix={`${profile.orbitalYields[itemId as ItemId]?.toFixed(2)}/s`} onSelect={onSelectItem} />)}</div></section><section className="codex-section-block"><header><Box size={16} /><strong>殖民成本</strong></header><div className="codex-link-grid">{profile.colonyCost.length ? profile.colonyCost.map((cost) => <ItemButton key={cost.itemId} itemId={cost.itemId} suffix={`×${cost.amount}`} onSelect={onSelectItem} />) : <span>无额外殖民成本</span>}</div></section></article></div>;
+  // eforge 的星球档案来自上游模板，resourceIds/orbitalYields/colonyCost 里是上游物品 id；
+  // 只渲染当前内容表里仍存在的条目，避免 ItemButton 里 getItem(...).name 抛错。
+  const knownResourceIds = profile.resourceIds.filter((itemId) => Boolean(getItem(itemId)));
+  const knownOrbitalIds = (Object.keys(profile.orbitalYields) as ItemId[]).filter((itemId) => Boolean(getItem(itemId)));
+  const knownColonyCost = profile.colonyCost.filter((cost) => Boolean(getItem(cost.itemId)));
+  return <div className={`codex-master-detail${detailOnly ? " codex-master-detail--detail" : ""}`}>{!detailOnly ? <aside className="codex-index"><small>{PLANET_LIST.length} 颗确定性行星</small><div>{PLANET_LIST.map((candidate) => { const candidateProfile = readModel.planetProfiles[candidate.id]; return <button className={candidate.id === selectedId ? "active" : ""} type="button" key={candidate.id} onClick={() => onSelect(candidate.id)}><i style={{ color: candidate.color }}><Orbit size={17} /></i><span><strong>{candidate.name}</strong><small>{candidateProfile.climateName} · {getStarSystem(candidate.systemId).name}</small></span></button>; })}</div></aside> : null}<article className="codex-detail"><header className="codex-detail-heading"><i style={{ color: planet.color }}><Orbit size={22} /></i><span><small>{system.name} · {profile.starTypeName}</small><strong>{planet.name}</strong><p>{planet.environment}</p></span><b>{profile.tidalLocked ? "潮汐锁定" : planet.kind === "gas-giant" ? "气态巨星" : "类地行星"}</b></header><dl className="codex-metrics"><div><dt>海洋</dt><dd>{OCEAN_LABELS[profile.oceanType]}</dd></div><div><dt>矿储倍率</dt><dd>{Math.round(profile.reserveScale * 100)}%</dd></div><div><dt>采矿倍率</dt><dd>{Math.round(profile.miningMultiplier * 100)}%</dd></div><div><dt>风力倍率</dt><dd>{Math.round(profile.windMultiplier * 100)}%</dd></div><div><dt>太阳能倍率</dt><dd>{Math.round(profile.solarPowerMultiplier * 100)}%</dd></div><div><dt>地热倍率</dt><dd>{Math.round(profile.geothermalMultiplier * 100)}%</dd></div></dl><section className="codex-section-block"><header><MapPin size={16} /><strong>资源目录</strong></header><div className="codex-link-grid">{knownResourceIds.map((itemId) => <ItemButton key={itemId} itemId={itemId} onSelect={onSelectItem} />)}{knownOrbitalIds.map((itemId) => <ItemButton key={itemId} itemId={itemId} suffix={`${profile.orbitalYields[itemId]?.toFixed(2)}/s`} onSelect={onSelectItem} />)}</div></section><section className="codex-section-block"><header><Box size={16} /><strong>殖民成本</strong></header><div className="codex-link-grid">{knownColonyCost.length ? knownColonyCost.map((cost) => <ItemButton key={cost.itemId} itemId={cost.itemId} suffix={`×${cost.amount}`} onSelect={onSelectItem} />) : <span>无额外殖民成本</span>}</div></section></article></div>;
 }
 
 function DysonSection({ readModel, onSelectBuilding, onSelectItem }: { readModel: RecipeWorkspaceReadModel; onSelectBuilding: (buildingId: BuildingId) => void; onSelectItem: (itemId: ItemId) => void }) {
+  // eforge 独占内容包不含戴森体系：整页只给说明，不渲染上游戴森读数、建筑与物资。
+  if (isEforgeRules()) {
+    return <div className="codex-overview"><div className="codex-empty-state"><Sparkles size={24} /><strong>集成工造不包含戴森工程</strong><span>当前内容包没有太阳帆、轨道接收站与壳层建设；电力来自本地电网与热能池。</span></div></div>;
+  }
   const snapshot = readModel.dyson;
   const systemId = snapshot.systemId;
-  const buildings = DYSON_BUILDING_IDS.map(getBuilding);
-  return <div className="codex-overview"><section className="codex-live-summary"><div><Sparkles size={18} /><span>在轨太阳帆<strong>{snapshot.orbitSails.toLocaleString("zh-CN")}</strong></span></div><div><Factory size={18} /><span>永久结构<strong>{snapshot.completedStructurePoints.toLocaleString("zh-CN")}</strong></span></div><div><Zap size={18} /><span>预计发电<strong><PowerValue valueKw={snapshot.projectedGenerationKw} /></strong></span></div></section><section className="codex-section-block"><header><Sparkles size={17} /><strong>本系戴森参数</strong><small>{getStarSystem(systemId).name}</small></header><dl className="codex-metrics"><div><dt>轨道数量</dt><dd>{snapshot.orbitCount}</dd></div><div><dt>太阳帆发射</dt><dd>{snapshot.sailLaunchesPerMinute.toFixed(1)}/min</dd></div><div><dt>火箭发射</dt><dd>{snapshot.rocketLaunchesPerMinute.toFixed(1)}/min</dd></div><div><dt>射线接收</dt><dd><PowerValue valueKw={snapshot.receiverLoadKw} /></dd></div><div><dt>临界光子</dt><dd>{snapshot.criticalPhotonPerMinute.toFixed(1)}/min</dd></div><div><dt>壳面太阳帆</dt><dd>{snapshot.shellSails.toLocaleString("zh-CN")}/{snapshot.shellCapacity.toLocaleString("zh-CN")}</dd></div></dl></section><section className="codex-section-block"><header><Factory size={17} /><strong>工程设施</strong></header><div className="codex-card-grid">{buildings.map((building) => <button type="button" key={building.id} onClick={() => onSelectBuilding(building.id)}><Factory size={18} /><span><strong>{building.name}</strong><small>{building.description}</small></span></button>)}</div></section><section className="codex-section-block"><header><Box size={17} /><strong>工程物资</strong></header><div className="codex-link-grid">{(["solar_sail", "small_carrier_rocket", "critical_photon", "antimatter"] as ItemId[]).map((itemId) => <ItemButton key={itemId} itemId={itemId} onSelect={onSelectItem} />)}</div></section></div>;
+  // eforge 独占内容包已裁剪戴森建筑与工程物资：只渲染当前内容表仍存在的条目，
+  // 否则 getBuilding 返回 undefined 后读 building.id/building.name 会直接抛错。
+  const buildings = DYSON_BUILDING_IDS.map(getBuilding).filter((building): building is BuildingDefinition => Boolean(building));
+  const dysonItems = (["solar_sail", "small_carrier_rocket", "critical_photon", "antimatter"] as ItemId[]).filter((itemId) => Boolean(getItem(itemId)));
+  return <div className="codex-overview"><section className="codex-live-summary"><div><Sparkles size={18} /><span>在轨太阳帆<strong>{snapshot.orbitSails.toLocaleString("zh-CN")}</strong></span></div><div><Factory size={18} /><span>永久结构<strong>{snapshot.completedStructurePoints.toLocaleString("zh-CN")}</strong></span></div><div><Zap size={18} /><span>预计发电<strong><PowerValue valueKw={snapshot.projectedGenerationKw} /></strong></span></div></section><section className="codex-section-block"><header><Sparkles size={17} /><strong>本系戴森参数</strong><small>{getStarSystem(systemId).name}</small></header><dl className="codex-metrics"><div><dt>轨道数量</dt><dd>{snapshot.orbitCount}</dd></div><div><dt>太阳帆发射</dt><dd>{snapshot.sailLaunchesPerMinute.toFixed(1)}/min</dd></div><div><dt>火箭发射</dt><dd>{snapshot.rocketLaunchesPerMinute.toFixed(1)}/min</dd></div><div><dt>射线接收</dt><dd><PowerValue valueKw={snapshot.receiverLoadKw} /></dd></div><div><dt>临界光子</dt><dd>{snapshot.criticalPhotonPerMinute.toFixed(1)}/min</dd></div><div><dt>壳面太阳帆</dt><dd>{snapshot.shellSails.toLocaleString("zh-CN")}/{snapshot.shellCapacity.toLocaleString("zh-CN")}</dd></div></dl></section><section className="codex-section-block"><header><Factory size={17} /><strong>工程设施</strong></header>{buildings.length ? <div className="codex-card-grid">{buildings.map((building) => <button type="button" key={building.id} onClick={() => onSelectBuilding(building.id)}><Factory size={18} /><span><strong>{building.name}</strong><small>{building.description}</small></span></button>)}</div> : <p className="codex-empty">当前内容包不包含戴森工程设施。</p>}</section><section className="codex-section-block"><header><Box size={17} /><strong>工程物资</strong></header>{dysonItems.length ? <div className="codex-link-grid">{dysonItems.map((itemId) => <ItemButton key={itemId} itemId={itemId} onSelect={onSelectItem} />)}</div> : <p className="codex-empty">当前内容包不包含戴森工程物资。</p>}</section></div>;
 }
 
 function ResearchSection({ readModel, selectedId, detailOnly, onSelect, onSelectItem }: { readModel: RecipeWorkspaceReadModel; selectedId: TechId; detailOnly: boolean; onSelect: (techId: TechId) => void; onSelectItem: (itemId: ItemId) => void }) {

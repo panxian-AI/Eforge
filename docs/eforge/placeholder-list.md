@@ -341,3 +341,23 @@
 - `recipePolicies` 现在由 `manifest.ts` 为「带 `family` 且未手写白名单」的 Eforge 机器自动生成自身配方清单（精炼炉/粉碎机/天有洪炉/研发站/各 assembler 与 chemical 设备），修复与 `buildingSupportsRecipe` family 回退叠加导致的配方互串；手写白名单（`ef_huntian`、`ef_purifier`、`ef_reactor`/`ef_reactor_lg` 表 10、`ef_conv_sg`/`ef_gas_reactor`/`ef_waste`/`ef_balance`/`ef_magic1`/`ef_magic2`）不变。
 - `getAutoRecipeForInput` 在 `recipeId === "matrix_research"` 时不再自动切配方；研发站接研究数据保持研究模式。
 - 新增审计单测 `src/game/eforge/machineRecipes.test.ts`：同 family 多台机器必须各有 `recipePolicies`，后续新增机器若漏配会在测试中直接失败。
+
+## 18. 上游残留裁剪（2026-12-26 上午）
+
+全量排查后统一按 `isEforgeRules()`（不再只用 `isEforgeDesktopTrimmed()`）在 UI 层裁剪，web 与桌面同口径。详见 `PROGRESS.md` 同名章节。
+
+**改成「说明性空状态」而不是继续渲染上游数据**
+- 资料库「戴森工程」「星球与资源」：eforge 下整页隐藏（`visibleCodexSections`），深链落到该页时回落「物品与配方」；`DysonSection`/`PlanetSection` 首行为 `isEforgeRules()` 早退空状态，即使被强行渲染也不会读上游建筑/物品档案。
+- 运营中心「成就」「物流管理」「内容包」：eforge 下整页签隐藏（`EFORGE_HIDDEN_OPERATIONS_TABS`）。
+
+**入口一律 early-return + 提示，不打开上游工作区**
+- `openCommandWorkspace`：`star-map` / `campaign` / `dyson` / `galaxy` / `construction-center` → `setNotice("集成工造不包含…")`。
+- `openOrbitalStation` / `openSystemSpaceStation` / `openMobileWorkspace("orbital-station"|"construction-center")` / `openMobileGalaxy` 同口径。
+- `openTutorialWorkspace`（新）收口三处教程入口；`GameLauncher.openReleaseNotes` 与 `main.tsx` 的 `public-station` 路由同步拦截。
+
+**保留的 eforge 自有内容不受影响**：`EforgeHud`、`LeaderboardPanel`（web）、简报/前哨/基地切换/区域图/研究节点、蓝图、资料库「物品/建筑/物流/能源/科研」、统计各页（除银河）、电力页本地读数。
+
+**已知取舍（非缺陷）**
+- 顶栏矩阵读数在 eforge 下改为「研究数据（基础 / 进阶 / 精密）」，用的是 `totalProduced["ef_research_data_*"]` 索引访问（`ItemId` 联合类型未列 eforge id，需 `as ItemId` 断言）。
+- 统计「规划」页 `planItemId` 初始值改为「当前内容表兜底」，不再硬编码 `electromagnetic_matrix`。
+- 移动端 hub「警报」在 eforge 下文案改为「警报」（成就页签已隐藏，避免承诺不存在的成就条目）。

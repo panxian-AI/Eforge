@@ -1287,3 +1287,39 @@
 - `node scripts/publish-eforge-assets.mjs` → `panxian-AI/Eforge-assets@main` commit `01aedc47e3`（blobs uploaded 62 reused 129）；已确认 GitHub Pages `assets-manifest.json` 更新到新 buildId 且入口 200。
 - `wrangler pages deploy dist-shell --project-name eforge --branch main` → 部署完成，<https://eforge.pages.dev/version.json> 返回 `1.3.19+4900f2e746c0`。
 - 构建前需先 `mv dist-shell` / `dist-assets` 移走再跑拆分脚本（safe-delete shim 对旧目录易超时）。
+
+## 上游残留全量排查与裁剪：点击会崩的组件 + 仍暴露的上游入口（2026-12-26 上午）
+
+**背景**：用户反馈「上游不是封掉了吗，但还有些原来的内容出现，点了会不会有问题」。全量只读排查 118 个命中上游关键词的文件后确认：上游功能已经被
+`pruneRuntimeCatalogToPacks()` 从内容表删掉（`getItem`/`getBuilding` 对未知 id 返回 `undefined`），但大量 UI **仍按 `isEforgeDesktopTrimmed()`
+（只对桌面版生效）做门控**，web 线上 eforge 依旧暴露并可点击；且资料库「戴森工程」「星球与资源」两页在 eforge 下会直接 TypeError。
+
+**会崩（修复前必崩）**
+1. `CodexSections.DysonSection`：`DYSON_BUILDING_IDS.map(getBuilding)` 在 eforge 全为 `undefined`，读 `building.id`/`building.name` 抛错；工程物资 `solar_sail` 等 `getItem(...).name` 抛错。
+2. `CodexSections.PlanetSection`：`profile.resourceIds`/`orbitalYields`/`colonyCost` 来自上游星球模板（`createGalaxyState`），`ItemButton` 里 `getItem(itemId).name` 抛错。
+3. `OperationsWorkspace.AchievementsPanel`：上游 `ACHIEVEMENTS`（六矩阵、稀有矿）整页展示上游里程碑。
+4. `OperationsWorkspace.LogisticsManagementPanel`：`ITEMS[itemId].name` 直接索引上游物品（`orbital_collector` 等）。
+5. `MobileFactoryPanels.MobileInventorySheet` 的「随身载具」页（`PORTABLE_FLEET_ITEM_IDS` → `getItem(...).name`）与「戴森摘要」页（上游戴森读数）。
+6. 移动端 hub「全星系空间站」→ `OrbitalStationWorkspace`、画布底部「空间站」入口（`isSpaceStationFeatureEnabled()` 默认 true）。
+
+**修复（统一按 `isEforgeRules()`，web + desktop 同口径）**
+- `src/components/CodexSections.tsx`：新增 `visibleCodexSections(eforge)` 与 `EFORGE_HIDDEN_CODEX_SECTIONS = ["planets","dyson"]`；`PlanetSection`/`DysonSection` 首行 `isEforgeRules()` 早退为说明性空状态（不再读上游档案/建筑/物资）；保留按 `getItem`/`getBuilding` 存在性过滤的二次保护（`src/styles/codex.css` 新增 `.codex-empty-state`）。
+- `src/components/RecipeWorkspace.tsx`：分类导航改用 `visibleCodexSections(isEforgeRules())`；`useEffect` 把深链/旧状态落到 `planets`/`dyson` 时回落到 `items`。
+- `src/components/OperationsWorkspace.tsx`：新增 `EFORGE_HIDDEN_OPERATIONS_TABS = ["achievements","logistics","packs"]` + `visibleOperationsTabs()`；顶部「成就 x/y」、设置页「零基础教程」「版本更新记录」、`AlertsPanel` 两处教程按钮在 eforge 下隐藏。
+- `src/components/mobile/MobileWorkspaceHub.tsx`：`orbital-station`/`logistics`/`dyson`/`construction-center`/`packs` 按 `isEforgeRules()` 过滤；`alerts` 在 eforge 下改文案「警报」（不再写「与成就」）；空分组自动剔除。
+- `src/components/mobile/MobileFactoryPanels.tsx`：`MobileInventorySheet` 隐藏「随身载具」「戴森摘要」页签；`MobileBuildSheet` 的「载具」建造模式在 eforge 下隐藏。
+- `src/components/GamePanels.tsx`：`ResourceRail` 的「戴森系统」整块 `!isEforgeRules()`；`HeaderControls` 的 web「银河网络」按钮与溢出菜单项改为 `!desktopTrimmed && !eforgeRules`，溢出「戴森球规划」加 `!eforgeRules`；header 矩阵读数在 eforge 下改为「研究数据（基础/进阶/精密）」；`InspectorEmpty` 去掉射线/戴森/聚变/人造恒星读数与教程链接；`PlanetNavigator` 锁定文案改为「未解锁 · 需前哨基地」。
+- `src/components/CommandPalette.tsx`：`galaxy`、`construction-center`、`dyson` 在 eforge 下过滤；`recipes` 详情文案去掉「星球、戴森」。
+- `src/components/StatisticsWorkspace.tsx`：「银河」页签 `!eforgeRules`；电力页去掉射线/聚变/人造恒星与全部戴森读数；`focusTab === "galaxy"` 深链在 eforge 下回落生产页；`planItemId` 初始值改为当前内容表兜底（`electromagnetic_matrix` 不存在时取首个物品）。
+- `src/components/StartMenu.tsx`：`saveModes`（eforge 只有 `normal`）、速通槽位/快照/「复制为普通」、速通规则文案（戴森火箭/宇宙矩阵）、顶部「普通 / 速通槽位 6」、设置页「版本更新记录」在 eforge 下隐藏。
+- `src/App.tsx`：`openCommandWorkspace` 增加 eforge 统一拦截（`star-map`/`campaign`/`dyson`/`galaxy`/`construction-center` → `setNotice("集成工造不包含…")` 并 early-return）；`openOrbitalStation`/`openSystemSpaceStation`/`openMobileWorkspace("orbital-station")`/`openMobileWorkspace("construction-center")`/`openMobileGalaxy` 同口径拦截；画布底部「空间站」按钮加 `!isEforgeRules()`；新增 `openTutorialWorkspace` 收口三处教程入口（eforge 下只提示）。
+- `src/GameLauncher.tsx`：`releaseNotesOpen` 初始值加 `!isEforgeRules()`，`openReleaseNotes` eforge 下不打开；`src/main.tsx`：`public-station` 路由加 `!isEforgeRules()`。
+
+**测试**：新增 `src/game/eforge/upstreamTrimUi.test.tsx`（4 项）：分类导航隐藏 `planets`/`dyson`；两页渲染不抛错且不含「射线接收/临界光子」；移动 hub 不含「全星系空间站/物流管理/戴森规划/建筑制造中心/警报与成就」且保留「生产资料库/存档管理」；读模型前置条件成立。
+**验证**：`tsc -b` 通过；`vitest run src/eforge src/game/eforge` → `31 passed | 1 skipped (32)` / `222 passed | 2 skipped (224)`；`npm run check:eforge` 通过（含 Worker 10/10）。
+
+**线上部署（2026-12-26 07:50）**
+- `node scripts/build-eforge-split.mjs` → buildId `1.3.19+f0d744690b7f.dirty`，资源 190 个 / 11.47 MB。
+- `node scripts/publish-eforge-assets.mjs` → `panxian-AI/Eforge-assets@main` commit `92714eb5fb`（uploaded 55 / reused 138），GitHub Pages 清单已更新到新 buildId。
+- `wrangler pages deploy dist-shell --project-name eforge --branch main --commit-dirty=true` → 部署完成，<https://eforge.pages.dev/version.json> 返回 `1.3.19+f0d744690b7f.dirty`。
+- 构建前同样先 `mv dist-shell` / `dist-assets` 到 `.tmp-eforge/`（本次目录名 `dist-shell-prev-trim` / `dist-assets-prev-trim`）。

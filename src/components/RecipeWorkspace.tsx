@@ -31,7 +31,8 @@ import {
   type RecipeWorkspaceSelector,
 } from "../game/recipeWorkspaceReadModel";
 import type { BuildingId, ItemId, PlanetId, RecipeDefinition, TechId } from "../game/types";
-import { CODEX_SECTION_LABELS, CodexSections, type CodexSection } from "./CodexSections";
+import { CODEX_SECTION_LABELS, CodexSections, visibleCodexSections, type CodexSection } from "./CodexSections";
+import { isEforgeRules } from "../game/eforge/flags";
 import { ItemGlyph, ItemHoverCard } from "./ItemReference";
 import { QuantityValue } from "./QuantityValue";
 import { StableTextInput, clearStableTextDraft } from "./CompositionSafeInput";
@@ -131,6 +132,11 @@ export function RecipeWorkspace({ open, readOnly = false, readModel, onReadReque
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ItemFilter>("all");
   const [section, setSection] = useState<CodexSection>("items");
+  // eforge 下若通过旧状态/深链落到已隐藏分类（星球/戴森），回落到物品页，避免渲染上游档案。
+  useEffect(() => {
+    if (!isEforgeRules()) return;
+    if ((section === "planets" || section === "dyson") && !visibleCodexSections(true).includes(section)) setSection("items");
+  }, [section]);
   // 默认选中 id 必须落在当前内容表里：eforge 独占内容包裁剪了上游物品/建筑/科技，
   // 直接写死 "iron_ore" 等上游 id 会让选择器校验失败 → 读模型永远 null → 面板卡在「正在读取同一版本的数据…」。
   const [selectedItemId, setSelectedItemId] = useState<ItemId>(() => {
@@ -303,7 +309,7 @@ export function RecipeWorkspace({ open, readOnly = false, readModel, onReadReque
         <button className="recipe-close" type="button" onClick={onClose} title="关闭生产资料库" aria-label="关闭生产资料库"><X size={18} /></button>
       </header>
 
-      {!mobileDetail ? <nav className="codex-section-nav" aria-label="资料库分类">{(Object.keys(CODEX_SECTION_LABELS) as CodexSection[]).map((candidate) => <button className={section === candidate ? "active" : ""} type="button" key={candidate} onClick={() => setSection(candidate)}>{CODEX_SECTION_LABELS[candidate]}</button>)}</nav> : null}
+      {!mobileDetail ? <nav className="codex-section-nav" aria-label="资料库分类">{visibleCodexSections(isEforgeRules()).map((candidate) => <button className={section === candidate ? "active" : ""} type="button" key={candidate} onClick={() => setSection(candidate)}>{CODEX_SECTION_LABELS[candidate]}</button>)}</nav> : null}
 
       {section === "items" && !mobileDetail ? <div className="recipe-toolbar mobile-workspace-sticky">
         <label className="recipe-search"><Search size={15} /><StableTextInput draftId="recipe-workspace-search" value={query} onValueChange={setQuery} placeholder="搜索物品、缩写或说明" aria-label="搜索配方物品" /></label>

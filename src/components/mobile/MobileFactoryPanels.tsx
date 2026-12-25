@@ -26,6 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { isEforgeRules } from "../../game/eforge/flags";
 import type {
   FactoryInspectorSummaryReadModel,
   FactorySelectionToolbarReadModel,
@@ -166,6 +167,8 @@ export function MobileBuildSheet({ game, snap, placement, beltTier, beltTierMode
 }) {
   const [mode, setMode] = useState<BuildMode>("deploy");
   const [category, setCategory] = useState<BuildCategory>("all");
+  const eforgeRules = isEforgeRules();
+  const buildModes = (Object.keys(BUILD_MODE_LABELS) as BuildMode[]).filter((id) => !eforgeRules || id !== "fleet");
   const [recent, setRecent] = useState<Array<BuildingId | ConveyorBeltId>>(loadMobileRecentBuilds);
   const remember = (id: BuildingId | ConveyorBeltId) => {
     const next = [id, ...recent.filter((candidate) => candidate !== id)].slice(0, 12);
@@ -191,7 +194,7 @@ export function MobileBuildSheet({ game, snap, placement, beltTier, beltTierMode
     <MobileSheetFrame title="建造" detail={`${getPlanet(game.activePlanetId).name}施工库存`} snap={snap} onSnap={onSnap} onClose={onClose} className="mobile-build-sheet">
       <div className="mobile-build-controls">
         <div className="mobile-segmented" role="tablist" aria-label="建造模式">
-          {(Object.keys(BUILD_MODE_LABELS) as BuildMode[]).map((id) => <button className={mode === id ? "active" : ""} type="button" role="tab" aria-selected={mode === id} key={id} onClick={() => setMode(id)}>{BUILD_MODE_LABELS[id]}</button>)}
+          {buildModes.map((id) => <button className={mode === id ? "active" : ""} type="button" role="tab" aria-selected={mode === id} key={id} onClick={() => setMode(id)}>{BUILD_MODE_LABELS[id]}</button>)}
         </div>
         <label><Search size={18} /><StableTextInput
           draftId="mobile-build-search"
@@ -202,7 +205,7 @@ export function MobileBuildSheet({ game, snap, placement, beltTier, beltTierMode
         /></label>
         {mode !== "fleet" ? <nav aria-label="建造分类">{(Object.keys(BUILD_CATEGORY_LABELS) as BuildCategory[]).map((id) => <button className={category === id ? "active" : ""} type="button" aria-pressed={category === id} key={id} onClick={() => setCategory(id)}>{BUILD_CATEGORY_LABELS[id]}</button>)}</nav> : null}
       </div>
-      {mode === "fleet" ? <div className="mobile-build-grid mobile-build-grid--fleet">
+      {mode === "fleet" && !eforgeRules ? <div className="mobile-build-grid mobile-build-grid--fleet">
         {PORTABLE_FLEET_ITEM_IDS.filter((itemId) => !query.trim() || `${getItem(itemId).name} ${itemId}`.toLocaleLowerCase("zh-CN").includes(query.trim().toLocaleLowerCase("zh-CN"))).map((itemId: PortableFleetItemId) => {
           const recipe = getRecipe(itemId)!;
           const count = Math.floor(game.portableFleet?.[itemId] ?? 0);
@@ -272,6 +275,9 @@ export function MobileInventorySheet({ game, snap, onSnap, onClose, onPickTray, 
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<InventorySort>("amount");
   const [managementOpen, setManagementOpen] = useState(false);
+  // eforge 独占内容包不含上游随身载具与戴森系统：这两个页签整页隐藏，
+  // 避免 PORTABLE_FLEET_ITEM_IDS 里 getItem(...).name 抛错与上游戴森读数残留。
+  const eforgeRules = isEforgeRules();
   const dyson = getDysonEngineeringSnapshot(game, getPlanet(game.activePlanetId).systemId);
   const trayItems = useMemo(() => (Object.entries(game.tray) as Array<[ItemId, number]>).filter(([, amount]) => amount > 0.001).filter(([itemId]) => {
     const term = query.trim().toLocaleLowerCase("zh-CN");
@@ -287,10 +293,10 @@ export function MobileInventorySheet({ game, snap, onSnap, onClose, onPickTray, 
       </section>
       <div className="mobile-inventory-tabs mobile-segmented" role="tablist" aria-label="物资分类">
         <button className={tab === "tray" ? "active" : ""} type="button" role="tab" aria-selected={tab === "tray"} onClick={() => setTab("tray")}>托盘</button>
-        <button className={tab === "fleet" ? "active" : ""} type="button" role="tab" aria-selected={tab === "fleet"} onClick={() => setTab("fleet")}>随身载具</button>
-        <button className={tab === "dyson" ? "active" : ""} type="button" role="tab" aria-selected={tab === "dyson"} onClick={() => setTab("dyson")}>戴森摘要</button>
+        {!eforgeRules ? <button className={tab === "fleet" ? "active" : ""} type="button" role="tab" aria-selected={tab === "fleet"} onClick={() => setTab("fleet")}>随身载具</button> : null}
+        {!eforgeRules ? <button className={tab === "dyson" ? "active" : ""} type="button" role="tab" aria-selected={tab === "dyson"} onClick={() => setTab("dyson")}>戴森摘要</button> : null}
       </div>
-      {tab === "tray" ? <>
+      {tab === "tray" || eforgeRules ? <>
         <div className="mobile-inventory-toolbar"><label><Search size={18} /><StableTextInput draftId="mobile-inventory-search" value={query} onValueChange={setQuery} placeholder="搜索当前行星物资" aria-label="搜索物资" /></label><button type="button" onClick={() => setSort((current) => current === "amount" ? "name" : current === "name" ? "kind" : "amount")}><ArrowDownUp size={17} />{{ amount: "数量", name: "名称", kind: "类别" }[sort]}</button><button type="button" onClick={() => setManagementOpen(true)}><Settings size={17} />管理</button></div>
         <div className="mobile-inventory-list">{trayItems.map(([itemId, amount]) => <button type="button" key={itemId} onClick={() => onPickTray(itemId)} disabled={Boolean(game.cargo && game.cargo.itemId !== itemId)}><ItemGlyph itemId={itemId} /><span><strong>{getItem(itemId).name}</strong><small>{getItem(itemId).kind === "fluid" ? "流体" : getItem(itemId).kind === "matrix" ? "矩阵" : "物品"}</small></span><b><QuantityValue value={amount} /></b><ChevronRight size={18} /></button>)}{trayItems.length === 0 ? <div className="mobile-sheet-empty"><Box size={24} /><span>没有符合条件的库存</span></div> : null}</div>
         {managementOpen ? <TrayManagementDialog game={game} onDiscard={onDiscardTrayItems} onSetItemLimit={onSetTrayItemLimit} onClose={() => setManagementOpen(false)} /> : null}

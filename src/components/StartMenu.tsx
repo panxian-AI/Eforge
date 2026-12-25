@@ -116,6 +116,7 @@ import { cloudSaveCapacityDetails, type CloudSaveCapacityDetails } from "../game
 import { cloudSyncStatusFromUpload, writeCloudSyncStatus } from "../game/cloudSyncStatus";
 import { isDurableSimulationRuntimeEnabled } from "../game/runtimePersistenceMode";
 import { isEforgeDesktopTrimmed } from "../eforge/desktopTrim";
+import { isEforgeRules } from "../game/eforge/flags";
 
 type StartMenuView = "overview" | "saves" | "cloud" | "import" | "settings" | "new";
 type CloudAuthMode = "login" | "register" | "forgot" | "reset";
@@ -347,6 +348,10 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
   const currentReleaseNotes = getCurrentReleaseNotes(locale);
   // M9：桌面版单机离线，不初始化云会话、不显示云/更新/官网入口（模块保留）。
   const desktopTrimmed = isEforgeDesktopTrimmed();
+  // eforge 独占内容包不含上游速通模式（戴森火箭/宇宙矩阵目标）与上游更新记录；
+  // 主菜单不再暴露速通槽位、速通规则文案与上游更新页。
+  const eforgeRules = isEforgeRules();
+  const saveModes = (eforgeRules ? ["normal"] : ["normal", "speedrun"]) as SaveMode[];
   const [view, setView] = useState<StartMenuView>("overview");
   const [continueSave, setContinueSave] = useState<MenuContinueSave | null>(null);
   const [speedrunContinueSave, setSpeedrunContinueSave] = useState<MenuContinueSave | null>(null);
@@ -459,9 +464,9 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
     const index = await loadMenuSaveIndex();
     const normal = index.getMenuContinueSave("normal");
     setContinueSave(normal);
-    setSpeedrunContinueSave(index.getMenuContinueSave("speedrun"));
-    setSlots((["normal", "speedrun"] as SaveMode[]).flatMap((mode) => index.getMenuSlotSummaries(mode)));
-    setSnapshots((["normal", "speedrun"] as SaveMode[]).flatMap((mode) => index.getMenuSnapshotSummaries(mode)));
+    setSpeedrunContinueSave(eforgeRules ? null : index.getMenuContinueSave("speedrun"));
+    setSlots(saveModes.flatMap((mode) => index.getMenuSlotSummaries(mode)));
+    setSnapshots(saveModes.flatMap((mode) => index.getMenuSnapshotSummaries(mode)));
     if (!catalogSettingsAppliedRef.current) {
       catalogSettingsAppliedRef.current = true;
       setSettings(readMenuSettings({ ...DEFAULT_MENU_SETTINGS, ...normal?.settings }));
@@ -1845,7 +1850,7 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
               <span><i><Clock3 size={16} /></i><small>累计运行</small><strong>{summary ? formatRuntime(summary.elapsedSeconds) : "0 分钟"}</strong></span>
               <span><i><Gauge size={16} /></i><small>已完成科技</small><strong>{summary?.completedTechCount ?? 0}</strong></span>
               <span><i><Factory size={16} /></i><small>结构点数</small><strong><QuantityValue value={summary?.structurePoints ?? 0} /></strong></span>
-              <span><i><Database size={16} /></i><small>普通 / 速通槽位</small><strong>{slots.length}/6</strong></span>
+              <span><i><Database size={16} /></i><small>{eforgeRules ? "本地槽位" : "普通 / 速通槽位"}</small><strong>{slots.length}/{eforgeRules ? 3 : 6}</strong></span>
             </div>
             <div className="start-menu-flow-status">
               <span><i className="ready" /><strong>本地存档</strong><small>{continueSave ? "已检测" : "空"}</small></span>
@@ -1867,7 +1872,7 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
           {view === "new" ? <div className="start-menu-new">
             <header><Plus size={22} /><span><small>新建设施</small><strong>进入集成工造</strong></span></header>
             <section className="start-menu-new-brief"><strong>开局：主基地 · 200 kW 协议核心</strong><p>区域图是有限的二维资源链接图（128×80 格），基地画布无限大小。先在区域图建采集站并接回基地，再在基地画布用接入港卸货、合成与供电。</p></section>
-            {newFactoryMode === "speedrun" ? <section className="start-menu-speedrun-brief"><strong>速通规则 speedrun-v1 · 当前赛季 season_01</strong><p>目标：完成全部有限科技、实际发射 10,000 枚戴森火箭、累计生产 1,000,000 个宇宙矩阵。</p><small>暂停不计时；时间扭曲只加速生产，不倍速计时；离线有效时间只结算一次。无限科技不计入全科技目标，普通旧存档不能转换。</small></section> : null}
+            {!eforgeRules && newFactoryMode === "speedrun" ? <section className="start-menu-speedrun-brief"><strong>速通规则 speedrun-v1 · 当前赛季 season_01</strong><p>目标：完成全部有限科技、实际发射 10,000 枚戴森火箭、累计生产 1,000,000 个宇宙矩阵。</p><small>暂停不计时；时间扭曲只加速生产，不倍速计时；离线有效时间只结算一次。无限科技不计入全科技目标，普通旧存档不能转换。</small></section> : null}
             <div className="start-menu-new-loadout"><span><small>开局物资</small><strong>源矿 60</strong></span><span><small>工业计划</small><strong>基础工业·一期</strong></span><span><small>基地槽位</small><strong>1 / 3</strong></span></div>
             {(newFactoryMode === "speedrun" ? speedrunContinueSave : continueSave) ? <p className="start-menu-warning"><ShieldCheck size={16} />当前{newFactoryMode === "speedrun" ? "速通" : "普通"}工厂会先保存为自动快照，另一模式不会被覆盖。</p> : null}
             <footer><button type="button" onClick={() => setView("overview")}>取消</button><button className="primary" type="button" disabled={busy} onClick={() => void startNewGame()}><Plus size={15} />{busy ? "正在建立" : "开始新游戏"}</button></footer>
@@ -1877,8 +1882,8 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
             <header><span><small>本地数据</small><strong>加载存档</strong></span><em>{slots.length + snapshots.length + (continueSave ? 1 : 0) + (speedrunContinueSave ? 1 : 0)} 个恢复点</em></header>
             <div className="start-menu-save-list">
               {continueSave ? <article className="primary"><i><Save size={16} /></i><span><strong>普通模式 · {sourceLabel(continueSave.source)}</strong><small>{formatSavedAt(summary?.savedAt)} · {summaryPlanet} · 科技 {summary?.completedTechCount}</small></span><em>{formatRuntime(summary?.elapsedSeconds ?? 0)}</em><button type="button" disabled={busy} onClick={() => void continueGame()}><Play size={14} />载入</button></article> : null}
-              {speedrunContinueSave ? <article className="primary"><i><Gauge size={16} /></i><span><strong>速通模式 · {sourceLabel(speedrunContinueSave.source)}</strong><small>{formatSavedAt(speedrunContinueSave.summary.savedAt)} · {MENU_PLANET_NAMES[speedrunContinueSave.summary.activePlanetId]} · 科技 {speedrunContinueSave.summary.completedTechCount}</small></span><em>{formatRuntime(speedrunContinueSave.summary.elapsedSeconds)}</em><div className="start-menu-save-actions"><button type="button" disabled={busy} onClick={() => void continueGame("speedrun")}><Play size={14} />载入</button><button type="button" disabled={busy} onClick={() => setSpeedrunCopyRequest({ source: "main", label: "速通模式主存档" })} title="复制速通主存档为普通存档"><Copy size={14} />复制为普通</button></div></article> : null}
-              {(["normal", "speedrun"] as SaveMode[]).flatMap((mode) => ([1, 2, 3] as SaveSlotId[]).map((slotId) => {
+              {speedrunContinueSave && !eforgeRules ? <article className="primary"><i><Gauge size={16} /></i><span><strong>速通模式 · {sourceLabel(speedrunContinueSave.source)}</strong><small>{formatSavedAt(speedrunContinueSave.summary.savedAt)} · {MENU_PLANET_NAMES[speedrunContinueSave.summary.activePlanetId]} · 科技 {speedrunContinueSave.summary.completedTechCount}</small></span><em>{formatRuntime(speedrunContinueSave.summary.elapsedSeconds)}</em><div className="start-menu-save-actions"><button type="button" disabled={busy} onClick={() => void continueGame("speedrun")}><Play size={14} />载入</button><button type="button" disabled={busy} onClick={() => setSpeedrunCopyRequest({ source: "main", label: "速通模式主存档" })} title="复制速通主存档为普通存档"><Copy size={14} />复制为普通</button></div></article> : null}
+              {(["normal", "speedrun"] as SaveMode[]).filter((mode) => !eforgeRules || mode === "normal").flatMap((mode) => ([1, 2, 3] as SaveSlotId[]).map((slotId) => {
                 const slot = slots.find((candidate) => candidate.mode === mode && candidate.slotId === slotId);
                 const modeLabel = mode === "speedrun" ? "速通模式" : "普通模式";
                 return <article className={slot ? "" : "empty"} key={`${mode}-${slotId}`}><i><HardDrive size={16} /></i><span><strong>{modeLabel} · 本地槽位 {slotId}</strong><small>{slot ? `${formatSavedAt(slot.savedAt)} · ${MENU_PLANET_NAMES[slot.activePlanetId]} · 科技 ${slot.completedTechCount}` : "空槽位"}</small></span><em>{slot ? formatRuntime(slot.elapsedSeconds) : "--"}</em><div className="start-menu-save-actions"><button type="button" disabled={busy || !slot?.valid} onClick={() => void loadSlot(slotId, mode)}><Upload size={14} />载入</button>{mode === "speedrun" && slot?.valid ? <button type="button" disabled={busy} onClick={() => setSpeedrunCopyRequest({ source: slotId, label: `速通模式槽位 ${slotId}` })} title={`复制速通模式槽位 ${slotId} 为普通存档`}><Copy size={14} />复制为普通</button> : null}<button className="danger" type="button" disabled={busy || !slot} onClick={() => slot && setDeleteRequest({ slotId, mode, label: `${modeLabel}槽位 ${slotId}`, details: `${formatSavedAt(slot.savedAt)} · ${MENU_PLANET_NAMES[slot.activePlanetId]} · 运行 ${formatRuntime(slot.elapsedSeconds)} · 科技 ${slot.completedTechCount}` })} title={`删除${modeLabel}槽位 ${slotId}`} aria-label={`删除${modeLabel}槽位 ${slotId}`}><Trash2 size={14} /></button></div></article>;
@@ -1937,7 +1942,7 @@ export function StartMenu({ onEnterGame, onOpenReleaseNotes }: StartMenuProps) {
             <section className="start-menu-offline-strategy"><header><Gauge size={15} /><strong>离线结算策略</strong><small>仅保存在当前设备</small></header><div className="start-menu-segments" role="radiogroup" aria-label="离线结算策略">{(["ask", "exact", "skip"] as OfflineSettlementPreference[]).map((preference) => <button className={offlineSettlementPreference === preference ? "active" : ""} type="button" role="radio" aria-checked={offlineSettlementPreference === preference} key={preference} onClick={() => { writeOfflineSettlementPreference(preference); setOfflineSettlementPreference(preference); }}>{preference === "ask" ? "自动：失败后询问" : preference === "exact" ? "始终精确" : "失败后优先跳过"}</button>)}</div><small className="settings-warning">默认先尝试受校验的快速结算；失败、超时或低内存降级只生成保守预览，不会自动写入。即使选择“优先跳过”，每次仍须二次确认收益为 0。</small></section>
             <section className="start-menu-setting-toggles"><ToggleRow checked={settings.performanceMode} label="性能模式" value={settings.performanceMode ? "低频渲染" : "完整渲染"} icon={<Cpu size={16} />} onChange={(performanceMode) => updateMenuSettings({ performanceMode })} /><ToggleRow checked={settings.reducedMotion} label="减少动态效果" value={settings.reducedMotion ? "动态已精简" : "完整动态"} icon={<Gauge size={16} />} onChange={(reducedMotion) => updateMenuSettings({ reducedMotion })} /><ToggleRow checked={settings.soundEnabled} label="操作音效" value={settings.soundEnabled ? "已开启" : "已关闭"} icon={settings.soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />} onChange={(soundEnabled) => updateMenuSettings({ soundEnabled })} /><ToggleRow checked={settings.allowDoubleClickZoom} label="允许双击缩放" value={settings.allowDoubleClickZoom ? "双击聚焦画布" : "连续点击不缩放"} icon={<MousePointer2 size={16} />} onChange={(allowDoubleClickZoom) => updateMenuSettings({ allowDoubleClickZoom })} /><ToggleRow checked={showRunLog} label="显示运行记录" value={showRunLog ? "显示运行反馈浮条" : "仅保留错误、成就和诊断"} icon={<Activity size={16} />} onChange={updateRunLogPreference} /></section>
             {!desktopTrimmed ? <Suspense fallback={null}><NativeUpdateCard className="start-menu-native-update" /></Suspense> : null}
-            <section className="start-menu-release-notes"><header><History size={15} /><strong>版本更新记录</strong><small>{currentReleaseNotes.date}</small></header><button type="button" onClick={onOpenReleaseNotes} aria-label={`查看${currentReleaseNotes.date}版本更新记录`}><span><strong>{currentReleaseNotes.title}</strong><small>{currentReleaseNotes.items.length} 项体验更新</small></span><ArrowRight size={15} /></button></section>
+            {!eforgeRules ? <section className="start-menu-release-notes"><header><History size={15} /><strong>版本更新记录</strong><small>{currentReleaseNotes.date}</small></header><button type="button" onClick={onOpenReleaseNotes} aria-label={`查看${currentReleaseNotes.date}版本更新记录`}><span><strong>{currentReleaseNotes.title}</strong><small>{currentReleaseNotes.items.length} 项体验更新</small></span><ArrowRight size={15} /></button></section> : null}
             {!desktopTrimmed ? <section className="start-menu-community"><header><MessageCircle size={15} /><strong>QQ 交流群</strong><small>意见、建议与问题反馈</small></header><p>群号 <strong>1076757280</strong></p></section> : null}
           </div> : null}
 

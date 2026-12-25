@@ -302,7 +302,7 @@ export function ResourceRail({ game, onOpenCampaign, onOpenDysonPlanner, onPickT
         </button>
       </section>
 
-      <section className="rail-block dyson-block">
+      {!isEforgeRules() ? <section className="rail-block dyson-block">
         <div className="rail-heading">
           <span>戴森系统</span>
           <strong>{game.dysonSphere.structurePoints > 0 ? "永久结构运行" : game.dysonSwarm.sailsInOrbit > 0 ? "戴森云运行" : "尚未建立"}</strong>
@@ -338,7 +338,7 @@ export function ResourceRail({ game, onOpenCampaign, onOpenDysonPlanner, onPickT
           <span><Atom size={11} />反物质回馈<strong><PowerValue valueKw={dysonEngineering.feedbackGenerationKw} /></strong></span>
         </div>
         <button className="dyson-planner-command" type="button" onClick={onOpenDysonPlanner} title="打开戴森球规划" aria-label="打开戴森球规划"><Orbit size={14} />戴森球规划</button>
-      </section>
+      </section> : null}
 
       <section className={`rail-block tray-block${game.cargo ? " rail-block--cargo-drop" : ""}`} onClickCapture={(event) => {
         if (!game.cargo || (event.target instanceof Element && event.target.closest(".tray-limit-control, .tray-management-trigger, .tray-management"))) return;
@@ -424,9 +424,9 @@ export function PlanetNavigator({ model, onPlanetChange }: { model: PlanetNaviga
         const active = row.active;
         const unlocked = row.colonized;
         return (
-          <button type="button" className={`${active ? "active" : ""}${unlocked ? "" : " locked"}`} aria-pressed={active} key={planet.id} disabled={!unlocked} onClick={() => onPlanetChange(planet.id)} title={unlocked ? `切换到${row.displayName}` : "完成星际物流系统科技后开放"}>
+          <button type="button" className={`${active ? "active" : ""}${unlocked ? "" : " locked"}`} aria-pressed={active} key={planet.id} disabled={!unlocked} onClick={() => onPlanetChange(planet.id)} title={unlocked ? `切换到${row.displayName}` : isEforgeRules() ? "解锁前哨基地后可切换" : "完成星际物流系统科技后开放"}>
             <i style={{ color: unlocked ? planet.color : undefined }}>{unlocked ? <Orbit size={15} /> : <LockKeyhole size={15} />}</i>
-            <span><strong>{row.displayName}</strong><small>{unlocked ? `${row.code} · ${planet.environment}` : "星图锁定 · 需要星际物流系统"}</small></span>
+            <span><strong>{row.displayName}</strong><small>{unlocked ? `${row.code} · ${planet.environment}` : isEforgeRules() ? "未解锁 · 需前哨基地" : "星图锁定 · 需要星际物流系统"}</small></span>
             <em>{row.deviceCount}</em>
             <b className={row.powerFactor < 0.999 ? "warning" : ""}>{Math.round(row.powerFactor * 100)}%</b>
           </button>
@@ -980,16 +980,21 @@ function InspectorEmpty({ game, onOpenTutorial }: { game: GameState; onOpenTutor
         <div><dt>生产节点</dt><dd>{networkStats.entityCount}</dd></div>
         <div><dt>已部署设备</dt><dd>{networkStats.machineCount}</dd></div>
         <div><dt>物流连接</dt><dd>{networkStats.beltCount}</dd></div>
-        <div><dt>可再生能源</dt><dd><PowerValue valueKw={game.metrics.windGenerationKw + game.metrics.solarGenerationKw + game.metrics.geothermalGenerationKw} /></dd></div>
-        <div><dt>射线电力</dt><dd><PowerValue valueKw={game.metrics.rayGenerationKw} /></dd></div>
-        <div><dt>戴森球功率</dt><dd><PowerValue valueKw={game.dysonSphere.generationKw} /></dd></div>
-        <div><dt>燃料发电</dt><dd><PowerValue valueKw={game.metrics.thermalGenerationKw + game.metrics.fusionGenerationKw + game.metrics.artificialStarGenerationKw} /></dd></div>
+        {!isEforgeRules() ? <>
+          <div><dt>可再生能源</dt><dd><PowerValue valueKw={game.metrics.windGenerationKw + game.metrics.solarGenerationKw + game.metrics.geothermalGenerationKw} /></dd></div>
+          <div><dt>射线电力</dt><dd><PowerValue valueKw={game.metrics.rayGenerationKw} /></dd></div>
+          <div><dt>戴森球功率</dt><dd><PowerValue valueKw={game.dysonSphere.generationKw} /></dd></div>
+          <div><dt>燃料发电</dt><dd><PowerValue valueKw={game.metrics.thermalGenerationKw + game.metrics.fusionGenerationKw + game.metrics.artificialStarGenerationKw} /></dd></div>
+        </> : <>
+          <div><dt>可再生能源</dt><dd><PowerValue valueKw={game.metrics.windGenerationKw + game.metrics.solarGenerationKw + game.metrics.geothermalGenerationKw} /></dd></div>
+          <div><dt>燃料发电</dt><dd><PowerValue valueKw={game.metrics.thermalGenerationKw} /></dd></div>
+        </>}
         <div><dt>燃料续航</dt><dd>{reserveLabel}</dd></div>
         <div><dt>电网储能</dt><dd>{game.metrics.storedEnergyMj.toFixed(1)} / {game.metrics.storageCapacityMj.toFixed(0)} MJ</dd></div>
         <div><dt>最大耗电设备</dt><dd>{networkStats.topConsumerDemand ? <>{networkStats.topConsumerName} <PowerValue valueKw={networkStats.topConsumerDemand} /></> : "-"}</dd></div>
         <div><dt>运行时间</dt><dd>{Math.floor(game.elapsedSeconds / 60)} min</dd></div>
       </dl>
-      {onOpenTutorial ? <button className="inspector-tutorial-link" type="button" onClick={() => onOpenTutorial("troubleshooting")}><BookOpen size={14} />查看常见故障排查教程</button> : null}
+      {onOpenTutorial && !isEforgeRules() ? <button className="inspector-tutorial-link" type="button" onClick={() => onOpenTutorial("troubleshooting")}><BookOpen size={14} />查看常见故障排查教程</button> : null}
     </div>
   );
 }
@@ -3046,7 +3051,7 @@ export function HeaderControls({
           <div><Zap size={16} /><span>电网负载</span><strong><PowerValue valueKw={game.metrics.demandKw} /><small>/ <PowerValue valueKw={game.metrics.generationKw} /></small></strong></div>
           <div className={`metric-tone metric-tone--${powerTone}`}><Power size={16} /><span>供电效率</span><strong>{Math.round(game.metrics.powerFactor * 100)}<small>%</small></strong></div>
           <div><Factory size={16} /><span>生产通量</span><strong>{game.metrics.totalItemsPerMinute.toFixed(1)}<small>/min</small></strong></div>
-          <div><FlaskConical size={16} /><span>蓝 / 红 / 黄 / 紫 / 绿 / 白矩阵</span><strong><QuantityValue value={game.totalProduced.electromagnetic_matrix ?? 0} /><small> / <QuantityValue value={game.totalProduced.energy_matrix ?? 0} /> / <QuantityValue value={game.totalProduced.structure_matrix ?? 0} /> / <QuantityValue value={game.totalProduced.information_matrix ?? 0} /> / <QuantityValue value={game.totalProduced.gravity_matrix ?? 0} /> / <QuantityValue value={game.totalProduced.universe_matrix ?? 0} /></small></strong></div>
+          {!eforgeRules ? <div><FlaskConical size={16} /><span>蓝 / 红 / 黄 / 紫 / 绿 / 白矩阵</span><strong><QuantityValue value={game.totalProduced.electromagnetic_matrix ?? 0} /><small> / <QuantityValue value={game.totalProduced.energy_matrix ?? 0} /> / <QuantityValue value={game.totalProduced.structure_matrix ?? 0} /> / <QuantityValue value={game.totalProduced.information_matrix ?? 0} /> / <QuantityValue value={game.totalProduced.gravity_matrix ?? 0} /> / <QuantityValue value={game.totalProduced.universe_matrix ?? 0} /></small></strong></div> : <div><FlaskConical size={16} /><span>研究数据（基础 / 进阶 / 精密）</span><strong><QuantityValue value={game.totalProduced["ef_research_data_basic" as ItemId] ?? 0} /><small> / <QuantityValue value={game.totalProduced["ef_research_data_advanced" as ItemId] ?? 0} /> / <QuantityValue value={game.totalProduced["ef_research_data_precision" as ItemId] ?? 0} /></small></strong></div>}
         </> : <>
           <div data-native-header-status="factory-run-status-v1"><Power size={16} /><span>Rust 权威</span><strong>{runStatus.paused ? "已暂停" : "运行中"}</strong></div>
           <div><Factory size={16} /><span>当前行星</span><strong>{runStatus.activePlanetId}</strong></div>
@@ -3059,7 +3064,7 @@ export function HeaderControls({
         <button className={`header-action--overflowable header-settings-command${activeWorkspace === "settings" ? " active" : ""}`} type="button" onClick={onOpenSettings} title={activeWorkspace === "settings" ? "设置已打开，再次点击返回工厂" : "打开设置"} aria-label={activeWorkspace === "settings" ? "设置已打开，再次点击返回工厂" : "打开设置"} aria-pressed={activeWorkspace === "settings"}>
           <Settings size={17} />
         </button>
-        {!desktopTrimmed ? <button className={`header-action--overflowable${activeWorkspace === "galaxy" ? " active" : ""}`} type="button" onClick={onOpenGalaxy} title={activeWorkspace === "galaxy" ? "银河网络已打开，再次点击返回工厂" : "打开银河网络"} aria-label={activeWorkspace === "galaxy" ? "银河网络已打开，再次点击返回工厂" : "打开银河网络"} aria-pressed={activeWorkspace === "galaxy"}><Globe2 size={17} /></button> : null}
+        {!desktopTrimmed && !eforgeRules ? <button className={`header-action--overflowable${activeWorkspace === "galaxy" ? " active" : ""}`} type="button" onClick={onOpenGalaxy} title={activeWorkspace === "galaxy" ? "银河网络已打开，再次点击返回工厂" : "打开银河网络"} aria-label={activeWorkspace === "galaxy" ? "银河网络已打开，再次点击返回工厂" : "打开银河网络"} aria-pressed={activeWorkspace === "galaxy"}><Globe2 size={17} /></button> : null}
         {!eforgeRules ? <button className={`header-action--overflowable${activeWorkspace === "campaign" ? " active" : ""}`} type="button" onClick={onOpenCampaign} title={activeWorkspace === "campaign" ? "主线任务已打开，再次点击返回工厂" : "打开主线任务中心"} aria-label={activeWorkspace === "campaign" ? "主线任务已打开，再次点击返回工厂" : "打开主线任务中心"} aria-pressed={activeWorkspace === "campaign"}><Flag size={17} /></button> : null}
         {showConstructionCenter ? <button className={`header-action--overflowable${activeWorkspace === "construction-center" ? " active" : ""}`} type="button" onClick={onOpenConstructionCenter} disabled={constructionCenterUnavailable} title={constructionCenterUnavailable ? "建筑制造中心当前不可用" : activeWorkspace === "construction-center" ? "建筑制造中心已打开，再次点击返回工厂" : "打开建筑制造中心"} aria-label={constructionCenterUnavailable ? "建筑制造中心当前不可用" : activeWorkspace === "construction-center" ? "建筑制造中心已打开，再次点击返回工厂" : "打开建筑制造中心"} aria-pressed={activeWorkspace === "construction-center"}><Factory size={17} /></button> : null}
         {!eforgeRules ? <button className={`header-action--overflowable${activeWorkspace === "star-map" ? " active" : ""}`} type="button" onClick={onOpenStarMap} title={activeWorkspace === "star-map" ? "星图已打开，再次点击返回工厂" : "打开星图"} aria-label={activeWorkspace === "star-map" ? "星图已打开，再次点击返回工厂" : "打开星图"} aria-pressed={activeWorkspace === "star-map"}><Telescope size={17} /></button> : null}
@@ -3073,7 +3078,7 @@ export function HeaderControls({
         {overflowOpen ? <div ref={overflowMenu.menuRef} id={overflowMenu.menuId} className="header-overflow-menu" role="menu" aria-labelledby={overflowMenu.triggerId}>
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onReturnToMenu)}><House size={15} />主菜单</button>
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenSettings)}><Settings size={15} />设置</button>
-          {!desktopTrimmed ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenGalaxy)}><Globe2 size={15} />银河网络</button> : null}
+          {!desktopTrimmed && !eforgeRules ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenGalaxy)}><Globe2 size={15} />银河网络</button> : null}
           {!eforgeRules ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenCampaign)}><Flag size={15} />主线任务</button> : null}
           {showConstructionCenter ? <button type="button" role="menuitem" tabIndex={-1} disabled={constructionCenterUnavailable} onClick={() => runOverflowAction(onOpenConstructionCenter)}><Factory size={15} />建筑制造中心{constructionCenterUnavailable ? "（当前不可用）" : ""}</button> : null}
           {!eforgeRules ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenStarMap)}><Telescope size={15} />星图</button> : null}
@@ -3081,7 +3086,7 @@ export function HeaderControls({
           <button type="button" role="menuitem" tabIndex={-1} aria-pressed={activeWorkspace === "blueprints"} onClick={() => runOverflowAction(onOpenBlueprints)}><Layers3 size={15} />蓝图工作区</button>
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenRecipes)}><BookOpen size={15} />生产资料库</button>
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onOpenTechnology)}><FlaskConical size={15} />科技树</button>
-          <button type="button" role="menuitem" tabIndex={-1} aria-pressed={activeWorkspace === "dyson"} onClick={() => runOverflowAction(onOpenDysonPlanner)}><Orbit size={15} />戴森球规划</button>
+          {!eforgeRules ? <button type="button" role="menuitem" tabIndex={-1} aria-pressed={activeWorkspace === "dyson"} onClick={() => runOverflowAction(onOpenDysonPlanner)}><Orbit size={15} />戴森球规划</button> : null}
           {showMobileUiSwitch && onMobileUiSwitch ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => runOverflowAction(onMobileUiSwitch)}><Sparkles size={15} />新版手机界面</button> : null}
         </div> : null}
         {game ? <button className={`mobile-toggle${game.cargo ? " mobile-toggle--cargo" : ""}`} type="button" onClick={onOpenResources} title={game.cargo ? "物资已拿起，打开物资托盘放下" : "物资托盘"} aria-label={game.cargo ? "物资已拿起，打开物资托盘" : "打开物资托盘"}><PackageOpen size={17} /></button> : null}

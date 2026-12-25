@@ -7,6 +7,7 @@ import type { LoadedGame } from "./game/storage";
 import { GameDialogProvider } from "./components/GameDialogProvider";
 import { LocalSaveWriterBanner } from "./components/LocalSaveWriterBanner";
 import { canBypassFactoryMenu } from "./game/factoryBypassPolicy";
+import { isEforgeRules } from "./game/eforge/flags";
 
 const FactoryRuntime = lazy(() => importWithRecovery(() => import("./FactoryRuntime"), "行星工厂模块"));
 const ReleaseNotesDialog = lazy(() => importWithRecovery(() => import("./components/ReleaseNotesDialog").then((module) => ({ default: module.ReleaseNotesDialog })), "版本更新记录"));
@@ -31,12 +32,19 @@ export function App() {
   });
   const [launch, setLaunch] = useState<{ id: number; loaded: LoadedGame } | null>(null);
   const [bypassLoading, setBypassLoading] = useState(bypassMenu);
-  const [releaseNotesOpen, setReleaseNotesOpen] = useState(() => !hasSeenCurrentReleaseNotes());
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(() => !isEforgeRules() && !hasSeenCurrentReleaseNotes());
   const closeReleaseNotes = useCallback(() => {
     markCurrentReleaseNotesSeen();
     setReleaseNotesOpen(false);
   }, []);
-  const openReleaseNotes = useCallback(() => setReleaseNotesOpen(true), []);
+  // eforge 独占内容包不含上游版本更新记录：入口直接提示，不打开上游更新日志。
+  const openReleaseNotes = useCallback(() => {
+    if (isEforgeRules()) {
+      setReleaseNotesOpen(false);
+      return;
+    }
+    setReleaseNotesOpen(true);
+  }, []);
 
   useEffect(() => {
     if (!bypassMenu) return;
