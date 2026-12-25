@@ -1,142 +1,120 @@
-# DSP极简网络
+# 集成工造 · Eforge
 
-[English README](./README.en.md) | 简体中文
+> 《集成工造》是 **DSPONLINE** 的一个分支版本，聚焦「eforge 独占内容包」的单机玩法：
+> 290 项物品、22 种设备、160 条配方、20 个科技节点，全部计算在本机完成，不依赖任何服务器。
 
-《戴森球计划》生产流程的 2D 无限画布挂机工厂游戏。从采矿、供电和第一条产线开始，逐步建立跨行星物流、推进科研与戴森工程；支持浏览器、Windows 和 Android，以及本地存档与云端同步。
+**本项目基于 [snowsnow0926/DSPONLINE](https://github.com/snowsnow0926/DSPONLINE)（1.3.19）二次开发。**
+上游项目是《戴森球计划》生产流程的 2D 无限画布挂机工厂游戏，本仓库的所有底层引擎、
+存档格式、渲染与交互逻辑均来自上游，特此致谢。
 
-[在线游玩](https://dsponline.cn/) · [客户端下载](https://download.dsponline.cn/) · [源码仓库](https://github.com/snowsnow0926/DSPONLINE)
+---
 
-## 当前正式版本
+## 致谢上游
 
-香港 Web/PWA、Windows、Android 和客户端稳定更新源均于北京时间 2026-12-07 发布。
+没有上游作者的持续投入，就不会有本项目。
 
-| 平台 | 正式版本 | 入口 |
-| --- | --- | --- |
-| Web / PWA | **1.3.19** | [在线游玩](https://dsponline.cn/) |
-| Windows x64 | **1.3.19** | [下载安装包](https://download.dsponline.cn/downloads/desktop/stable/dsp-idle-1.3.19-x64-setup.exe) |
-| Android 7+ | **1.3.19 / 1003019** | [下载 APK](https://download.dsponline.cn/downloads/android/dsp-idle-1.3.19-1003019.apk) |
+| | |
+| --- | --- |
+| **上游项目** | [DSPONLINE](https://github.com/snowsnow0926/DSPONLINE) |
+| **上游作者** | [@snowsnow0926](https://github.com/snowsnow0926) |
+| **上游站点** | https://dsponline.cn/ |
+| **基线版本** | 1.3.19 |
+| **上游许可证** | [PolyForm Noncommercial License 1.0.0](./LICENSE) |
 
-1.3.19 修复本地写入租约缺失或落后导致存档无法打开的问题。三端从 1.3.18 保档升级及 PWA 离线重开通过。[完整发布记录与回退](./docs/releases/1.3.19.md)
+本仓库**完整保留上游许可证与全部版权声明**。上游 README 已归档为
+[README.upstream.md](./README.upstream.md) / [README.upstream.en.md](./README.upstream.en.md)，方便对照。
 
-Windows 安装包当前为 `NotSigned`，Android 沿用长期发布证书。下载页提供 SHA-256 校验值；完整安装包信息见 [原生应用说明](./docs/NATIVE_APPLICATIONS.md)。
+### 本仓库相对上游改了什么
 
-> **许可说明：** 本仓库采用 [PolyForm Noncommercial License 1.0.0](./LICENSE)。源码可以查看、修改和用于非商业用途，但不允许未经书面授权收费销售、付费托管、商业集成或用于其他预期商业场景。本项目是 **source-available（源码公开）**，不是 OSI 意义上的开源软件。详见 [商业使用说明](./COMMERCIAL_USE.md)。
+只做加法，不动上游玩法内核：
 
-## 当前能力
+- **新增 `eforge.core` 独占内容包**：`src/eforge/content/` 下的物品 / 设备 / 配方 / 科技数据，
+  通过 `isEforgeRules()` 在运行时切换规则集，原版玩法仍可在「运营中心 → 内容包」转回。
+- **新增 Eforge 专属 UI**：顶部 HUD（基地切换 + 电网读数 + 设备开关）、区域图、工业简报、据点、
+  6 步开局引导。样式集中在 `src/styles/eforge-hud.css`。
+- **新增桌面发行版**：Electron 封装，便携数据目录（存档只在 exe 同目录 `data/`），
+  裁掉云账号 / 云存档 / 排行榜 / 自动更新 / 公开站页 / 管理后台 / PWA / Android 入口。
+- **上游契约保持不变**：`npm run test:upstream:core`（8 文件 / 371 tests）是硬门，
+  存档字段契约、引擎行为、内容包协议均未改动。
 
-在“运营中心 → 内容包”中可转回原版玩法。转换提供预览、验证快照和原版物资回收，保留停用的包配置供恢复，普通与速通存档沿用原模式。实体设备、系统安装及长时低配边界见发布记录。
+---
 
-- **无限画布工厂**：React 19 + React Flow，支持缩放、蓝图、跨行星生产线定位，以及桌面和手机横竖屏操作。
-- **完整工业生产链**：采矿、冶炼、制造、电力、传送带、物流、科研、戴森工程与银河终局；实时生产和离线结算遵守相同的物料规则。
-- **生产规划与制造**：多级递归制造、建筑制造中心、物流运输船、生产资料库，以及真实上游产线定位与高亮。
-- **本地存档保护**：主档、已验证备份、快照、三个手动槽位、换档恢复点、写入失败保护与诊断导出。
-- **云端进度**：用户名账号、可选邮箱、四槽云存档、修订历史、冲突处理和排行榜；普通与速通进度独立管理。
-- **内容包 v5** 可视化作者工具、手合与配方限制、科技实际加成、自定义生产规则、原版物品/传送带覆盖、安全改名与旧 ID 保档迁移。
-- **多端界面**：简体中文与 English，深色、亮色和跟随系统主题；字号设置及两套手机布局，语言偏好按设备保存。
-- **应用与自建服务**：Web/PWA、Electron Windows、Capacitor Android，以及 SQLite 云服务、备份恢复和独立节点部署工具。
+## 玩法简介
 
-完整且持续更新的功能状态见 [docs/PROJECT_STATUS.md](./docs/PROJECT_STATUS.md)。
+从一台采矿机、一个协议核心、一条传送带开始，把荒野铺成跨行星的工业网络。
 
-## 内容包与作者工具
+- **无限画布工厂**：React 19 + React Flow，缩放、蓝图、跨行星产线定位，桌面与手机横竖屏均可操作。
+- **完整工业生产链**：采矿 → 冶炼 → 制造 → 电力 → 传送带 → 物流 → 科研，实时与离线结算同一套物料规则。
+- **eforge 独占内容**：290 项物品、22 种设备、160 条配方、20 个科技节点，含武陵工业、
+  气体工业、混天食品与农场线。
+- **电网系统**：协议核心组网、发电/需求/供电率实时读数、电力节点覆盖与优先级。
+- **区域图**：世界 128×80 格，采集站 / 接入港 / 物流干线 / 电力线分层管理。
+- **单机优先**：存档在本地，断网可玩，无账号、无云同步、无遥测。
 
-在游戏的“运营中心 → 内容包 → 可视化作者工具”中创建、校验和导出声明式 JSON 内容包。当前支持：
+---
 
-- 新增物品、建筑、配方、科技与传送带等级，配置图标和分类。
-- 设置配方是否可手合、建筑可用配方，以及通过科技统一解锁的配方分组。
-- 让已完成科技实际影响生产速度、能耗、采矿效率和输入输出容量。
-- 定义燃料热值、发电效率，以及现有行星上的资源矿点和采矿建筑。
-- 兼容更新时保留库存、建筑和研究；通过显式旧 ID 映射迁移改名后的内容。
-- 在作者工具中安全改名，覆盖白名单内原版物品与传送带属性，预览残留并安全卸载。
-- 一键转回原版规则，验证快照并回收原版物资，需要恢复时重新启用包并载入转换前快照。
+## 运行
 
-从 [内容包指南](./docs/MODDING.md)、[晶体工业 v4 示例](./docs/examples/example-crystal-v4.content-pack.json) 和 [原版覆盖 v5 示例](./docs/examples/example-core-overrides-v5.content-pack.json) 开始。内容包使用经过校验的声明式规则，包配置按设备安装，换设备时需安装对应内容包及兼容版本。
+### 桌面版（推荐）
 
-## 本地开发
+从 [Releases](https://github.com/panxian-AI/Eforge/releases) 下载 zip，解压后直接运行 `集成工造.exe`。
 
-使用 Node.js 24。Windows 桌面构建还需要 Rust/Cargo 和对应的 C++ 构建工具；Android 环境见 [原生应用说明](./docs/NATIVE_APPLICATIONS.md)。首次安装：
+- 免安装，存档在 **exe 同目录的 `data/`**，卸载/升级不丢档。
+- 不写系统盘：`userData` / `sessionData` / `logs` 全部重定向到便携目录。
+- 断网可玩，全部计算在本机。
 
-```powershell
-npm ci
-npm --prefix server ci
+### 浏览器版（本地构建）
+
+```bash
+npm install
+npm run dev          # 开发服务器
+npm run build        # 产出 dist/
+npm run preview      # 预览构建产物
 ```
 
-终端一启动本地云服务：
+浏览器版与桌面版共用同一套渲染层，区别只在桌面版额外裁掉了联网入口。
 
-```powershell
-npm run server:dev
+### 自己打包桌面版
+
+```bash
+npm install
+npm run pack:eforge        # 产出 release-eforge/eforge-<version>-x64.zip
+npm run pack:eforge:nsis   # 追加 NSIS 安装包
+npm run smoke:eforge       # 冒烟测试（冷启动、标题、主流程、data 目录）
 ```
 
-终端二启动前端：
+打包缓存全部重定向到仓库内 `.cache/`，不写系统盘。详见 [docs/eforge/desktop.md](./docs/eforge/desktop.md)。
 
-```powershell
-npm run dev
+---
+
+## 开发
+
+```bash
+npm run check:eforge       # 质量门：tsc + vitest(src/eforge, src/game/eforge) + 静态检查
+npm run test:upstream:core # 上游契约硬门（8 文件 / 371 tests）
+npm run typecheck          # 仅类型检查
 ```
 
-浏览器打开 `http://127.0.0.1:4318`。本地服务默认数据库位于 `server/data/cloud.sqlite`，该目录已被 Git 忽略。
+实现进度与设计取舍见：
 
-如需本地运营后台，设置至少 32 字符且只用于开发的管理员 token：
+- [docs/eforge/PROGRESS.md](./docs/eforge/PROGRESS.md) —— 各里程碑做了什么、证据、下一步
+- [docs/eforge/sources.md](./docs/eforge/sources.md) —— 数据来源与版本分布
+- [docs/eforge/placeholder-list.md](./docs/eforge/placeholder-list.md) —— 占位项与已知限制
+- [docs/eforge/desktop.md](./docs/eforge/desktop.md) —— 桌面版构建与验收口径
+- [docs/IMPLEMENTATION-PLAN.md](./docs/IMPLEMENTATION-PLAN.md) —— 总体实施计划
 
-```powershell
-$env:DSP_ADMIN_TOKEN = "replace-with-a-local-random-value-at-least-32-chars"
-npm run server:dev
-```
+---
 
-访问 `http://127.0.0.1:4318/admin`。不要把真实 token、服务器密钥、玩家数据或生产数据库写入仓库、Issue、Pull Request 或聊天记录。
+## 许可
 
-## 社区构建
+本仓库沿用上游的 [PolyForm Noncommercial License 1.0.0](./LICENSE)。
 
-普通 Web 开发构建通过同源 `/api` 连接本地服务。社区打包的 Electron/Android 版本默认关闭云 API、账号深链和自动更新，不会连接官方 `dsponline.cn` 服务。
+源码可以查看、修改并用于**非商业用途**；不允许未经书面授权收费销售、付费托管、
+商业集成或用于其他预期商业场景。这是 **source-available（源码公开）**，不是 OSI 意义上的开源软件。
 
-自建实例需要在构建时显式设置自己的 HTTPS 地址。变量和官方/社区边界见 [docs/COMMUNITY_BUILDS.md](./docs/COMMUNITY_BUILDS.md) 与 [.env.example](./.env.example)。不要在社区分支中复用官方域名、签名、更新源或账号入口。
+如需商业授权，请同时联系上游作者与本仓库维护者。
 
-## 验证
+## 免责声明
 
-按改动范围选择检查，完整清单见 [测试与发布](./docs/TESTING_RELEASE.md)：
-
-```powershell
-npm run licenses:check
-npm run typecheck
-npm test
-npm run test:server
-npm run test:native
-npm run test:native-core:serial
-npm run test:ops
-npm run build
-npm run test:e2e
-```
-
-原生检查需要 Rust 工具链，浏览器测试默认使用本机 Google Chrome。GitHub 常规 CI 和浏览器兼容性检查采用手动触发。
-
-Windows 本地桌面目录包：
-
-```powershell
-npm run desktop:pack
-```
-
-`desktop:pack` 用于本地目录包验证。安装包身份、签名、更新清单和正式发布门禁见 [原生应用说明](./docs/NATIVE_APPLICATIONS.md)。可选 Rust 原生核心的支持范围与启用资格也以该文档为准。
-
-## 文档
-
-- [项目现状](./docs/PROJECT_STATUS.md)：当前版本、功能、部署、质量基线和已知风险。
-- [系统架构](./docs/ARCHITECTURE.md)：前端、模拟器、存档、云服务和部署边界。
-- [玩法与系统](./docs/GAMEPLAY_SYSTEMS.md)：稳定玩法规则和内容规模。
-- [内容包 Mod 指南](./docs/MODDING.md)：JSON 格式、字段、依赖、导入流程、存档边界和可用示例。
-- [原生应用](./docs/NATIVE_APPLICATIONS.md)：Windows/Android 构建、签名、更新和原生核心边界。
-- [测试与发布](./docs/TESTING_RELEASE.md)：按风险选择测试及正式发布清单。
-- [部署与运维](./docs/DEPLOYMENT_OPERATIONS.md)：双节点、备份、发布和回滚。
-- [社区构建](./docs/COMMUNITY_BUILDS.md)：自建 API、原生构建和更新地址配置。
-- [GitHub 公开检查单](./docs/GITHUB_RELEASE_CHECKLIST.md)：上传前后仓库安全设置。
-- [路线图](./docs/ROADMAP.md)：后续计划。
-- [版本记录](./CHANGELOG.md)：历史变更摘要；最新发布详见 [1.3.9](./docs/releases/1.3.9.md) 与 [1.3.10](./docs/releases/1.3.10.md)。
-
-## 参与和安全
-
-提交修改前请阅读 [CONTRIBUTING.md](./CONTRIBUTING.md)。安全漏洞不要创建公开 Issue，应按 [SECURITY.md](./SECURITY.md) 使用 GitHub 私密漏洞报告。
-
-官方服务的数据处理和使用规则见 [PRIVACY.md](./PRIVACY.md) 与 [TERMS.md](./TERMS.md)。第三方依赖及其许可证见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。项目名称和 Logo 的使用规则见 [TRADEMARKS.md](./TRADEMARKS.md)。
-
-## 许可证
-
-原创项目代码、文档和资产按 [PolyForm Noncommercial License 1.0.0](./LICENSE) 提供。未经维护者单独书面授权，不得商业使用。
-
-第三方组件继续适用各自许可证，完整运行时通知文本随构建保存在 [`public/THIRD_PARTY_LICENSES.txt`](./public/THIRD_PARTY_LICENSES.txt)。
+本项目是非官方分支，与《戴森球计划》开发商 **Youthcat Studio** 无关，
+也与上游 DSPONLINE 作者无隶属关系。所有游戏内数值、配方与名称的最终解释权归原作品所有。
