@@ -17,6 +17,7 @@ import "./styles/dynamic-import-recovery.css";
 import "./styles/save-storage.css";
 import "./styles/local-save-writer.css";
 import "./styles/ui-clarity.css";
+import "./styles/eforge-hud.css";
 import { AppLocaleProvider, initializeDocumentLocale } from "./i18n/locale";
 import { importWithRecovery, isDynamicImportFailure, reloadLatestBuild, runtimeErrorDiagnosticCode } from "./game/dynamicImportRecovery";
 import { initializeDocumentTheme } from "./game/uiPreferences";

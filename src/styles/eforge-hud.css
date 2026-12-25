@@ -1,0 +1,181 @@
+/* M9 · Eforge 桌面版 HUD 布局。
+ *
+ * 背景：EforgeHud / BaseSwitcher 等组件最初只有行内 style，没有成套的类样式，
+ * 带来两个实际问题：
+ *   1) 基地切换的 3 个槽位按钮按默认 inline-block 堆成 3 行（每个 18px 高），
+ *      把首行撑到 67px；
+ *   2) 行内 `max-width: 420` 把「基地名 + 三个槽位 + 四个功能按钮」硬压成两行，
+ *      横向又伸进画布右上角的 .canvas-selection-tools，形成可见重叠。
+ *
+ * 这里只处理「布局」：定位、尺寸、换行、避让；不改任何玩法、数据与文案。
+ * 桌面版主进程已固定 zoomFactor = 1（zoom≠1 会引发合成层错位），
+ * 所以媒体查询按真实窗口宽度生效，下面的断点是可信的。
+ */
+
+/* ── HUD 容器 ──────────────────────────────────────────────────────────────
+ * 父级是 .game-workspace（不是 .factory-canvas），left/top 都相对 workspace：
+ *   left = 物资栏宽度 + 12px 内缩；
+ *   top  = 68px，即画布首行（60px 的 .canvas-global-navigation 导航行）之下。
+ * 宽度按内容自适应；上限留出画布右上角 479px 宽的工具条位置，避免两者抢同一水平带。 */
+.eforge-hud {
+  position: absolute;
+  top: 68px;
+  left: calc(var(--resource-rail-width, 236px) + 12px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  max-width: min(620px, calc(100% - var(--resource-rail-width, 236px) - var(--inspector-panel-width, 306px) - 512px));
+  pointer-events: auto;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* 窄窗口：画布放不下「HUD 573 + 工具条 479」并排，改为上下分层——
+ * 工具条独占画布顶部一条（top:72），HUD 让到它下方（top:116），可占满整行宽。
+ * 1639px 是两者的临界值：画布宽 1088 以下就摆不平并排。 */
+@media (max-width: 1639px) {
+  .eforge-hud {
+    top: 116px;
+    /* 画布右上还有 170px 宽的 .canvas-density-status（y=184 与 HUD 同高），
+     * 一并扣掉，否则 HUD 右端会压住它。 */
+    max-width: calc(100% - var(--resource-rail-width, 236px) - var(--inspector-panel-width, 306px) - 24px - 178px);
+  }
+}
+
+/* ── 首行工具条：基地名 + 基地切换 + 四个功能按钮 ─────────────────────────
+ * 允许换行兜底；每个子项都不收缩（flex: 0 0 auto），避免按钮被压成竖排文字。 */
+.eforge-hud__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  row-gap: 4px;
+  padding: 6px 8px;
+  min-height: 0;
+}
+
+.eforge-hud__bar > span:first-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* ── 基地切换 ──────────────────────────────────────────────────────────────
+ * 三个槽位横排，槽位内「基地名 / 状态」两行紧凑排列。 */
+.eforge-base-switcher {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.eforge-base-switcher__slot {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 3px 7px;
+  border: 1px solid var(--line, rgba(120, 200, 190, 0.35));
+  border-radius: 5px;
+  background: rgba(60, 130, 120, 0.16);
+  color: var(--text, #d8efea);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eforge-base-switcher__slot strong {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.eforge-base-switcher__slot small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-soft, #93aaa4);
+  font-size: 10px;
+}
+
+.eforge-base-switcher__slot.is-active {
+  border-color: var(--cyan, #65cbb1);
+  background: rgba(101, 203, 177, 0.22);
+}
+
+.eforge-base-switcher__slot.is-locked {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.eforge-base-switcher__slot:hover:not(.is-locked) {
+  border-color: var(--cyan, #65cbb1);
+}
+
+/* ── 功能按钮：区域图 / 环境层 / 简报 / 据点 ───────────────────────────────
+ * 统一 26px 高、不换行、不被 flex 拉伸，保证与槽位按钮同一基线。 */
+.eforge-hud .eforge-open-region,
+.eforge-hud .eforge-toggle-environment-layer,
+.eforge-hud .eforge-open-briefing,
+.eforge-hud .eforge-open-outpost {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* ── 读数条：电网 / 选中设备 / 环境告警 ───────────────────────────────────
+ * 内部条目自动换行，容器不设固定宽度。 */
+.eforge-power-readout,
+.eforge-selected-readout,
+.eforge-environment-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 0;
+  max-width: 100%;
+}
+
+.eforge-power-readout > span,
+.eforge-selected-readout > span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.eforge-selected-readout > button {
+  margin-left: auto;
+}
+
+/* 告警条是长句，允许自然折行而不是撑宽容器。 */
+.eforge-environment-alert {
+  display: block;
+  line-height: 1.5;
+}
+
+/* ── 开局引导条 ──────────────────────────────────────────────────────────── */
+.eforge-onboarding {
+  max-width: 100%;
+}
+
+/* ── 极窄窗口（最小窗口 1024）─────────────────────────────────────────────
+ * 状态小字收掉只留基地名，保证三个槽位仍能横排。 */
+@media (max-width: 1180px) {
+  .eforge-base-switcher__slot small {
+    display: none;
+  }
+  .eforge-base-switcher__slot {
+    padding: 4px 7px;
+  }
+}

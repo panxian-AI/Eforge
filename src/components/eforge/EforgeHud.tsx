@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import type { GameState, PlanetId } from "../../game/types";
 import { getBuilding } from "../../game/content";
 import { getEforgeBaseSlotByPlanetId } from "../../game/eforge/flags";
@@ -59,12 +58,8 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
   const canToggle = Boolean(selected && selected.kind === "machine" && onToggleEntity);
   const enabled = selected?.eforgeEnabled !== false;
   return (
-    <div
-      className="eforge-hud nodrag nopan"
-      data-eforge-hud="true"
-      style={{ position: "absolute", top: 8, left: "calc(var(--resource-rail-width, 236px) + 12px)", zIndex: 40, display: "flex", flexDirection: "column", gap: 6, maxWidth: 420, pointerEvents: "auto" } as CSSProperties}
-    >
-      <div style={{ display: "flex", gap: 6, alignItems: "center", background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 8px", color: "#d8efea", fontSize: 12 }}>
+    <div className="eforge-hud nodrag nopan" data-eforge-hud="true">
+      <div className="eforge-hud__bar" style={{ background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, color: "#d8efea", fontSize: 12 }}>
         <span style={{ fontWeight: 700, color: "#8fd6c8" }}>{base?.name ?? "主基地"}</span>
         <BaseSwitcher state={state} onSwitch={onSwitchBase} onLockedClick={onLockedBaseClick} />
         {onOpenRegion ? (
@@ -129,7 +124,7 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
         className="eforge-power-readout"
         data-eforge-power-readout="true"
         data-power-factor={percent}
-        style={{ background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 10px", color: "#d8efea", fontSize: 12, display: "flex", flexWrap: "wrap", gap: "4px 12px" }}
+        style={{ background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 10px", color: "#d8efea", fontSize: 12 }}
       >
         <span>电网 <strong>{plan.networks.length}</strong> 张</span>
         <span>发电 <strong>{plan.generationKw.toFixed(1)}</strong> kW</span>
@@ -145,7 +140,7 @@ export function EforgeHud({ state, onSwitchBase, onLockedBaseClick, selectedEnti
         <div
           className="eforge-selected-readout"
           data-eforge-selected-readout="true"
-          style={{ background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 10px", color: "#d8efea", fontSize: 12, display: "flex", alignItems: "center", gap: 10 }}
+          style={{ background: "rgba(12, 20, 19, 0.86)", border: "1px solid rgba(120, 200, 190, 0.35)", borderRadius: 8, padding: "6px 10px", color: "#d8efea", fontSize: 12 }}
         >
           <span>{selectedBuilding.name}</span>
           {isEforgePowerNode(selected) ? (

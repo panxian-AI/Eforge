@@ -1,0 +1,107 @@
+# M9 · 《集成工造 Eforge》桌面版 electron-builder 配置（计划书 §6）。
+#
+# 与上游 package.json 的 build 段完全隔离：上游 stable / performance 打包走
+# desktop/pack.cjs 与 package.json.build（被 desktop/performance-edition-identity.test.cjs
+# 锁定，不能改）；eforge 打包走本文件，由 scripts/pack-eforge.mjs 调用。
+#
+# 关键约定：
+# - extraMetadata.desktopEditionId = "eforge-v1"：desktop/main.cjs 据此启用
+#   desktop/eforge-desktop-identity.cjs（便携数据目录 portableRoot/data + 品牌「集成工造」），
+#   并跳过自动更新；不写 C 盘用户目录。
+# - 不打包 extraResources（原生宿主缺失时上游已优雅降级）。
+# - files 精简：只带 dist（渲染层）、desktop（主进程/预加载/eforge 身份模块）、
+#   build/icon.png 与许可文档；生产依赖由 electron-builder 自动裁剪 node_modules。
+# - win.target：zip（主推绿色版）+ nsis（可选安装版：perMachine、默认 E:\Eforge、可改、
+#   卸载保留 data/）。NSIS 的默认目录与卸载行为见 build/eforge-installer.nsh。
+
+appId: com.panxian.eforge
+productName: 集成工造
+copyright: Copyright © 2026 panxian-AI
+
+asar: true
+
+directories:
+  output: release-eforge
+  buildResources: build
+
+files:
+  - dist/**
+  - desktop/**
+  - "!desktop/*.test.cjs"
+  - "!desktop/**/*.map"
+  - build/icon.png
+  - NOTICE-FORK.md
+  - LICENSE
+  - NOTICE
+  - COMMERCIAL_USE.md
+  - THIRD_PARTY_NOTICES.md
+  - cloud-transfer-contract.json
+  - package.json
+  # 主进程/预加载只 require electron、js-yaml、@electron/asar、@noble/hashes（延迟 require
+  # electron-updater，eforge 版直接 return 不会走到）。以下渲染层依赖已被 vite 打进 dist，
+  # 留在 asar 里只是白占体积（core-js-pure 3915 文件 / lucide-react 32MB 等），全部排除。
+  - "!node_modules/core-js-pure/**"
+  - "!node_modules/lucide-react/**"
+  - "!node_modules/@xyflow/**"
+  - "!node_modules/react/**"
+  - "!node_modules/react-dom/**"
+  - "!node_modules/zustand/**"
+  - "!node_modules/d3-*/**"
+  - "!node_modules/@capacitor/**"
+
+# 语言包：只保留中文（界面）与英文（兜底），其余 50+ 个 locale 裁掉（47MB → ~2MB）。
+# 不涉及运行期性能（Chromium 只加载匹配的 locale）。
+electronLanguages:
+  - zh-CN
+  - en-US
+
+extraMetadata:
+  desktopEditionId: eforge-v1
+  name: eforge
+  productName: 集成工造
+  description: 集成工造 Eforge · 离线单机工厂游戏
+  homepage: https://github.com/panxian-AI
+  repository:
+    type: git
+    url: https://github.com/panxian-AI/Eforge.git
+  bugs:
+    url: https://github.com/panxian-AI/Eforge/issues
+  author: panxian-AI
+  releaseChannel: stable
+  updateBaseUrl: ""
+  cloudApiBaseUrl: ""
+
+# 不打包原生宿主（缺失时桌面版优雅降级为纯 Web Worker 模拟）。
+extraResources: []
+
+# 图标（512×512 PNG，electron-builder 会转 .ico）。
+icon: build/icon.png
+
+win:
+  target:
+    - target: zip
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.png
+  executableName: 集成工造
+  # zip（绿色版）产物名。§6 的模板在 ${ext} 前没有点号，直接套到 zip 会得到无扩展名的
+  # `eforge-<ver>-x64-zip`（7za 会因此失败），这里补上 `.` → eforge-<ver>-x64.zip。
+  # nsis 的产物名由下方 nsis.artifactName 单独覆盖。
+  artifactName: eforge-${version}-x64.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: true
+  selectPerMachineByDefault: true
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  shortcutName: 集成工造
+  uninstallDisplayName: 集成工造 ${version}
+  include: build/eforge-installer.nsh
+  artifactName: eforge-${version}-x64-setup.${ext}
+
+# 离线单机版不做自动更新发布。
+publish: null

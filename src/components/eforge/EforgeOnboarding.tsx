@@ -13,12 +13,12 @@ export interface EforgeOnboardingProps {
   onOpenTechnology?: () => void;
 }
 
+/* 布局交给 .eforge-hud 的列流（本卡片是 HUD 的最后一个子元素）。
+ * 早期版本用 position: fixed + left/bottom: 12，会固定在视口左下角，
+ * 正好压在 108px 高的施工托盘（.construction-dock）上，形成重叠。
+ * 现在保持在 HUD 列内自然排布，只约束宽度。 */
 const cardStyle: CSSProperties = {
-  position: "fixed",
-  left: 12,
-  bottom: 12,
-  zIndex: 65,
-  width: "min(360px, calc(100vw - 24px))",
+  width: "min(340px, 100%)",
   background: "rgba(12, 20, 19, 0.94)",
   border: "1px solid rgba(120, 200, 190, 0.4)",
   borderRadius: 10,

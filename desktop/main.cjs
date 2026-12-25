@@ -319,6 +319,18 @@ function scheduleWindowStateSave() {
 function applyReadableDesktopZoom() {
   if (!mainWindow || mainWindow.isDestroyed()) return 1;
   const contentWidth = mainWindow.getContentBounds().width;
+  // M9：eforge 桌面版固定 zoomFactor = 1，不做整体缩放。
+  // 原因（实测，2026-12-25）：在 Windows 150% 缩放 + devicePixelRatio 1.875 的组合下，
+  // webContents.setZoomFactor(≠1) 会让合成层坐标与布局坐标错位——例如画布工具条
+  // 布局在 (569,140)，实际却绘制到 (1017,176)，偏移达 (448,36)；
+  // 表现为「有的浮层飘到别处、有的完全看不见、有的互相压住」。
+  // zoom=1 时绘制与布局像素级吻合，问题消失。
+  // 因此 eforge 的「自适应」改由 CSS 响应式承担（媒体查询 + 弹性布局），
+  // 而不是缩放整个页面。fontScale（字号设置）在 eforge 下同样不通过 zoom 生效。
+  if (desktopRuntimeIdentity.editionId === "eforge-v1") {
+    mainWindow.webContents.setZoomFactor(1);
+    return 1;
+  }
   const adaptiveScale = isDevelopment ? 1 : Math.max(1, Math.min(2, contentWidth / 1120));
   const zoomFactor = Math.max(0.64, Math.min(2.4, adaptiveScale * DESKTOP_BASE_SCALE * fontScale));
   mainWindow.webContents.setZoomFactor(Number(zoomFactor.toFixed(2)));

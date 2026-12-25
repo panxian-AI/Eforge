@@ -1068,3 +1068,48 @@
 - 依赖官网的按钮：仓库内唯一常量 `NATIVE_DOWNLOAD_URL`（`StartMenu.tsx:181`）无任何使用点，未渲染即不存在；QQ 群号全部已在桌面版隐藏。
 
 **下一步**：子块 3 打包脚本与配置（`scripts/pack-eforge.mjs` + `eforge-builder.yml` + 图标 + electron 二进制获取，不写 C 盘）。
+
+### 子块 3 · 打包脚本、品牌与桌面文档（完成）
+
+**做了什么**
+- `eforge-builder.yml`（新建）：独立打包配置，不动 `package.json` 的 `build.*`（上游 `desktop/performance-edition-identity.test.cjs` 锁定该段）。
+  - `appId: com.panxian.eforge`、`productName: 集成工造`、`directories.output: release-eforge`、`asar: true`、`icon: build/icon.png`、`win.executableName: 集成工造`。
+  - `extraMetadata`：`desktopEditionId: eforge-v1`（`isEforgeDesktopPackage` 判定依据）、`name: eforge`、`productName: 集成工造`、`updateBaseUrl: ""`、`cloudApiBaseUrl: ""`。
+  - `win.artifactName: eforge-${version}-x64.${ext}`、`nsis.artifactName: eforge-${version}-x64-setup.${ext}`（`${ext}` 前必须有点号，否则 7za 生成无扩展名文件而失败）。
+  - `files` 排除渲染层依赖（`core-js-pure` / `lucide-react` / `@xyflow` / `react` / `react-dom` / `zustand` / `d3-*` / `@capacitor`）——主进程运行时只 require `electron`、`js-yaml`、`@electron/asar`、`@noble/hashes`。
+  - `electronLanguages: [zh-CN, en-US]`：locale 由 55 个 47 MB 裁到 2 个 2 MB。
+  - `nsis`：`oneClick: false`、`perMachine: true`、`selectPerMachineByDefault: true`、`allowToChangeInstallationDirectory: true`、`deleteAppDataOnUninstall: false`、`include: build/eforge-installer.nsh`。
+- `build/eforge-installer.nsh`（新建）：`customInit` 在默认装到 `$PROGRAMFILES64` 且 `E:/` 可用时改到 `E:/Eforge`（尊重 `/D=` 与既有安装）；`customRemoveFiles` 卸载时先把 `$INSTDIR\data` 挪到 `$PLUGINSDIR` 再 `RMDir /r`，随后挪回 —— 卸载保留存档；`customUnInstallSection` 提示存档已保留。
+- `scripts/pack-eforge.mjs`（新建）：`buildDesktopPreload()` → `vite build`（`VITE_APP_PLATFORM=desktop`、`VITE_API_BASE_URL=""`、`VITE_RELEASE_CHANNEL=stable`）→ `electron-builder --config eforge-builder.yml --x64 --win zip|nsis`。
+  - 缓存全部重定向到仓库内（不写 C 盘）：`ELECTRON_BUILDER_CACHE=<repo>/.cache/electron-builder`、`ELECTRON_BUILDER_BINARIES_MIRROR=https://cdn.npmmirror.com/binaries/electron-builder-binaries/`、`CSC_IDENTITY_AUTO_DISCOVERY=false`。
+  - 因仓库 `package.json` 为 `"type": "module"`，需在 `.cache/package.json` 落 `{"type":"commonjs"}` 边界文件，否则缓存内 `icon-tool.js` 报 `require is not defined`。
+  - `resolveElectronDist()` 优先复用 `node_modules/electron/dist`（不下载 239 MB）。
+  - `verifyOutputs()` 校验 `集成工造.exe`、`resources/app.asar`、无 `resources/native`、无 `data/`、zip ≤ 140 MB。
+  - 参数：`--nsis`、`--dir`、`--no-build`。
+- `scripts/generate-eforge-icon.mjs`（新建）：纯数学栅格化 + 4×4 超采样自绘 512×512 图标（六边形环 + 六顶点节点 + 中央琥珀「工」字），仅用 `pngjs`（经 `createRequire("E:/tools/toolkit/")` 加载，不新增项目依赖、不写 C 盘）。替换上游准星图标 `build/icon.png`（17229 B → 27304 B）。
+- `scripts/smoke-eforge.mjs`（新建）：Playwright `_electron` 冒烟 —— 冷启动 3 次取中位数（门槛 3500 ms，超限告警）、标题必须为「集成工造」、主流程（开始游戏 → 放协议核心 → 区域图建采集站与电力线 → 接入港 → 物流干线 → 关窗退出码 0 → `data/` 非空）、`PORTABLE_EXECUTABLE_DIR` 隔离到临时目录。
+- `package.json` 新增脚本：`pack:eforge`、`pack:eforge:nsis`、`smoke:eforge`、`icon:eforge`。
+- `.gitignore` 增加 `.cache/`、`.tmp-eforge/`。
+- `docs/eforge/desktop.md`（新建）：桌面版构建、目录约定、验收口径与已知限制。
+
+**UI 修复（本轮实测发现，非计划书条目但阻塞验收）**
+- 症状：打包版浮层飘位、部分元素完全不可见、多个面板互相压住（用户两次反馈「UI整体有问题」「还是有很多ui重叠」）。
+- 根因 1（渲染层）：`webContents.setZoomFactor(≠1)` 在 Windows 150% 缩放 + `devicePixelRatio 1.875` 组合下导致合成层坐标与布局坐标错位。实测 `zoom=1.25` 时画布工具条布局在 `(569,140)`、实际绘制到 `(1017,176)`，偏移 `(448,36)`；`zoom=1` 时像素级吻合。→ eforge 分支固定 `zoomFactor = 1`，自适应改由 CSS 响应式承担。
+- 根因 2（布局）：`.eforge-hud` 的行内 `maxWidth: 420` 覆盖 CSS，把「基地名 + 3 槽位 + 4 按钮」压成两行 80px 高并横向伸进右上角工具条。→ 移除 `EforgeHud` 全部行内布局样式，改由 `src/styles/eforge-hud.css` 控制。
+- 根因 3（选择器）：`.eforge-hud` 的父级是 `.game-workspace`（与 `.factory-canvas` 兄弟），` .factory-canvas:has(.eforge-hud) …` 永不匹配。→ 相关选择器改用 `.game-workspace:has(> .eforge-hud)`。
+- 根因 4（引导条）：`EforgeOnboarding` 用 `position: fixed; left: 12; bottom: 12` 固定在视口左下角，压在 108px 高的施工托盘上。→ 改为留在 HUD 列内自然排布，只约束宽度 `min(340px, 100%)`。
+- `src/styles/eforge-hud.css`（新建）：补全此前**完全没有任何 CSS 定义**的 20 个 eforge 类（`eforge-hud` / `eforge-hud__bar` / `eforge-base-switcher` / `__slot` / 4 个功能按钮 / 3 个读数条 / `eforge-onboarding`）。HUD `top: 68px`；`max-width: min(620px, calc(100% - 侧栏 - 512px))`；`@media (max-width: 1639px)` 让 HUD 下移到 `top: 116px` 避开工具条；`@media (max-width: 1180px)` 隐藏槽位状态小字。
+
+**证据**
+- `npm run pack:eforge` → `eforge-pack-ok  zip=132.4 MB`（≤ 140 MB 达标）；asar 内 `desktopEditionId=eforge-v1`、`productName=集成工造`、locales 仅 `en-US.pak` + `zh-CN.pak`。
+- 四档窗口实测（1024×700 / 1280×800 / 1440×900 / 1920×1080）重叠面积全为 0：`hud×tools`、`hud×nav`、`hud×density`、`tools×nav`、`tools×density`、`tools×minimap`、`tools×controls`、`onboarding×dock`、`onboarding×tools`、`onboarding×rail`、`onboarding×density`，且全部元素都在画布内。
+- `npm run check:eforge` → `Test Files 25 passed | 1 skipped (26)` / `Tests 198 passed | 2 skipped (200)`，静态门通过。
+- `node --check desktop/main.cjs` → exit 0；`npx tsc -b --pretty false` → 通过。
+
+**未在本子块做（后续）**
+- `npm run smoke:eforge` 物流干线步骤 `data-link-confirm` 仍为 disabled 后 detach（选择器/前置条件待修）。
+- 冷启动实测（≤ 3.5 s）与断网可玩验证待补。
+- NSIS 安装包实测（`--nsis`）待补。
+- eforge 下 `fontScale`（字号设置）不再通过 zoom 生效 —— 已记入 `placeholder-list.md`。
+
+**下一步**：GitHub 新仓库 + README 致谢上游 + Release 发布 zip；随后做在线可玩站点（前端全本地计算，仅排行榜需联网）。

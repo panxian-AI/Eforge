@@ -7,6 +7,8 @@ playwright-report/
 artifacts/
 release/
 release-*/
+.cache/
+.tmp-eforge/
 server/data/
 .env
 .env.*

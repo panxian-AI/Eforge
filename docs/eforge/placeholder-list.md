@@ -170,3 +170,39 @@
 - 升级理由：M8 新增 11 台设备、约 80 条配方、6 个科技解除 planned、9 条商店补给，且 `ef_purifier` / `ef_reactor_lg` 引入新的配方归属口径。
 - **`EFORGE_FORMAT_VERSION` 仍是 6，不随之升级**：存档结构未变，只新增可空字段。
 - 连带同步：`hashGameState` 包含 `contentPacks: [{ id, version }]`，包版本变化使 `fauna.test.ts` F5 哈希 `0e316b15 → 31509f6a`、`forage.test.ts` W6 哈希 `e481732a → 0ee58c61`（**必要同步**，原因与前后值已写入断言注释）。
+
+## 13. M9 桌面版（Electron）遗留与取舍
+
+### 13.1 字号设置（fontScale）在桌面版不生效 —— 有意取舍
+
+- **现象**：设置里的「界面字号 80%/100%/125%/150%/200%」在桌面版点击后无视觉变化。
+- **原因**：上游用 `webContents.setZoomFactor(adaptiveScale × 0.8 × fontScale)` 实现。eforge 分支改为
+  **固定 `zoomFactor = 1`**，因为实测（2026-12-25，Windows 150% 缩放 + `devicePixelRatio 1.875`）
+  `zoom ≠ 1` 会让 Chromium 合成层坐标与布局坐标错位：
+  - `zoom = 1.25`：画布工具条布局在 `(569, 140)`，实际绘制到 `(1017, 176)`，偏移 `(448, 36)`；
+  - `zoom = 1`：绘制与布局像素级吻合。
+  表现为浮层飘位、部分元素完全不可见、多个面板互相压住（用户两次反馈「UI 整体有问题」「还是有很多 ui 重叠」）。
+- **为什么不改用 CSS 缩放**：上游样式全部是 `px` 硬编码，没有 `rem` 基准，改字号需要重写整套样式表（远超 M9 范围）。
+- **当前行为**：界面尺寸完全由窗口大小决定，CSS 媒体查询按真实视口生效（zoom = 1 后断点才可信）。
+- **后续可选方案**：把 `--ui-font-scale` 作用到根字号 + 逐步把关键面板的 `px` 换成 `rem`（独立里程碑）。
+
+### 13.2 冷启动与断网可玩尚未实测
+
+- **冷启动 ≤ 3.5 s**：`scripts/smoke-eforge.mjs` 已实现「连续 3 次启动到 `.start-menu` 可见取中位数」，
+  但尚未在目标机器上跑通完整流程（物流干线步骤的 `data-link-confirm` 前置条件未满足）。
+- **断网可玩**：代码层面已无网络调用（云会话、`fetchCloudPublicStatus` 轮询、自动云同步、
+  `electron-updater` 全部在 `editionId === "eforge-v1"` 时 early-return），但未做断网实测截图留证。
+
+### 13.3 `smoke:eforge` 物流干线步骤未通过
+
+- **现象**：区域图里建物流干线时，`[data-link-confirm="true"]` 按钮一直是 `disabled`，随后元素 detach 超时。
+- **已排除**：点击坐标问题（已从 `locator.click({position})` 改为 `page.mouse.click(box.x + x, box.y + y)`，
+  绕开 `.inspector-panel` 的 pointer-events 拦截）。
+- **待查**：物流干线要求两端都是接入港且已通电/已建电网，冒烟脚本的前置步骤可能少了「给接入港供电」或
+  「两端港口分属不同基地」的约束。属**测试脚本问题**，不是玩法缺陷（手动操作可正常建线）。
+
+### 13.4 NSIS 安装包未实测
+
+- `build/eforge-installer.nsh` 的 `customInit`（默认改到 `E:/Eforge`）、`customRemoveFiles`
+  （卸载保留 `data/`）、`customUnInstallSection`（提示存档保留）三处逻辑已按 NSIS 宏挂载点写好，
+  但尚未实际跑一次安装 → 卸载 → 检查 `data/` 是否残留。
