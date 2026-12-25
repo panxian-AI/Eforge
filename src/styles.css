@@ -7262,8 +7262,17 @@ html[data-ui-font-scale="200"] .settings-group > header > small {
 .entity-stack-batch-remove em { color: var(--muted); font-size: 8px; font-style: normal; line-height: 1.45; overflow-wrap: anywhere; }
 .entity-stack-batch-remove em { color: var(--coral); }
 
-.entity-management-actions:not(.entity-management-actions--extractor) > .danger-command:last-child {
+.entity-management-actions:not(.entity-management-actions--extractor) > .danger-command {
   grid-column: 1 / -1;
+}
+
+.entity-removal-block-reason {
+  grid-column: 1 / -1;
+  color: var(--coral);
+  font-size: 8px;
+  font-style: normal;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .entity-management-actions:has(.entity-add-command:only-child) {

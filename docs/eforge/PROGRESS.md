@@ -1255,3 +1255,29 @@
   `/api/health` 正常）；`Eforge-assets` 推送 commit `c35641822f`。线上首次加载在沙箱里能进入下载阶段并真实从 GitHub 拉取
   （进度已显示 111/188、5.75 MB / 11.5 MB），但沙箱代理把 GitHub 限速到约 26 KB/s + 偶发超时，未能等到 100%（沙箱网络因素）。
 - 构建产物 `dist-shell/`、`dist-assets/` 已加入 `.gitignore`（不入库，按 `site.md` §7.2 重新生成即可）。
+
+---
+
+## 界面/引擎缺陷修复：回收原因透出、接入港检查器、设备配方互串、研究模式不自动跳配方（2026-12-26）
+
+**问题与根因**
+- **回收失败只提示「超出安全整数范围」**：`removeEntity` 对核心辖区未清空、接入港仍绑干线、返还溢出等拦截一律静默 `return state`，`App.tsx` 统一按「返还溢出」提示，误导玩家。
+- **接入港检查器与物流缓存设备串功能**：`ef_gate` 的 `kind: "storage"` 落进通用「物流缓存设施」面板（缓存物品/输入缓存/可用库存），而它实际是区域图物流干线基地端。
+- **精炼炉/粉碎机及所有同 family 机器配方互串**：`buildingSupportsRecipe` 在无 `recipePolicies` 时按 `family` 匹配；`ef_smelter`/`ef_crusher`/`ef_xiran_oven` 同属 `smelter`，`ef_parts`/`ef_packager`/`ef_shaper`/`ef_filler`/`ef_winder`/`ef_seeder`/`ef_planter`/`ef_dismantler`/`ef_research` 同属 `assembler`，各自继承全族配方；新放下的粉碎机默认配方甚至落在精炼炉的 `ef_smelt_blueiron_ingot`。
+- **研究模式接入手动材料自动跳到进阶模式**：研发站默认/停在 `matrix_research` 时，`getAutoRecipeForInput` 仍会在「默认配方且无缓冲」时按输入物品搜索配方；`matrix_research.inputs` 为空被过滤，`ef_research_data_basic` 第一条命中 `ef_research_advanced`，`configureAutoTargetRecipe` 把 `recipeId` 切走，导致无法选科技提交研究。其中 `acceptedInputs` 对 `matrix_research` 的特判因前置 `inputs.some` 永远不成立（死代码）。
+
+**修复**
+- `src/game/engine.ts`：
+  - 新增 `getEntityRemovalBlockReason(state, entityId, count?)` 作为回收拦截与文案的唯一来源（含 `getCoreRemovalBlockReason` / `getGateRemovalBlockReason` 及返还安全整数检查），`removeEntity` 与 `getBatchRemovalBlockReasons` 复用；单删/Delete 批量/批量确认均透出具体原因。
+  - `getAutoRecipeForInput`：`entity.recipeId === "matrix_research"` 直接返回 `undefined`（研究模式按 `targetConsumes` 已接受全部研究数据，不应自动切配方）；删除 `matrix_research` 的无效 `acceptedInputs` 特判。
+- `src/eforge/manifest.ts`：`recipePolicies` 末尾追加自动生成的 `EFORGE_OWN_RECIPE_POLICIES`——所有带 `family` 且未手写白名单的 Eforge 机器各绑定自身 `buildingId` 的配方；手写项（`ef_huntian` / `ef_purifier` / 反应池表 10 共享 / `ef_conv_sg` 等）保持原样。
+- `src/App.tsx`：`handleRemoveEntity`、Delete 键批量回收、`handleBatchRemove` 均改为读取 `getEntityRemovalBlockReason` / `getBatchRemovalBlockReasons` 并提示真实原因。
+- `src/components/GamePanels.tsx`：storage 分支开头对 `isEforgeGate(entity)` 走专用 `GateInspector`（复用既有 `src/components/eforge/GateInspector.tsx`）+ 状态/电网/描述/回收管理；`EntityManagementActions` 回收按钮按 `getEntityRemovalBlockReason` 禁用并显示原因小字。
+- `src/styles.css`：新增 `.entity-removal-block-reason`；回收按钮跨列选择器改为 `> .danger-command`（新增 `<small>` 后原 `:last-child` 失效）。
+- 测试：
+  - `src/game/eforge/machineRecipes.test.ts`（新，5 项）：同 family 机器必须有 `recipePolicies`；精炼炉/粉碎机配方互不包含且新建设备默认落在自身第一配方；研发站分别接入基础/进阶/精密研究数据后 `recipeId` 保持 `matrix_research`。
+  - `src/game/eforge/zone.test.ts`：补 `getEntityRemovalBlockReason` 断言（核心辖区未清空含提示文案、清空后为 null、非核心为 null）。
+
+**验证**：`npm run check:eforge` 通过；`tsc -b` 通过；`vitest run src/eforge src/game/eforge src/pwaServiceWorker.test.ts` → `31 passed | 1 skipped (32)` / `239 passed | 2 skipped (241)` + Worker 10/10。
+
+**打包同步**：`release-eforge/` 旧包（12-25 16:00）早于 `d6c60dc`（20:21），本轮修复后需重新 `npm run pack:eforge`。

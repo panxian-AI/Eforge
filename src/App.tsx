@@ -154,6 +154,7 @@ import {
   getRecursiveHandcraftPlan,
   MIN_CANVAS_REGION_SIZE,
   getEntityOutputCapacity,
+  getEntityRemovalBlockReason,
   getEntityRemovalPreview,
   getEffectiveSimulationMultiplier,
   getEntityOperatingStatus,
@@ -13643,7 +13644,13 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           }
           const next = beltIds.reduce((candidate, beltId) => removeBelt(candidate, beltId), removeEntities(current, entityIds));
           if (next === current) {
-            setNotice("回收未执行：目标可能已锁定，或返还数量超出安全整数范围，请先导出备份");
+            const batchReason = isEforgeRules()
+              ? (getBatchRemovalBlockReasons(current, entityIds)[0]
+                ?? entityIds.map((entityId) => getEntityRemovalBlockReason(current, entityId)).find((reason): reason is string => Boolean(reason)))
+              : undefined;
+            setNotice(batchReason
+              ? `回收未执行：${batchReason}`
+              : "回收未执行：目标可能已锁定，或返还数量超出安全整数范围，请先导出备份");
             playTone("alert");
             return;
           }
@@ -13905,6 +13912,13 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
     const availableCount = entity.kind === "vein" ? entity.minerCount : entity.machineCount;
     const removedCount = Math.min(availableCount, count ?? availableCount);
     const removesNode = entity.kind !== "vein" && removedCount >= entity.machineCount;
+    // 先把拦截原因算出来：引擎会静默返回原 state，不提前判就只剩一句误导性的「返还超出安全整数范围」。
+    const removalBlockReason = getEntityRemovalBlockReason(gameRef.current, entityId, count);
+    if (removalBlockReason) {
+      setNotice(`回收未执行：${removalBlockReason}`);
+      playTone("alert");
+      return;
+    }
     if (removesNode) {
       const warning = entity.buildingId === "micro_black_hole_connector"
         ? "回收微型黑洞连接装置会移除该实体的累计销毁统计。已经销毁的物资无法恢复，确认继续吗？"
@@ -13915,7 +13929,8 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
     const before = gameRef.current;
     const next = removeEntity(before, entityId, count);
     if (next === before) {
-      setNotice("回收未执行：返还后数量将超出安全整数范围，请先导出备份并联系存档救援");
+      const reason = getEntityRemovalBlockReason(before, entityId, count);
+      setNotice(reason ? `回收未执行：${reason}` : "回收未执行：目标状态已变化，请重试");
       playTone("alert");
       return;
     }
@@ -21479,6 +21494,14 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
       setNotice("回收未执行：预计返还会超出安全整数范围，请先导出备份并联系存档救援");
       playTone("alert");
       return;
+    }
+    if (isEforgeRules()) {
+      const blockReasons = getBatchRemovalBlockReasons(gameRef.current, entityIds);
+      if (blockReasons.length > 0) {
+        setNotice(`回收未执行：${blockReasons.join("；")}`);
+        playTone("alert");
+        return;
+      }
     }
     const returnLabels = preview.returns.slice(0, 6).map((entry) =>
       `${getConstructionDefinition(entry.constructionId)?.name ?? entry.constructionId} ×${formatQuantityCompact(entry.amount)}`);

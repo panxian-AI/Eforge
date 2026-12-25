@@ -95,6 +95,33 @@ export const EFORGE_ALL_ITEMS = [
 /** 120+ 条工业配方 + 73 条 misc 混天配方。 */
 export const EFORGE_ALL_RECIPES = [...EFORGE_RECIPES, ...EFORGE_HUNTIAN_RECIPES];
 
+/**
+ * 已在 recipePolicies 里手写白名单（含跨设备共用表/子集选择）的设备。
+ * 其余带 family 的 Eforge 生产设备必须自动生成「只含自己配方」的白名单：
+ * buildingSupportsRecipe 在无 policy 时会按 family 回退，同族设备会互相继承全部配方
+ * （精炼炉与粉碎机、各 assembler 设备与研发站、各 chemical 设备都会互串）。
+ */
+const EXPLICIT_RECIPE_POLICY_BUILDING_IDS = new Set([
+  "ef_huntian",
+  "ef_purifier",
+  "ef_reactor",
+  "ef_reactor_lg",
+  "ef_conv_sg",
+  "ef_gas_reactor",
+  "ef_waste",
+  "ef_balance",
+  "ef_magic1",
+  "ef_magic2",
+]);
+
+const EFORGE_OWN_RECIPE_POLICIES = EFORGE_BUILDINGS
+  .filter((building) => building.kind === "machine" && building.family && !EXPLICIT_RECIPE_POLICY_BUILDING_IDS.has(building.id))
+  .map((building) => ({
+    buildingId: building.id,
+    recipeIds: EFORGE_ALL_RECIPES.filter((recipe) => recipe.buildingId === building.id).map((recipe) => recipe.id),
+  }))
+  .filter((policy) => policy.recipeIds.length > 0);
+
 /** M5 · 基地内物流与仓储规则（§4.5）：管道 120/min、限流 6..60 步长 6、暗管 ≤300 格。 */
 const EFORGE_LOGISTICS_RULES: NonNullable<EforgeRules["logistics"]> = {
   pipe: {
@@ -251,6 +278,8 @@ export function buildEforgeManifest(): ContentPackManifest {
       { buildingId: "ef_balance", recipeIds: ["ef_balance_heng"] },
       { buildingId: "ef_magic1", recipeIds: ["ef_magic1_ming"] },
       { buildingId: "ef_magic2", recipeIds: ["ef_magic2_hui"] },
+      // 其余同族机器各管各的配方（精炼炉≠粉碎机≠天有洪炉；研发站只保留研发配方与研究模式）。
+      ...EFORGE_OWN_RECIPE_POLICIES,
     ],
     belts: [],
     beltOverrides: [

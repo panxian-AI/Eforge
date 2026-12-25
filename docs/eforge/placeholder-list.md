@@ -335,3 +335,9 @@
   与进度可视化正常刷新，**未等到 100% 进入开始菜单**。逻辑正确性由本地双端口端到端（`local-split-test.mjs`）与 5 项 SW 单测覆盖；
   真实网络下的首开耗时、重试按钮、二次秒开待用户用普通浏览器验证。
 - 本地测试里的 404：`/api/analytics`、`/api/health` 在纯静态本地服务下不存在，属预期；线上由 Pages Functions 提供。
+
+## 17. 配方隔离与研究模式（2026-12-26）
+
+- `recipePolicies` 现在由 `manifest.ts` 为「带 `family` 且未手写白名单」的 Eforge 机器自动生成自身配方清单（精炼炉/粉碎机/天有洪炉/研发站/各 assembler 与 chemical 设备），修复与 `buildingSupportsRecipe` family 回退叠加导致的配方互串；手写白名单（`ef_huntian`、`ef_purifier`、`ef_reactor`/`ef_reactor_lg` 表 10、`ef_conv_sg`/`ef_gas_reactor`/`ef_waste`/`ef_balance`/`ef_magic1`/`ef_magic2`）不变。
+- `getAutoRecipeForInput` 在 `recipeId === "matrix_research"` 时不再自动切配方；研发站接研究数据保持研究模式。
+- 新增审计单测 `src/game/eforge/machineRecipes.test.ts`：同 family 多台机器必须各有 `recipePolicies`，后续新增机器若漏配会在测试中直接失败。

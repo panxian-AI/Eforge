@@ -11156,15 +11156,16 @@ function hasBufferedItems(entity: FactoryEntity): boolean {
  */
 function getAutoRecipeForInput(state: GameState, entity: FactoryEntity, itemId: ItemId): RecipeDefinition | undefined {
   if (entity.kind !== "machine" || !entity.buildingId || entity.interactionLocked || hasBufferedItems(entity)) return undefined;
+  // 研究模式是全研究数据通用的特殊协议（inputs 为空，按 targetConsumes 分支接受三种研究数据）。
+  // 研发站默认停在 research 模式时，接入手动研究数据不能触发自动切配方（否则会跳到进阶/精密数据生产配方）。
+  if (entity.recipeId === "matrix_research") return undefined;
   const recipes = getRecipesForBuilding(entity.buildingId)
     .filter((recipe) => isRecipeTechnologyAvailable(recipe, state.research.completedTechIds));
   const defaultRecipe = recipes[0];
   if (!defaultRecipe || entity.recipeId !== defaultRecipe.id) return undefined;
   return recipes.find((recipe) => {
     if (!recipe.inputs.some((input) => input.itemId === itemId)) return false;
-    const acceptedInputs = new Set<string>(recipe.id === "matrix_research"
-      ? researchAcceptedItemIds()
-      : recipe.inputs.map((input) => input.itemId));
+    const acceptedInputs = new Set<string>(recipe.inputs.map((input) => input.itemId));
     const proliferatorItemId = entity.sprayCoaterInstalled ? getEntityProliferatorItemId(entity) : undefined;
     if (proliferatorItemId) acceptedInputs.add(proliferatorItemId);
     const producedOutputs = new Set(recipe.outputs.map((output) => output.itemId));
@@ -14602,14 +14603,51 @@ export function removePipe(state: GameState, pipeId: string): GameState {
 }
 
 /**
- * 批量删除前置校验（M5）：列出因接入港仍绑定区域物流干线而不可删除的实体。
+ * 单个实体回收被拦截的原因（引擎与 UI 共用，保证提示文案与真实拦截一致）。
+ * `removeEntity` 内部按同一顺序判定并静默返回原 state，UI 必须先调这里取文案，
+ * 否则「核心辖区内还有设备」「接入港仍绑定干线」都会被误报成「返还超出安全整数范围」。
+ */
+export function getEntityRemovalBlockReason(state: GameState, entityId: string, count?: number): string | null {
+  const entity = state.entities.find((item) => item.id === entityId);
+  if (!entity) return "目标设备不存在或已被删除";
+  if (entity.interactionLocked) return "设备已锁定，请先解锁后再回收";
+  const fullRemoval = entity.kind === "vein"
+    ? entity.minerCount > 0 && Math.min(entity.minerCount, count ?? entity.minerCount) >= entity.minerCount
+    : entity.machineCount > 0 && Math.min(entity.machineCount, count ?? entity.machineCount) >= entity.machineCount;
+  if (entity.kind === "vein" && entity.minerCount < 1) return "该矿脉上没有可回收的采矿机";
+  if (isEforgeRules() && fullRemoval && isEforgeCoreBuilding(entity.buildingId)) {
+    const reason = getCoreRemovalBlockReason(state, entityId);
+    if (reason) return `${reason}。可先在辖区内逐个回收这些设备，再回收核心本身。`;
+  }
+  if (isEforgeRules() && fullRemoval) {
+    const reason = getGateRemovalBlockReason(state, entityId);
+    if (reason) return reason;
+  }
+  if (entity.kind === "vein") {
+    const recovered = Math.min(entity.minerCount, count === undefined ? entity.minerCount : Math.max(1, Math.floor(count)));
+    if (safeInventoryAdd(state.construction[getExtractorBuildingId(entity.resourceId!)], recovered) === null) {
+      return "回收未执行：采矿机返还后数量将超出安全整数范围，请先导出备份并联系存档救援";
+    }
+    return null;
+  }
+  if (entity.buildingId && entity.machineCount > Math.min(entity.machineCount, count ?? entity.machineCount)) return null;
+  if (!getEntityRemovalPreview(state, [entityId]).refundSafe) {
+    return "回收未执行：返还后施工库存数量将超出安全整数范围，请先导出备份并联系存档救援";
+  }
+  return null;
+}
+
+/**
+ * 批量删除前置校验（M5）：列出因核心辖区未清空或接入港仍绑定区域物流干线而不可删除的实体。
  * UI 在 removeEntities 之前调用，把文案拼进确认对话框。
  */
 export function getBatchRemovalBlockReasons(state: GameState, entityIds: readonly string[]): string[] {
   if (!isEforgeRules()) return [];
   const reasons: string[] = [];
   for (const entityId of entityIds) {
-    const reason = getGateRemovalBlockReason(state, entityId);
+    const entity = state.entities.find((item) => item.id === entityId);
+    const reason = getGateRemovalBlockReason(state, entityId) ??
+      (isEforgeCoreBuilding(entity?.buildingId) ? getCoreRemovalBlockReason(state, entityId) : null);
     if (reason) reasons.push(reason);
   }
   return reasons;
@@ -15635,8 +15673,8 @@ export function setSplitterMode(state: GameState, entityId: string, mode: "balan
 export function removeEntity(state: GameState, entityId: string, count?: number): GameState {
   const entity = state.entities.find((item) => item.id === entityId);
   if (!entity || entity.interactionLocked) return state;
-  if (isEforgeRules() && isEforgeCoreBuilding(entity.buildingId) && getCoreRemovalBlockReason(state, entityId)) return state;
-  if (isEforgeRules() && getGateRemovalBlockReason(state, entityId)) return state;
+  // 拦截判定集中在 getEntityRemovalBlockReason（UI 共用同一份文案），这里只做守门。
+  if (getEntityRemovalBlockReason(state, entityId, count)) return state;
   if (entity.kind === "vein") {
     if (!entity.resourceId || entity.minerCount < 1) return state;
     const requested = count === undefined ? entity.minerCount : Math.max(1, Math.floor(count));

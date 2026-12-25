@@ -11,7 +11,7 @@ import {
   isEforgeCoreBuilding,
 } from "./zone";
 import { getBuilding } from "../content";
-import { getBlueprintPlacementPreview, hasExactEntityPositionOverlap, placeBuilding, removeEntity } from "../engine";
+import { getBlueprintPlacementPreview, getEntityRemovalBlockReason, hasExactEntityPositionOverlap, placeBuilding, removeEntity } from "../engine";
 import type { BlueprintDefinition, BuildingId, GameState, TechId } from "../types";
 
 function withStock(state: GameState, buildingId: string, count: number): GameState {
@@ -116,9 +116,17 @@ describe("M2 · C5 核心与辖区（70×70 格并集、画布无边界）", () 
     expect(getCoreRemovalBlockReason(state, core.id)).toBe("拆除核心前需先清空其辖区内的其它实体（仍有 1 个）");
     expect(removeEntity(state, core.id)).toBe(state);
 
+    // UI 必须拿到与拦截一致的文案，而不是「返还超出安全整数范围」这种误报。
+    const blockReason = getEntityRemovalBlockReason(state, core.id);
+    expect(blockReason).toContain("拆除核心前需先清空其辖区内的其它实体（仍有 1 个）");
+    expect(blockReason).toContain("再回收核心本身");
+    // 辖区内的普通设备本身不被拦截。
+    expect(getEntityRemovalBlockReason(state, smelter.id)).toBeNull();
+
     state = removeEntity(state, smelter.id);
     expect(state.entities.some((entity) => entity.id === smelter.id)).toBe(false);
     expect(getCoreRemovalBlockReason(state, core.id)).toBeNull();
+    expect(getEntityRemovalBlockReason(state, core.id)).toBeNull();
     const removed = removeEntity(state, core.id);
     expect(removed).not.toBe(state);
     expect(removed.entities.some((entity) => entity.id === core.id)).toBe(false);
