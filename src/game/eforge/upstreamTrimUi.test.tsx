@@ -163,4 +163,20 @@ describe("M9 · 上游入口在 App 层统一门控", () => {
     const before = appSource.slice(Math.max(0, idx - 600), idx);
     expect(before).toContain("isEforgeRules()");
   });
+
+  it("上游工作区渲染层全部带 !isEforgeRules() 兜底", () => {
+    // 入口门控之外再加渲染层保险：即使状态被导航/定位直接置真，也不渲染上游工作区。
+    const gates = [
+      "{starMapOpen && !isEforgeRules()",
+      "{constructionCenterOpen && !isEforgeRules()",
+      "{galaxyOpen && !isEforgeRules()",
+      "{campaignOpen && !isEforgeRules()",
+      "{systemSpaceStationOpen && systemSpaceStationId && !isEforgeRules()",
+      "{dysonPlannerOpen && !isEforgeRules()",
+    ];
+    for (const gate of gates) expect(appSource, `缺少渲染层门控：${gate}`).toContain(gate);
+    // 空间站有两种渲染分支（native / legacy），都要带门控。
+    const orbital = appSource.match(/\{orbitalStationOpen && !isEforgeRules\(\)/g) ?? [];
+    expect(orbital.length, "orbitalStation 两个分支都要带门控").toBe(2);
+  });
 });

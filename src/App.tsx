@@ -24424,7 +24424,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         onEntitySearchRequest={updateCommandPaletteEntitySearchRequest}
       />
       <Suspense fallback={<WorkspaceLoading />}>
-        {constructionCenterOpen ? nativePlayerAuthorityOwnsRuntime ? (
+        {constructionCenterOpen && !isEforgeRules() ? nativePlayerAuthorityOwnsRuntime ? (
           <NativeConstructionCenterWorkspace
             open
             frame={nativeConstructionCenterWorkspaceFrame}
@@ -24463,7 +24463,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
             }}
           />
         ) : null}
-        {galaxyOpen ? nativePlayerAuthorityOwnsRuntime ? (
+        {galaxyOpen && !isEforgeRules() ? nativePlayerAuthorityOwnsRuntime ? (
           <NativeGalaxyWorkspace
             key={nativeCampaignGalaxyIdentity
               ? `${nativeCampaignGalaxyIdentity.sessionId}\u0000${nativeCampaignGalaxyIdentity.runId}\u0000${nativeCampaignGalaxyIdentity.registryFingerprint}`
@@ -24759,7 +24759,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
         {recipesOpen ? <RecipeWorkspace key={nativeRecipeWorkspaceIdentity
           ? `${nativeRecipeWorkspaceIdentity.sessionId}\u0000${nativeRecipeWorkspaceIdentity.runId}\u0000${nativeRecipeWorkspaceIdentity.registryFingerprint}`
           : "recipe-web"} open readOnly={nativePlayerAuthorityOwnsRuntime && (!nativeRecipeFocusReadModel || nativePlayerAuthorityCommandPending || nativeRecipeWorkspaceReadStatus !== "ready")} readModel={recipeWorkspaceReadModel} onReadRequest={updateRecipeWorkspaceSelector} mobile={nextMobileShell} mobileSubview={mobileWorkspaceSubview} onMobileOpenDetail={mobileNavigation.openWorkspaceSubview} onMobileReplaceDetail={(subview) => mobileNavigation.replaceWorkspaceSubview(subview)} focusItemId={campaignFocusItemId} onClose={() => nextMobileShell ? mobileNavigation.requestBack() : setRecipesOpen(false)} onFocus={onRecipeFocusChange} onLocateProductionLine={locateRecipeWorkspaceProduction} /> : null}
-        {campaignOpen ? nativePlayerAuthorityOwnsRuntime ? (
+        {campaignOpen && !isEforgeRules() ? nativePlayerAuthorityOwnsRuntime ? (
           <NativeCampaignWorkspace
             key={nativeCampaignGalaxyIdentity
               ? `${nativeCampaignGalaxyIdentity.sessionId}\u0000${nativeCampaignGalaxyIdentity.runId}\u0000${nativeCampaignGalaxyIdentity.registryFingerprint}`
@@ -24780,7 +24780,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
             onSelectTask={onSelectCampaignTask}
           />
         ) : null}
-        {starMapOpen ? nativePlayerAuthorityOwnsRuntime ? (
+        {starMapOpen && !isEforgeRules() ? nativePlayerAuthorityOwnsRuntime ? (
           <NativeStarMapWorkspace
             open
             mapCatalogFrame={nativeStarMapCatalogFrame}
@@ -24892,7 +24892,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
             onOpenSystemSpaceStation={openSystemSpaceStation}
           />
         ) : null}
-        {systemSpaceStationOpen && systemSpaceStationId ? nativePlayerAuthorityOwnsRuntime ? <NativeSystemSpaceStationWorkspace
+        {systemSpaceStationOpen && systemSpaceStationId && !isEforgeRules() ? nativePlayerAuthorityOwnsRuntime ? <NativeSystemSpaceStationWorkspace
           open
           identity={nativeSystemSpaceStationIdentity}
           fetchProjection={nativeSystemSpaceStationFetchProjection}
@@ -24944,7 +24944,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           }}
           onSetModuleCount={(systemId, module, count) => commitGame((current) => setSystemSpaceStationModuleCount(current, systemId, module, count))}
         /> : null}
-        {orbitalStationOpen && isSpaceStationFeatureEnabled() && nativePlayerAuthorityOwnsRuntime ? <NativeOrbitalContractWorkspace
+        {orbitalStationOpen && !isEforgeRules() && isSpaceStationFeatureEnabled() && nativePlayerAuthorityOwnsRuntime ? <NativeOrbitalContractWorkspace
           open
           identity={nativeOrbitalContractIdentity}
           fetchProjection={nativeOrbitalContractFetchProjection}
@@ -24954,7 +24954,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           onClose={() => nextMobileShell ? mobileNavigation.requestBack() : setOrbitalStationOpen(false)}
           onIntent={commitNativeOrbitalContractIntent}
         /> : null}
-        {orbitalStationOpen && isSpaceStationFeatureEnabled() && !nativePlayerAuthorityOwnsRuntime ? <OrbitalStationWorkspace
+        {orbitalStationOpen && !isEforgeRules() && isSpaceStationFeatureEnabled() && !nativePlayerAuthorityOwnsRuntime ? <OrbitalStationWorkspace
           game={game}
           mobile={compactLayout.isMobileShell}
           mobileSubview={mobileNavigation.route.kind === "workspace" && mobileNavigation.route.id === "orbital-station" ? mobileNavigation.route.subview : undefined}
@@ -24967,7 +24967,7 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           }}
           onClose={() => nextMobileShell ? mobileNavigation.requestBack() : setOrbitalStationOpen(false)}
         /> : null}
-        {dysonPlannerOpen ? nativePlayerAuthorityBoundFrame ? (
+        {dysonPlannerOpen && !isEforgeRules() ? nativePlayerAuthorityBoundFrame ? (
           <NativeDysonPlannerWorkspace
             key={nativeDysonWorkspaceIdentity
               ? `${nativeDysonWorkspaceIdentity.sessionId}\u0000${nativeDysonWorkspaceIdentity.runId}\u0000${nativeDysonWorkspaceIdentity.registryFingerprint}`

@@ -1348,3 +1348,24 @@
 - `build-eforge-split.mjs` → buildId `1.3.19+fbf6333da82c.dirty`，资源 190 个 / 11.47 MB。
 - `publish-eforge-assets.mjs`（修复后）→ `Eforge-assets@main` commit `7e8615c3e2`（uploaded 1 / reused 192）；Pages 清单已确认为新 buildId。
 - `wrangler pages deploy dist-shell` → <https://eforge.pages.dev/version.json> 返回 `1.3.19+fbf6333da82c.dirty`。
+
+## 渲染层兜底：上游工作区渲染条件加 !isEforgeRules()（2026-12-26 上午，续）
+
+入口门控只挡住「用户点击」，挡不住「状态被别处直接置真」。复检发现仍有 3 条路径可以绕过入口拦截把上游工作区打开：`setStarMapOpen(true)` 在 `navigateFromCampaign` 的未解锁星球分支与原生目标定位分支、以及若干导航直调。因此改为**双层门控**：入口 early-return + 渲染条件再判一次。
+
+**改动（`src/App.tsx` 渲染层，7 处）**
+| 工作区 | 渲染条件 |
+| --- | --- |
+| 星图 | `starMapOpen && !isEforgeRules()` |
+| 建筑制造中心 | `constructionCenterOpen && !isEforgeRules()` |
+| 银河网络 | `galaxyOpen && !isEforgeRules()` |
+| 主线任务 | `campaignOpen && !isEforgeRules()` |
+| 全星系空间站 | `systemSpaceStationOpen && systemSpaceStationId && !isEforgeRules()` |
+| 轨道空间站（native + legacy 两分支） | `orbitalStationOpen && !isEforgeRules() && isSpaceStationFeatureEnabled() && …` |
+| 戴森规划 | `dysonPlannerOpen && !isEforgeRules()` |
+
+**测试**：`upstreamTrimUi.test.tsx` 增至 10 项，新增「上游工作区渲染层全部带 `!isEforgeRules()` 兜底」（含空间站两分支计数断言）。
+
+**验证**：`tsc -b` 通过；`vitest run src/eforge src/game/eforge` → `228 passed | 2 skipped (230)`；`npm run check:eforge` 通过。
+
+**线上部署（2026-12-26 08:56）**：buildId `1.3.19+82b885386808.dirty`；`Eforge-assets@main` commit `ec9f42656d`（uploaded 49 / reused 144）；`https://eforge.pages.dev/version.json` 与 Pages 清单 buildId 一致。
