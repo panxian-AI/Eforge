@@ -1369,3 +1369,25 @@
 **验证**：`tsc -b` 通过；`vitest run src/eforge src/game/eforge` → `228 passed | 2 skipped (230)`；`npm run check:eforge` 通过。
 
 **线上部署（2026-12-26 08:56）**：buildId `1.3.19+82b885386808.dirty`；`Eforge-assets@main` commit `ec9f42656d`（uploaded 49 / reused 144）；`https://eforge.pages.dev/version.json` 与 Pages 清单 buildId 一致。
+
+## 英文包全量覆盖 + 按需下载（2026-12-26 上午）
+
+**背景**：上游的英文翻译是「DOM 文本节点运行时替换」——`legacyTranslations.ts` 的 `UI_EN` 词典 + `catalogEnglish.ts` 按 id 注册的物品/建筑/科技名。这两份只覆盖 DSPONLINE 原版内容，eforge 的 `ef_*` 条目**零命中**，切到 English 后本包内容整屏中文。
+
+**新建 `src/i18n/eforgeEnglish.ts`**（由 `scripts/gen-eforge-en.py` 生成，不手写）
+- 按 **id** 键控名称（中文名微调不会让译文失效）：物品 254 + 混天/派生/待补、建筑 47、科技 20，**缺失 0**。
+- 描述按中文原文键控：71 条显式 + 18 条紧凑元组建筑描述，共 89 条，**缺失 0**；可推导文案（「X系原料，精炼为Y」「X粉碎而成」等）由脚本按模板生成，减少手工维护面。
+- 另有分类名 20、建筑简称 38、区域专有名词 17、eforge 自有界面文案 25。
+- 导出 `registerEforgeEnglish(): number`（返回缺失数供测试断言）与 `EFORGE_EN_DICTIONARIES`（只读，供测试直接比对）。
+
+**接入方式（保持"可选下载"）**
+- `src/FactoryRuntime.tsx` 的 `locale === "en"` effect 里增加 `void import("./i18n/eforgeEnglish")`，与 `catalogEnglish` 并列。
+- 构建产物验证：`eforgeEnglish-BnHlwKH5.js` 为 **32 KB 独立 chunk**，入口 `index-*.js` **零静态引用**；中文用户首屏不下载。`legacyTranslations`(210 KB) + `eforgeEnglish`(32 KB) 合计仅占 payload 的 2.0%。
+
+**踩过的坑**
+- 建筑有两种写法：多行对象（29 个）与紧凑元组 `["ef_id","中文名",...]`（18 个）。只解析前者会漏 18 项——测试直接暴露了（`buildings: 18 项缺少英文名`），已让解析器两条路都读。
+- 元组建筑的 `shortName` 等于中文名本身，描述也写在元组末位，需一并提取，否则描述覆盖率卡在 71/89。
+
+**测试**（`src/i18n/eforgeEnglish.test.ts`，4 项）：每个 item/building/tech 都有英文名；每条中文描述都有译文；注册后样例文本能译成不含中文的英文；中文模式下译文不生效（不污染原文）。
+
+**验证**：`tsc -b` 通过；`vitest run src/eforge src/game/eforge src/i18n` → `237 passed | 2 skipped`；`npm run check:eforge` → `249 passed | 2 skipped`（Worker 10/10）。

@@ -20,6 +20,8 @@ export default function FactoryRuntime({ launchId, initialLoad, onReturnToMenu, 
   useEffect(() => {
     if (locale !== "en") return;
     void import("./i18n/catalogEnglish").then(({ registerGameCatalogEnglish }) => registerGameCatalogEnglish());
+    // eforge 内容包词条（ef_* 物品/建筑/科技/描述）单独成文件，与上游词条一起按需下载。
+    void import("./i18n/eforgeEnglish").then(({ registerEforgeEnglish }) => registerEforgeEnglish());
   }, [locale]);
   return (
     <ReactFlowProvider key={launchId}>
