@@ -15524,6 +15524,10 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
   }, [ensureFactoryPlanetVisible, focusEntityIds]);
 
   const openCampaign = useCallback(() => {
+    if (isEforgeRules()) {
+      setNotice("集成工造不包含主线任务中心");
+      return;
+    }
     closeAllWorkspaces();
     setCampaignOpen(true);
     setMobilePanel(null);
@@ -22676,6 +22680,10 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           setNotice("新版手机界面已启用，可在更多工作区切回经典界面");
         }}
         onOpenConstructionCenter={() => {
+          if (isEforgeRules()) {
+            setNotice("集成工造不包含建筑制造中心");
+            return;
+          }
           if (!nativePlayerAuthorityOwnsRuntime && rejectLegacyFactoryInteractionWhileNative("建筑制造中心")) return;
           if (constructionCenterOpen) {
             closeAllWorkspaces();
@@ -24023,6 +24031,10 @@ export function FactoryGame({ initialLoad, onReturnToMenu, onOpenReleaseNotes, o
           tab={inspectorTab}
           onTabChange={setInspectorTab}
           onOpenConstructionCenter={() => {
+            if (isEforgeRules()) {
+              setNotice("集成工造不包含建筑制造中心");
+              return;
+            }
             if (rejectLegacyFactoryInteractionWhileNative("建筑制造中心")) return;
             if (constructionCenterOpen) closeAllWorkspaces();
             else {

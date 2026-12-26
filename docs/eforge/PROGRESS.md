@@ -1323,3 +1323,28 @@
 - `node scripts/publish-eforge-assets.mjs` → `panxian-AI/Eforge-assets@main` commit `92714eb5fb`（uploaded 55 / reused 138），GitHub Pages 清单已更新到新 buildId。
 - `wrangler pages deploy dist-shell --project-name eforge --branch main --commit-dirty=true` → 部署完成，<https://eforge.pages.dev/version.json> 返回 `1.3.19+f0d744690b7f.dirty`。
 - 构建前同样先 `mv dist-shell` / `dist-assets` 到 `.tmp-eforge/`（本次目录名 `dist-shell-prev-trim` / `dist-assets-prev-trim`）。
+
+## 上游入口补漏：App 层三条绕过路径 + 资源发布脚本清单漏更新（2026-12-26 上午）
+
+上一轮把「可见入口」和「会崩的图鉴页」收口后，复检发现 `App.tsx` 里还有三条**绕过 `openCommandWorkspace` 拦截**的路径，以及一个**资源发布脚本的静默 bug**。
+
+**补漏（全部在 `src/App.tsx`）**
+- `openCampaign`：原先无条件 `setCampaignOpen(true)`，可绕过 `openCommandWorkspace("campaign")` 的拦截。现在首行判 `isEforgeRules()` → `setNotice("集成工造不包含主线任务中心")` 并 return。该函数被 `ResourceRail.onOpenCampaign` 与 `onOpenCampaign` 两处直接引用，两处同时受控。
+- 两处 `onOpenConstructionCenter`（画布顶部回调、检查器底部回调）：原先只判 `rejectLegacyFactoryInteractionWhileNative`，不看 eforge。两处各自在首行加 eforge 门控 → `setNotice("集成工造不包含建筑制造中心")`。
+
+**`scripts/publish-eforge-assets.mjs` 的清单漏更新**
+- 症状：`publish` 报 `uploaded=48 reused=145`、commit 成功、Pages 构建状态 `built`，但仓库里 `assets-manifest.json` 仍是**上一个 buildId**，导致线上外壳指向旧资源。
+- 根因：判重用 **`known.size === data.byteLength`（只比字节数）**。本次 buildId 从 `f0d744690b7f` 换成 `fbf6333da82c`，两者长度相同、`totalBytes` 也相同（12032093），清单被误判"未变化"而复用旧 blob。
+- 修复：改为按 **git blob sha** 比对（`sha1("blob <len>\0" + content)`，与 `git hash-object` 输出一致，已验证）。改后重跑 `uploaded=1 reused=192`，只有清单真正更新。
+
+**新增门控回归测试**（`src/game/eforge/upstreamTrimUi.test.tsx` 追加 5 项，共 9 项）
+- `App.tsx` 依赖 native/desktop 运行时，无法整体渲染，故对「入口函数必须先判 `isEforgeRules` 再放行」做源码断言：`openCommandWorkspace` 含门控与 `return`；`openCampaign` 的门控出现在 `setCampaignOpen(true)` 之前；`openOrbitalStation` / `openSystemSpaceStation` 同序；两处 `onOpenConstructionCenter` 均门控；画布空间站按钮前置条件含 `isEforgeRules()`。
+
+**验证**：`tsc -b` 通过；`vitest run src/eforge src/game/eforge` → `31 passed | 1 skipped (32)` / **`227 passed | 2 skipped (229)`**；`npm run check:eforge` 通过（Worker 10/10）。
+
+**推送说明**：`git push` 在本机不可用（`hosts` 把 `github.com` 等域名指向 `127.0.0.1`，代理隧道能建但 schannel 在 renegotiation 阶段挂死）。改用 `.tmp-eforge/gh-sync-master.py` 走 Git Data API：requests 必须 `verify="C:/Users/admin/.git-ca/bundle.pem"`；远端历史曾被压平成 `39a798b`（tree 与本地 `bac4c0b` 相同），脚本以"tree 相同的最新本地提交"为锚点只重放其后提交，避免 force 覆盖。上一轮 3 个提交已落地为 `fbf6333`。
+
+**线上部署（2026-12-26 08:47）**
+- `build-eforge-split.mjs` → buildId `1.3.19+fbf6333da82c.dirty`，资源 190 个 / 11.47 MB。
+- `publish-eforge-assets.mjs`（修复后）→ `Eforge-assets@main` commit `7e8615c3e2`（uploaded 1 / reused 192）；Pages 清单已确认为新 buildId。
+- `wrangler pages deploy dist-shell` → <https://eforge.pages.dev/version.json> 返回 `1.3.19+fbf6333da82c.dirty`。

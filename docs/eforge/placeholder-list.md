@@ -361,3 +361,24 @@
 - 顶栏矩阵读数在 eforge 下改为「研究数据（基础 / 进阶 / 精密）」，用的是 `totalProduced["ef_research_data_*"]` 索引访问（`ItemId` 联合类型未列 eforge id，需 `as ItemId` 断言）。
 - 统计「规划」页 `planItemId` 初始值改为「当前内容表兜底」，不再硬编码 `electromagnetic_matrix`。
 - 移动端 hub「警报」在 eforge 下文案改为「警报」（成就页签已隐藏，避免承诺不存在的成就条目）。
+
+## 19. App 层绕过路径补漏 + 发布脚本清单漏更新（2026-12-26 上午）
+
+**补漏的三条入口**（此前只做了 `openCommandWorkspace` 拦截，这三处直接调 setter，绕过了它）
+| 入口 | 位置 | 处理 |
+| --- | --- | --- |
+| `openCampaign` | `src/App.tsx` | 首行 `isEforgeRules()` → notice「集成工造不包含主线任务中心」+ return |
+| `onOpenConstructionCenter`（画布） | `src/App.tsx` 画布工具栏 | 首行 eforge 门控 → notice「集成工造不包含建筑制造中心」 |
+| `onOpenConstructionCenter`（检查器） | `src/App.tsx` 检查器底部 | 同上 |
+
+**`scripts/publish-eforge-assets.mjs` 判重逻辑修正**
+- 旧：`known.size === data.byteLength`（仅比字节数）→ 等长改动被误判为"未变化"，`assets-manifest.json` 换 buildId 但长度不变时会复用旧 blob，造成**线上外壳指向旧资源**。
+- 新：`blobSha(buffer)`，即 `sha1("blob " + byteLength + "\0" + content)`，与 `git hash-object` 完全一致（已验证 `4acd284c49…` 两边相同）。
+
+**回归测试**：`src/game/eforge/upstreamTrimUi.test.tsx` 由 4 项扩到 9 项，新增 5 项对 `App.tsx` 入口门控顺序的源码断言（App 依赖 native 运行时无法整渲染，只能静态断言"门控必须在打开语句之前"）。
+
+**验证**：`tsc -b` OK；`vitest run src/eforge src/game/eforge` → `227 passed | 2 skipped`；`npm run check:eforge` OK；线上 `1.3.19+fbf6333da82c.dirty`。
+
+**仍未做（非本轮范围）**
+- 桌面包 `release-eforge-next` 未重打（旧 `release-eforge/win-unpacked` 可能被运行中的 `集成工造.exe` 占用）。
+- `CampaignWorkspace.tsx` / `ConstructionCenterWorkspace.tsx` / `DysonPlannerWorkspace.tsx` 组件本体仍保留上游实现，仅靠入口门控 + 懒加载不触发；若后续出现新的调用点，需要再次核对。

@@ -3,6 +3,7 @@
 // 走 Git Data API（本机 git 推送凭据可能过期），令牌来自环境变量 GH_PAT 或 .tmp-eforge/.gh_token。
 // 用法：node scripts/publish-eforge-assets.mjs [--repo=panxian-AI/Eforge-assets] [--branch=main] [--message=...]
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -58,6 +59,13 @@ const manifest = JSON.parse(readFileSync(path.join(assetsDir, "assets-manifest.j
 const files = walk(assetsDir).sort();
 console.log(`[publish] ${owner}/${repo}@${branch} buildId=${manifest.buildId} files=${files.length}`);
 
+// 用 git blob sha 判断文件是否真的变化。只比字节数会漏掉等长改动
+// （例如 assets-manifest.json 换 buildId 时长度恰好不变），导致清单指向旧资源。
+function blobSha(buffer) {
+  const header = Buffer.from(`blob ${buffer.byteLength}\0`, "utf8");
+  return createHash("sha1").update(header).update(buffer).digest("hex");
+}
+
 // 远端 head：仓库可能为空
 let headSha = null;
 let baseTree = null;
@@ -93,8 +101,9 @@ let uploaded = 0;
 let skipped = 0;
 for (const relativePath of files) {
   const data = readFileSync(path.join(assetsDir, relativePath));
+  const sha = blobSha(data);
   const known = existing.get(relativePath);
-  if (known && known.size === data.byteLength) {
+  if (known && known.sha === sha) {
     tree.push({ path: relativePath, mode: "100644", type: "blob", sha: known.sha });
     skipped += 1;
     continue;
